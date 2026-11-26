@@ -11,7 +11,10 @@ use rlab_core::trace::TraceEvent;
 
 use crate::agent_panel::AgentSettings;
 use crate::checks::Checks;
+use crate::dialogs::{NewCard, Settings};
 use crate::live::LiveSession;
+use crate::monitor::Monitor;
+use crate::runs_panel::RunsView;
 
 /// The selected card, with everything needed to draw its flow.
 pub struct CardView {
@@ -34,6 +37,7 @@ pub enum RightTab {
     #[default]
     Agent,
     Step,
+    Runs,
 }
 
 #[derive(Default)]
@@ -54,6 +58,12 @@ pub struct Studio {
     pub agent: AgentSettings,
     pub right_tab: RightTab,
     pub checks: Checks,
+    pub monitor: Option<Monitor>,
+    pub runs_view: RunsView,
+    pub new_card: NewCard,
+    pub settings: Settings,
+    /// Cards waiting for an agent slot (`[agents] max_sessions`).
+    pub start_queue: std::collections::VecDeque<String>,
 }
 
 impl Studio {
@@ -69,6 +79,11 @@ impl Studio {
             agent: AgentSettings::default(),
             right_tab: RightTab::default(),
             checks: Checks::default(),
+            monitor: None,
+            runs_view: RunsView::default(),
+            new_card: NewCard::default(),
+            settings: Settings::default(),
+            start_queue: std::collections::VecDeque::new(),
         };
         studio.reload();
         studio

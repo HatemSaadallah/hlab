@@ -19,6 +19,8 @@ pub enum AgentEvent {
         id: String,
         name: String,
         input: Value,
+        /// The subagent call this belongs to, if a subagent made it.
+        parent: Option<String>,
     },
     ToolResult {
         tool_use_id: String,
@@ -98,6 +100,7 @@ fn string(value: &Value) -> String {
 
 fn assistant_events(message: &Value) -> Vec<AgentEvent> {
     let uuid = string(&message["uuid"]);
+    let parent = message["parent_tool_use_id"].as_str().map(str::to_string);
     let Some(blocks) = message
         .pointer("/message/content")
         .and_then(Value::as_array)
@@ -116,6 +119,7 @@ fn assistant_events(message: &Value) -> Vec<AgentEvent> {
                 id: string(&block["id"]),
                 name: string(&block["name"]),
                 input: block["input"].clone(),
+                parent: parent.clone(),
             }),
             _ => None,
         })

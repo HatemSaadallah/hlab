@@ -129,7 +129,7 @@ pub fn hours_used(root: &Path, run: &RunRecord) -> f64 {
         .ok()
         .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or_else(now_ms, |elapsed| elapsed.as_millis() as u64);
-    end_ms.saturating_sub(run.started_ms) as f64 / 3_600_000.0
+    (end_ms.saturating_sub(run.started_ms) as f64 / 3_600_000.0).max(0.0)
 }
 
 pub fn now_ms() -> u64 {

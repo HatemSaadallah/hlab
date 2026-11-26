@@ -6,12 +6,19 @@ mod api_key;
 mod app;
 mod board;
 mod checks;
+mod dialogs;
 mod flow_canvas;
 mod inspector;
+mod limit_panel;
 mod live;
+mod monitor;
+mod request_forms;
+mod runs_panel;
 mod state;
+mod summaries;
 mod theme;
 mod timeline;
+mod widgets;
 
 use std::path::PathBuf;
 

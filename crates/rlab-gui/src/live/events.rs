@@ -1,0 +1,225 @@
+//! Turning the agent's events into chat items and trace events.
+
+use std::path::Path;
+
+use rlab_core::agent::{AgentEvent, LimitStatus, PermissionRequest};
+use rlab_core::trace::{Role, TraceEvent, TraceKind};
+
+use super::{BLOCKED_TOOL, COMPLETE_TOOL, ChatItem, LiveSession};
+use crate::summaries::{first_line, tool_summary};
+
+impl LiveSession {
+    pub(super) fn apply(
+        &mut self,
+        event: AgentEvent,
+        root: &Path,
+        trace_path: &Path,
+        step: &str,
+    ) -> bool {
+        match event {
+            AgentEvent::Init { model, .. } => {
+                self.notice(&format!("Connected · model {model}"), false);
+            }
+            AgentEvent::Text { uuid, text } => {
+                let summary = first_line(&text, 100);
+                self.chat.push(ChatItem::Agent(text));
+                let session = self.config.session_id.clone();
+                self.record(
+                    trace_path,
+                    step,
+                    TraceKind::Message {
+                        session,
+                        uuid,
+                        role: Role::Agent,
+                        summary,
+                    },
+                );
+            }
+            AgentEvent::ToolUse {
+                uuid,
+                id,
+                name,
+                input,
+                parent,
+            } => {
+                let summary = tool_summary(&name, &input, root);
+                self.chat.push(ChatItem::Tool {
+                    id,
+                    name: name.clone(),
+                    summary: summary.clone(),
+                    result: None,
+                    nested: parent.is_some(),
+                });
+                let session = self.config.session_id.clone();
+                self.record(
+                    trace_path,
+                    step,
+                    TraceKind::ToolCall {
+                        session,
+                        uuid,
+                        tool: name,
+                        summary,
+                    },
+                );
+            }
+            AgentEvent::ToolResult {
+                tool_use_id,
+                text,
+                is_error,
+                file_path,
+            } => {
+                return self.tool_result(
+                    &tool_use_id,
+                    text,
+                    is_error,
+                    file_path,
+                    root,
+                    trace_path,
+                    step,
+                );
+            }
+            AgentEvent::Permission(request) => self.permission(request),
+            AgentEvent::UnsupportedRequest {
+                request_id,
+                subtype,
+            } => {
+                if let Some(session) = self.session.as_mut() {
+                    let _ = session.decline(&request_id, &subtype);
+                }
+            }
+            AgentEvent::Usage(usage) => {
+                self.limit_hit |= usage.status == LimitStatus::Rejected;
+                self.usage = Some(usage);
+            }
+            AgentEvent::TurnDone {
+                is_error,
+                text,
+                cost_usd,
+            } => {
+                self.busy = false;
+                self.cost_usd += cost_usd;
+                if is_error {
+                    self.limit_hit |= text.to_lowercase().contains("limit");
+                    self.notice(&text, true);
+                }
+                return true;
+            }
+            AgentEvent::Exited { stderr_tail, .. } => {
+                self.session = None;
+                self.busy = false;
+                let detail = if stderr_tail.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {stderr_tail}")
+                };
+                self.notice(
+                    &format!("The agent process exited{detail}"),
+                    !stderr_tail.is_empty(),
+                );
+                return true;
+            }
+        }
+        false
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tool_result(
+        &mut self,
+        tool_use_id: &str,
+        text: String,
+        is_error: bool,
+        file_path: Option<String>,
+        root: &Path,
+        trace_path: &Path,
+        step: &str,
+    ) -> bool {
+        let mut tool_name = String::new();
+        for item in self.chat.iter_mut().rev() {
+            if let ChatItem::Tool {
+                id, name, result, ..
+            } = item
+                && id == tool_use_id
+            {
+                *result = Some((first_line(&text, 400), is_error));
+                tool_name = name.clone();
+                break;
+            }
+        }
+        if let Some(path) = file_path.filter(|_| !is_error) {
+            self.record_file(Path::new(&path), root, trace_path, step);
+        }
+        tool_name == COMPLETE_TOOL || tool_name == BLOCKED_TOOL
+    }
+
+    fn record_file(&mut self, path: &Path, root: &Path, trace_path: &Path, step: &str) {
+        let relative = path
+            .strip_prefix(root)
+            .unwrap_or(path)
+            .display()
+            .to_string();
+        match rlab_core::workflow::hash_file(path) {
+            Ok(sha256) => self.record(
+                trace_path,
+                step,
+                TraceKind::FileProduced {
+                    path: relative,
+                    sha256,
+                },
+            ),
+            Err(err) => self.notice(&format!("Could not hash {relative}: {err}"), true),
+        }
+    }
+
+    fn permission(&mut self, request: PermissionRequest) {
+        // Completing a step is checked by rlab itself, and blocking only stops work, so
+        // neither needs the researcher's approval.
+        if (request.tool_name == COMPLETE_TOOL || request.tool_name == BLOCKED_TOOL)
+            && let Some(session) = self.session.as_mut()
+        {
+            if let Err(err) = session.allow(&request.request_id, &request.input) {
+                self.notice(&format!("Could not answer the agent: {err}"), true);
+            }
+            return;
+        }
+        if self.pending.is_empty() {
+            self.answer_draft.clear();
+        }
+        self.pending.push_back(request);
+    }
+
+    /// Rebuild the visible chat from the card's trace, for a resumed session.
+    pub fn replay(&mut self, trace: &[TraceEvent]) {
+        let mut history = Vec::new();
+        for event in trace {
+            let item = match &event.kind {
+                TraceKind::Message { summary, .. } => ChatItem::Agent(summary.clone()),
+                TraceKind::ToolCall { tool, summary, .. } => ChatItem::Tool {
+                    id: String::new(),
+                    name: tool.clone(),
+                    summary: summary.clone(),
+                    result: Some((String::new(), false)),
+                    nested: false,
+                },
+                TraceKind::Question { text, answer } => ChatItem::Question {
+                    text: text.clone(),
+                    answer: answer.clone().unwrap_or_default(),
+                },
+                TraceKind::StepEntered => ChatItem::Notice {
+                    text: format!("Step {}", event.step),
+                    error: false,
+                },
+                _ => continue,
+            };
+            history.push(item);
+        }
+        if history.is_empty() {
+            return;
+        }
+        history.push(ChatItem::Notice {
+            text: "History above is from the trace.".to_string(),
+            error: false,
+        });
+        history.append(&mut self.chat);
+        self.chat = history;
+    }
+}

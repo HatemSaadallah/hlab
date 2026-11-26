@@ -3,8 +3,12 @@
 
 use egui::{RichText, Ui};
 
+use crate::monitor::Monitor;
 use crate::state::{RightTab, Studio};
-use crate::{agent_actions, agent_panel, board, checks, flow_canvas, inspector, theme, timeline};
+use crate::{
+    agent_actions, agent_panel, board, checks, flow_canvas, inspector, runs_panel, theme, timeline,
+    widgets,
+};
 
 pub struct StudioApp {
     studio: Studio,
@@ -19,11 +23,33 @@ impl StudioApp {
 impl eframe::App for StudioApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let agent_changed = agent_actions::pump_all(&mut self.studio, &ctx);
-        let files_changed = checks::update(&mut self.studio, &ctx) || agent_changed;
-        if files_changed || ui.input(|input| input.key_pressed(egui::Key::F5)) {
-            self.studio.reload();
+        let studio = &mut self.studio;
+        let monitor = studio
+            .monitor
+            .get_or_insert_with(|| Monitor::start(studio.root.clone(), ctx.clone()));
+        let finished_runs = monitor.drain();
+        for (card, run, code) in &finished_runs {
+            agent_actions::run_finished(studio, card, run, *code);
         }
+        let agent_changed = agent_actions::pump_all(studio, &ctx);
+        let files_changed =
+            checks::update(studio, &ctx) || agent_changed || !finished_runs.is_empty();
+        if files_changed || ui.input(|input| input.key_pressed(egui::Key::F5)) {
+            studio.reload();
+        }
+        agent_actions::drain_queue(studio, &ctx);
+        let sweeps: Vec<String> = studio
+            .project
+            .iter()
+            .flat_map(|project| &project.cards)
+            .filter(|card| card.meta.kind == rlab_core::card::Kind::Sweep)
+            .map(|card| card.meta.id.clone())
+            .collect();
+        if let Some(created) = studio.new_card.show(&ctx, &studio.root.clone(), &sweeps) {
+            studio.reload();
+            studio.select_card(&created);
+        }
+        studio.settings.show(&ctx, &studio.root.clone());
         top_bar(ui, &mut self.studio);
         left_board(ui, &mut self.studio);
         right_panel(ui, &mut self.studio, &ctx);
@@ -37,11 +63,17 @@ fn top_bar(ui: &mut Ui, studio: &mut Studio) {
         ui.horizontal(|ui| {
             ui.label(RichText::new("rlab studio").strong().size(16.0));
             ui.separator();
-            ui.label(
-                RichText::new(studio.root.display().to_string())
-                    .monospace()
-                    .color(theme::TEXT_DIM),
-            );
+            let folder = studio
+                .root
+                .canonicalize()
+                .ok()
+                .and_then(|path| {
+                    path.file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                })
+                .unwrap_or_else(|| studio.root.display().to_string());
+            ui.label(RichText::new(folder).monospace().color(theme::TEXT_DIM))
+                .on_hover_text(studio.root.display().to_string());
             if ui
                 .button("⟳ Reload")
                 .on_hover_text("Re-read the project files (F5)")
@@ -49,6 +81,11 @@ fn top_bar(ui: &mut Ui, studio: &mut Studio) {
             {
                 studio.reload();
             }
+            if ui.button("⚙ Settings").clicked() {
+                studio.settings.open = true;
+            }
+            ui.separator();
+            widgets::gpu_strip(ui, studio);
             ui.separator();
             legend(ui);
             let checking = studio.checks.running_count();
@@ -84,7 +121,12 @@ fn left_board(ui: &mut Ui, studio: &mut Studio) {
         .resizable(true)
         .default_size(270.0)
         .show(ui, |ui| {
-            ui.label(RichText::new("Board").strong());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Board").strong());
+                if ui.button("+ New card").clicked() {
+                    studio.new_card.open = true;
+                }
+            });
             let Some(project) = &studio.project else {
                 ui.weak("No project loaded.");
                 return;
@@ -123,6 +165,7 @@ fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
                 };
                 ui.selectable_value(&mut studio.right_tab, RightTab::Agent, agent_label);
                 ui.selectable_value(&mut studio.right_tab, RightTab::Step, "Step");
+                ui.selectable_value(&mut studio.right_tab, RightTab::Runs, "Runs");
             });
             ui.separator();
             let Some(card_id) = studio.view.as_ref().map(|view| view.card_id.clone()) else {
@@ -131,15 +174,43 @@ fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
             };
             match studio.right_tab {
                 RightTab::Agent => {
-                    let action =
-                        agent_panel::show(ui, studio.live.get_mut(&card_id), &mut studio.agent);
+                    let Some(card) = studio
+                        .project
+                        .as_ref()
+                        .and_then(|project| project.card(&card_id))
+                        .cloned()
+                    else {
+                        return;
+                    };
+                    let queued = studio.start_queue.contains(&card_id);
+                    let action = agent_panel::show(
+                        ui,
+                        studio.live.get_mut(&card_id),
+                        &mut studio.agent,
+                        &card,
+                        queued,
+                    );
                     if let Some(action) = action {
                         agent_actions::apply(studio, &card_id, action, ctx);
                     }
                 }
                 RightTab::Step => {
-                    checker_section(ui, studio, &card_id, ctx);
+                    widgets::checker_section(ui, studio, &card_id, ctx);
                     step_inspector(ui, studio, &card_id);
+                }
+                RightTab::Runs => {
+                    let card = studio
+                        .project
+                        .as_ref()
+                        .and_then(|project| project.card(&card_id))
+                        .cloned();
+                    if let Some(card) = card {
+                        egui::ScrollArea::vertical()
+                            .id_salt("runs-tab")
+                            .show(ui, |ui| {
+                                runs_panel::show(ui, &studio.root, &card, &mut studio.runs_view);
+                            });
+                    }
                 }
             }
         });
@@ -266,78 +337,4 @@ fn nodes_with_waiting(
         node.state = NodeState::NeedsYou;
     }
     nodes
-}
-
-/// The card's review: run or retry the checker, and the latest verdict's findings.
-fn checker_section(ui: &mut Ui, studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
-    use rlab_core::card::Status;
-    let status = studio
-        .project
-        .as_ref()
-        .and_then(|project| project.card(card_id))
-        .map(|card| card.meta.status);
-    let latest = rlab_core::checker::latest_record(&studio.root, card_id);
-    if status != Some(Status::Check) && matches!(latest, Ok(None)) {
-        return;
-    }
-    egui::Frame::new()
-        .fill(theme::NODE_BG)
-        .corner_radius(6)
-        .inner_margin(8.0)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new("Checker").strong());
-            if studio.checks.is_running(card_id) {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new());
-                    ui.label("Reviewing the card…");
-                });
-            } else if status == Some(Status::Check) && ui.button("Run checker").clicked() {
-                studio.checks.start(&studio.root, card_id, ctx);
-            }
-            if let Some(error) = studio.checks.last_error.get(card_id) {
-                ui.label(
-                    RichText::new(format!("The checker could not run: {error}")).color(theme::RED),
-                );
-            }
-            match latest {
-                Ok(Some(record)) => verdict_view(ui, &record),
-                Ok(None) => {}
-                Err(err) => {
-                    ui.label(RichText::new(err.to_string()).color(theme::RED));
-                }
-            }
-        });
-    ui.add_space(6.0);
-}
-
-fn verdict_view(ui: &mut Ui, record: &rlab_core::checker::verdict::CheckRecord) {
-    let (word, color) = if record.passed {
-        ("PASS", theme::GREEN)
-    } else {
-        ("FAIL", theme::RED)
-    };
-    ui.label(
-        RichText::new(format!("Verdict {:03}: {word}", record.number))
-            .color(color)
-            .strong(),
-    );
-    for result in &record.results {
-        ui.label(RichText::new(format!("{}: {}", result.checker, result.verdict.summary)).small());
-        for finding in &result.verdict.findings {
-            let color = match finding.severity {
-                rlab_core::checker::verdict::Severity::Blocker
-                | rlab_core::checker::verdict::Severity::Major => theme::RED,
-                rlab_core::checker::verdict::Severity::Minor => theme::ORANGE,
-            };
-            ui.label(
-                RichText::new(format!(
-                    "⏺ {:?} {}: {}",
-                    finding.severity, finding.file, finding.message
-                ))
-                .small()
-                .color(color),
-            );
-        }
-    }
 }

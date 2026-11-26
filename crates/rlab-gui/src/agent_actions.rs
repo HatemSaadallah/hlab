@@ -23,7 +23,11 @@ fn model_choice(choice: &str) -> Option<String> {
 
 pub fn apply(studio: &mut Studio, card_id: &str, action: Action, ctx: &egui::Context) {
     if let Action::Start = action {
-        start(studio, card_id, ctx);
+        request_start(studio, card_id, ctx);
+        return;
+    }
+    if let Action::StartSweep = action {
+        start_sweep_children(studio, card_id, ctx);
         return;
     }
     let step = studio
@@ -40,7 +44,7 @@ pub fn apply(studio: &mut Studio, card_id: &str, action: Action, ctx: &egui::Con
         return;
     };
     match action {
-        Action::Start => {}
+        Action::Start | Action::StartSweep => {}
         Action::Stop => live.stop(),
         Action::Interrupt => live.interrupt(),
         Action::Send(text) => live.send(&text),
@@ -60,6 +64,71 @@ pub fn apply(studio: &mut Studio, card_id: &str, action: Action, ctx: &egui::Con
         }
         Action::CancelSnooze => live.snooze_until = None,
     }
+}
+
+/// Start an agent for the card now if a slot is free, otherwise queue it.
+pub fn request_start(studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
+    let limit = rlab_core::settings::load(&studio.root).map_or(2, |settings| settings.max_sessions);
+    let running = studio.live.values().filter(|live| live.running()).count();
+    if running >= limit {
+        if !studio.start_queue.iter().any(|queued| queued == card_id) {
+            studio.start_queue.push_back(card_id.to_string());
+        }
+        return;
+    }
+    start(studio, card_id, ctx);
+}
+
+/// Start queued agents as slots free up.
+pub fn drain_queue(studio: &mut Studio, ctx: &egui::Context) {
+    let limit = rlab_core::settings::load(&studio.root).map_or(2, |settings| settings.max_sessions);
+    while studio.live.values().filter(|live| live.running()).count() < limit {
+        let Some(card_id) = studio.start_queue.pop_front() else {
+            return;
+        };
+        start(studio, &card_id, ctx);
+    }
+}
+
+/// Queue an agent for every child of a sweep that is not done and has no agent.
+pub fn start_sweep_children(studio: &mut Studio, sweep_id: &str, ctx: &egui::Context) {
+    let children: Vec<String> = studio
+        .project
+        .as_ref()
+        .map(|project| {
+            project
+                .cards
+                .iter()
+                .filter(|card| card.meta.parent.as_deref() == Some(sweep_id))
+                .filter(|card| card.meta.status != rlab_core::card::Status::Done)
+                .map(|card| card.meta.id.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    for child in children {
+        let running = studio.live.get(&child).is_some_and(LiveSession::running);
+        if !running {
+            request_start(studio, &child, ctx);
+        }
+    }
+}
+
+/// Tell a card's agent that one of its runs ended.
+pub fn run_finished(studio: &mut Studio, card_id: &str, run: &str, code: i32) {
+    let Some(live) = studio.live.get_mut(card_id) else {
+        return;
+    };
+    if !live.running() {
+        live.notice(
+            &format!("Run {run} finished with exit code {code}."),
+            code != 0,
+        );
+        return;
+    }
+    live.send(&format!(
+        "Run {run} finished with exit code {code}. Read its log (`rlab logs {card_id} {run}`) and \
+         metrics (`rlab metrics summary {card_id} {run}`), then continue with the current step."
+    ));
 }
 
 fn start(studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
@@ -82,7 +151,15 @@ fn start(studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
             return;
         }
     };
-    let model = model_choice(&studio.agent.model);
+    let default_model = rlab_core::settings::load(&studio.root)
+        .map(|settings| settings.model)
+        .unwrap_or_default();
+    let chosen = if studio.agent.model.is_empty() {
+        default_model
+    } else {
+        studio.agent.model.clone()
+    };
+    let model = model_choice(&chosen);
     match LiveSession::start(
         &studio.root,
         card,

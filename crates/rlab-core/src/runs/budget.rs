@@ -43,10 +43,12 @@ pub fn usage(root: &Path, card_id: &str) -> Result<Usage> {
     let budget_hours = project
         .card(card_id)
         .and_then(|card| card.meta.budget_hours);
-    let used_hours = record::list(root, card_id)?
+    let used_hours: f64 = record::list(root, card_id)?
         .iter()
         .map(|run| record::hours_used(root, run))
         .sum();
+    // An empty f64 sum is -0.0, which would print as "-0.00".
+    let used_hours = used_hours + 0.0;
     Ok(Usage {
         used_hours,
         budget_hours,
