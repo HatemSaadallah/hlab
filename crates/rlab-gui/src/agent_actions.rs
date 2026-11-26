@@ -92,7 +92,12 @@ fn start(studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
         waker(ctx),
     ) {
         Ok(mut live) => {
-            if !live.config.resume {
+            if live.config.resume {
+                match project.trace(card_id) {
+                    Ok(trace) => live.replay(&trace),
+                    Err(err) => live.notice(&format!("Could not read the trace: {err}"), true),
+                }
+            } else {
                 live.send(KICKOFF);
             }
             studio.live.insert(card_id.to_string(), live);

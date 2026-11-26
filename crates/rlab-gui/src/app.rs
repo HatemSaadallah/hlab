@@ -107,7 +107,7 @@ fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
                 let needs_you = studio
                     .live
                     .values()
-                    .filter(|live| live.pending.is_some())
+                    .filter(|live| !live.pending.is_empty())
                     .count();
                 let agent_label = if needs_you > 0 {
                     format!("Agent ({needs_you} waiting)")
@@ -221,15 +221,16 @@ fn centre_flow(ui: &mut Ui, studio: &mut Studio) {
         ui.weak("Select a card on the board to see its flow.");
         return;
     };
+    let waiting = studio
+        .live
+        .get(&view.card_id)
+        .is_some_and(|live| !live.pending.is_empty());
+    let nodes = nodes_with_waiting(&view.nodes, waiting);
+    let selected = studio.selection.step.as_deref();
     let clicked = egui::ScrollArea::vertical()
         .id_salt("flow")
         .show(ui, |ui| {
-            flow_canvas::show(
-                ui,
-                &view.playbook,
-                &view.nodes,
-                studio.selection.step.as_deref(),
-            )
+            flow_canvas::show(ui, &view.playbook, &nodes, selected)
         })
         .inner;
     if let Some(step) = clicked {
@@ -238,4 +239,21 @@ fn centre_flow(ui: &mut Ui, studio: &mut Studio) {
         studio.selection.step = if same { None } else { Some(step) };
         studio.selection.event = None;
     }
+}
+
+/// While the agent waits on the researcher, its current step shows as needing them.
+fn nodes_with_waiting(
+    nodes: &[rlab_core::flow::FlowNode],
+    waiting: bool,
+) -> Vec<rlab_core::flow::FlowNode> {
+    use rlab_core::flow::NodeState;
+    let mut nodes = nodes.to_vec();
+    if waiting
+        && let Some(node) = nodes
+            .iter_mut()
+            .find(|node| node.state == NodeState::Active)
+    {
+        node.state = NodeState::NeedsYou;
+    }
+    nodes
 }

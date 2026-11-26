@@ -1,6 +1,7 @@
 //! A live agent session for one card: the running `claude` process, the chat as the
 //! studio shows it, and the trace events it records while the agent works.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -41,7 +42,9 @@ pub struct LiveSession {
     pub config: SessionConfig,
     session: Option<AgentSession>,
     pub chat: Vec<ChatItem>,
-    pub pending: Option<PermissionRequest>,
+    /// Requests waiting for the researcher, oldest first. The agent may ask several
+    /// things at once, and each needs its own answer.
+    pub pending: VecDeque<PermissionRequest>,
     pub busy: bool,
     pub usage: Option<Usage>,
     pub limit_hit: bool,
@@ -98,7 +101,7 @@ impl LiveSession {
                 text: note.to_string(),
                 error: false,
             }],
-            pending: None,
+            pending: VecDeque::new(),
             busy: false,
             usage: None,
             limit_hit: false,
@@ -109,6 +112,41 @@ impl LiveSession {
         })
     }
 
+    /// Rebuild the visible chat from the card's trace, for a resumed session.
+    pub fn replay(&mut self, trace: &[TraceEvent]) {
+        let mut history = Vec::new();
+        for event in trace {
+            let item = match &event.kind {
+                TraceKind::Message { summary, .. } => ChatItem::Agent(summary.clone()),
+                TraceKind::ToolCall { tool, summary, .. } => ChatItem::Tool {
+                    id: String::new(),
+                    name: tool.clone(),
+                    summary: summary.clone(),
+                    result: Some((String::new(), false)),
+                },
+                TraceKind::Question { text, answer } => ChatItem::Question {
+                    text: text.clone(),
+                    answer: answer.clone().unwrap_or_default(),
+                },
+                TraceKind::StepEntered => ChatItem::Notice {
+                    text: format!("Step {}", event.step),
+                    error: false,
+                },
+                _ => continue,
+            };
+            history.push(item);
+        }
+        if history.is_empty() {
+            return;
+        }
+        history.push(ChatItem::Notice {
+            text: "History above is from the trace.".to_string(),
+            error: false,
+        });
+        history.append(&mut self.chat);
+        self.chat = history;
+    }
+
     pub fn running(&self) -> bool {
         self.session.is_some()
     }
@@ -117,7 +155,7 @@ impl LiveSession {
     pub fn restart(&mut self, wake: impl Fn() + Send + 'static) -> Result<(), String> {
         self.session = None;
         self.config.resume = true;
-        self.pending = None;
+        self.pending.clear();
         self.busy = false;
         self.limit_hit = false;
         self.snooze_until = None;
@@ -131,7 +169,7 @@ impl LiveSession {
     pub fn stop(&mut self) {
         self.session = None;
         self.busy = false;
-        self.pending = None;
+        self.pending.clear();
         self.notice(
             "Session stopped. Start it again to resume the conversation.",
             false,
@@ -142,7 +180,7 @@ impl LiveSession {
     pub fn snooze(&mut self, until: u64) {
         self.session = None;
         self.busy = false;
-        self.pending = None;
+        self.pending.clear();
         self.snooze_until = Some(until);
         self.notice("Snoozed until the usage limit resets.", false);
     }
@@ -171,12 +209,13 @@ impl LiveSession {
     /// Answer the pending permission request. For `ask_user`, `answer` is the
     /// researcher's answer and goes back to the agent inside the tool input.
     pub fn resolve(&mut self, allow: bool, answer: Option<String>, trace_path: &Path, step: &str) {
-        let Some(request) = self.pending.take() else {
+        let Some(request) = self.pending.pop_front() else {
             return;
         };
         let Some(session) = self.session.as_mut() else {
             return;
         };
+        self.answer_draft.clear();
         let mut input = request.input.clone();
         if let (Some(answer), Some(fields)) = (&answer, input.as_object_mut()) {
             fields.insert("answer".to_string(), Value::String(answer.clone()));
@@ -228,7 +267,8 @@ impl LiveSession {
             return false;
         };
         let events: Vec<AgentEvent> = session.events.try_iter().collect();
-        let mut reload = false;
+        // Any event may have written the trace or the card, so the studio reloads.
+        let mut reload = !events.is_empty();
         for event in events {
             reload |= self.apply(event, root, trace_path, step);
         }
@@ -398,8 +438,10 @@ impl LiveSession {
             }
             return;
         }
-        self.answer_draft.clear();
-        self.pending = Some(request);
+        if self.pending.is_empty() {
+            self.answer_draft.clear();
+        }
+        self.pending.push_back(request);
     }
 
     fn record(&mut self, trace_path: &Path, step: &str, kind: TraceKind) {

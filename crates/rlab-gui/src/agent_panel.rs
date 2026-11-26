@@ -45,10 +45,20 @@ pub fn show(
         action = action.or(limit_banner(ui, live, settings));
     }
     ui.separator();
-    let reserved = if live.pending.is_some() { 230.0 } else { 110.0 };
+    // The compose area is pinned to the bottom; the chat fills what is left above it.
+    let compose = egui::Panel::bottom("agent-compose")
+        .resizable(false)
+        .show(ui, |ui| {
+            let answered = if live.pending.is_empty() {
+                None
+            } else {
+                pending_request(ui, live)
+            };
+            answered.or(input(ui, live))
+        })
+        .inner;
     egui::ScrollArea::vertical()
         .id_salt("chat")
-        .max_height((ui.available_height() - reserved).max(80.0))
         .stick_to_bottom(true)
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -59,10 +69,7 @@ pub fn show(
                 ui.add(egui::Spinner::new());
             }
         });
-    if live.pending.is_some() {
-        action = action.or(pending_request(ui, live));
-    }
-    action.or(input(ui, live))
+    action.or(compose)
 }
 
 fn not_started(ui: &mut Ui, settings: &mut AgentSettings) -> Option<Action> {
@@ -91,7 +98,7 @@ fn model_picker(ui: &mut Ui, model: &mut String, id: &str) {
 fn header(ui: &mut Ui, live: &mut LiveSession) -> Option<Action> {
     let mut action = None;
     ui.horizontal_wrapped(|ui| {
-        let (state, color) = match (live.running(), live.pending.is_some(), live.busy) {
+        let (state, color) = match (live.running(), !live.pending.is_empty(), live.busy) {
             (false, _, _) => ("stopped", theme::GREY),
             (true, true, _) => ("needs you", theme::ORANGE),
             (true, false, true) => ("working", theme::BLUE),
@@ -280,7 +287,7 @@ fn chat_item(ui: &mut Ui, item: &ChatItem) {
             bubble(
                 ui,
                 "Question",
-                &format!("{text}\n→ {answer}"),
+                &format!("{text}\nYour answer: {answer}"),
                 theme::ORANGE,
             );
         }
@@ -328,7 +335,8 @@ fn tool_card(ui: &mut Ui, name: &str, summary: &str, result: Option<&(String, bo
 }
 
 fn pending_request(ui: &mut Ui, live: &mut LiveSession) -> Option<Action> {
-    let request = live.pending.clone()?;
+    let request = live.pending.front()?.clone();
+    let waiting = live.pending.len();
     let mut action = None;
     egui::Frame::new()
         .fill(theme::ORANGE.gamma_multiply(0.15))
@@ -337,6 +345,13 @@ fn pending_request(ui: &mut Ui, live: &mut LiveSession) -> Option<Action> {
         .inner_margin(10.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            if waiting > 1 {
+                ui.label(
+                    RichText::new(format!("1 of {waiting} waiting"))
+                        .small()
+                        .color(theme::TEXT_DIM),
+                );
+            }
             action = if request.tool_name == ASK_TOOL {
                 question_form(ui, &request.input, &mut live.answer_draft)
             } else {
@@ -432,7 +447,7 @@ fn permission_form(ui: &mut Ui, display_name: &str, input: &serde_json::Value) -
 }
 
 fn input(ui: &mut Ui, live: &mut LiveSession) -> Option<Action> {
-    let enabled = live.running() && live.pending.is_none();
+    let enabled = live.running() && live.pending.is_empty();
     let editor = egui::TextEdit::multiline(&mut live.draft)
         .hint_text("Message the agent (Ctrl+Enter to send)")
         .desired_rows(3)

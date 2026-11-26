@@ -109,6 +109,7 @@ impl AgentSession {
         if config.backend == Backend::Subscription {
             command.env_remove("ANTHROPIC_API_KEY");
         }
+        end_with_parent(&mut command);
         let mut child = command.spawn()?;
         let stdin = child.stdin.take().expect("stdin is piped");
         let stdout = child.stdout.take().expect("stdout is piped");
@@ -166,6 +167,22 @@ impl Drop for AgentSession {
         // Ending the session must not leave a claude process behind.
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+/// Ask Linux to send the agent SIGTERM if the studio dies, so a crashed or killed studio
+/// never leaves `claude` processes behind.
+fn end_with_parent(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: the closure runs in the forked child before exec and only calls prctl,
+    // which is async-signal-safe.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
     }
 }
 

@@ -27,7 +27,8 @@ produces = ["research/experiments/{id}/hypothesis.md"]
 id = "baseline"
 title = "Baseline"
 kind = "work"
-summary = "Point at a done card as the baseline, or write `none: <reason>`."
+summary = "Name the baseline (a done card, or a standard method) and why it is the fair comparison; or `none: <reason>`."
+produces = ["research/experiments/{id}/baseline.md"]
 tools = ["rlab status"]
 
 [[steps]]
