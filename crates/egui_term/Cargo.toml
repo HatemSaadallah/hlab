@@ -1,0 +1,13 @@
+[package]
+name = "egui_term"
+description = "Terminal emulator widget for egui on the alacritty terminal backend (vendored from Harzu/egui_term, MIT)."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+alacritty_terminal = { workspace = true }
+anyhow = { workspace = true }
+open = "5"
