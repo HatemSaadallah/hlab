@@ -84,6 +84,7 @@ fn prereg_freezes_the_plan_and_lint_catches_later_edits() {
     let dir = project_on_step("prereg");
     experiment_file(dir.path(), "question.md", "Does warmup help?");
     experiment_file(dir.path(), "hypothesis.md", "Warmup lowers early loss.");
+    experiment_file(dir.path(), "baseline.md", "Constant learning rate.");
     experiment_file(dir.path(), "config.yaml", "seed: 1\n");
     experiment_file(dir.path(), "run.sh", "uv run python -m pkg.train\n");
     complete_step(dir.path(), CARD, "prereg").unwrap().unwrap();
