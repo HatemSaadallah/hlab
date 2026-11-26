@@ -10,6 +10,7 @@ use rlab_core::project::Project;
 use rlab_core::trace::TraceEvent;
 
 use crate::agent_panel::AgentSettings;
+use crate::checks::Checks;
 use crate::live::LiveSession;
 
 /// The selected card, with everything needed to draw its flow.
@@ -52,6 +53,7 @@ pub struct Studio {
     pub live: HashMap<String, LiveSession>,
     pub agent: AgentSettings,
     pub right_tab: RightTab,
+    pub checks: Checks,
 }
 
 impl Studio {
@@ -66,6 +68,7 @@ impl Studio {
             live: HashMap::new(),
             agent: AgentSettings::default(),
             right_tab: RightTab::default(),
+            checks: Checks::default(),
         };
         studio.reload();
         studio

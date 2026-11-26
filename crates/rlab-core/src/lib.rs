@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod card;
+pub mod checker;
 pub mod error;
 pub mod flow;
 pub mod playbook;

@@ -4,7 +4,7 @@
 use egui::{RichText, Ui};
 
 use crate::state::{RightTab, Studio};
-use crate::{agent_actions, agent_panel, board, flow_canvas, inspector, theme, timeline};
+use crate::{agent_actions, agent_panel, board, checks, flow_canvas, inspector, theme, timeline};
 
 pub struct StudioApp {
     studio: Studio,
@@ -19,7 +19,8 @@ impl StudioApp {
 impl eframe::App for StudioApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let files_changed = agent_actions::pump_all(&mut self.studio, &ctx);
+        let agent_changed = agent_actions::pump_all(&mut self.studio, &ctx);
+        let files_changed = checks::update(&mut self.studio, &ctx) || agent_changed;
         if files_changed || ui.input(|input| input.key_pressed(egui::Key::F5)) {
             self.studio.reload();
         }
@@ -50,6 +51,12 @@ fn top_bar(ui: &mut Ui, studio: &mut Studio) {
             }
             ui.separator();
             legend(ui);
+            let checking = studio.checks.running_count();
+            if checking > 0 {
+                ui.separator();
+                ui.add(egui::Spinner::new().size(12.0));
+                ui.label(RichText::new(format!("checker reviewing {checking}")).color(theme::TEAL));
+            }
         });
         if let Some(error) = &studio.error {
             ui.label(RichText::new(error).color(theme::RED));
@@ -130,7 +137,10 @@ fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
                         agent_actions::apply(studio, &card_id, action, ctx);
                     }
                 }
-                RightTab::Step => step_inspector(ui, studio, &card_id),
+                RightTab::Step => {
+                    checker_section(ui, studio, &card_id, ctx);
+                    step_inspector(ui, studio, &card_id);
+                }
             }
         });
 }
@@ -256,4 +266,78 @@ fn nodes_with_waiting(
         node.state = NodeState::NeedsYou;
     }
     nodes
+}
+
+/// The card's review: run or retry the checker, and the latest verdict's findings.
+fn checker_section(ui: &mut Ui, studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
+    use rlab_core::card::Status;
+    let status = studio
+        .project
+        .as_ref()
+        .and_then(|project| project.card(card_id))
+        .map(|card| card.meta.status);
+    let latest = rlab_core::checker::latest_record(&studio.root, card_id);
+    if status != Some(Status::Check) && matches!(latest, Ok(None)) {
+        return;
+    }
+    egui::Frame::new()
+        .fill(theme::NODE_BG)
+        .corner_radius(6)
+        .inner_margin(8.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Checker").strong());
+            if studio.checks.is_running(card_id) {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new());
+                    ui.label("Reviewing the card…");
+                });
+            } else if status == Some(Status::Check) && ui.button("Run checker").clicked() {
+                studio.checks.start(&studio.root, card_id, ctx);
+            }
+            if let Some(error) = studio.checks.last_error.get(card_id) {
+                ui.label(
+                    RichText::new(format!("The checker could not run: {error}")).color(theme::RED),
+                );
+            }
+            match latest {
+                Ok(Some(record)) => verdict_view(ui, &record),
+                Ok(None) => {}
+                Err(err) => {
+                    ui.label(RichText::new(err.to_string()).color(theme::RED));
+                }
+            }
+        });
+    ui.add_space(6.0);
+}
+
+fn verdict_view(ui: &mut Ui, record: &rlab_core::checker::verdict::CheckRecord) {
+    let (word, color) = if record.passed {
+        ("PASS", theme::GREEN)
+    } else {
+        ("FAIL", theme::RED)
+    };
+    ui.label(
+        RichText::new(format!("Verdict {:03}: {word}", record.number))
+            .color(color)
+            .strong(),
+    );
+    for result in &record.results {
+        ui.label(RichText::new(format!("{}: {}", result.checker, result.verdict.summary)).small());
+        for finding in &result.verdict.findings {
+            let color = match finding.severity {
+                rlab_core::checker::verdict::Severity::Blocker
+                | rlab_core::checker::verdict::Severity::Major => theme::RED,
+                rlab_core::checker::verdict::Severity::Minor => theme::ORANGE,
+            };
+            ui.label(
+                RichText::new(format!(
+                    "⏺ {:?} {}: {}",
+                    finding.severity, finding.file, finding.message
+                ))
+                .small()
+                .color(color),
+            );
+        }
+    }
 }

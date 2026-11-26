@@ -24,6 +24,10 @@ pub enum Error {
     UnknownPlaybook(String),
     #[error("no card with id `{0}`")]
     UnknownCard(String),
+    #[error("configuration: {0}")]
+    Config(String),
+    #[error("checker {name} failed to run: {reason}")]
+    Checker { name: String, reason: String },
     #[error("{path}: {inner}")]
     InFile { path: PathBuf, inner: Box<Error> },
 }

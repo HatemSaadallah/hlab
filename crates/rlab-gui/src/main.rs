@@ -5,6 +5,7 @@ mod agent_panel;
 mod api_key;
 mod app;
 mod board;
+mod checks;
 mod flow_canvas;
 mod inspector;
 mod live;
