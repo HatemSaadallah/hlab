@@ -1,0 +1,51 @@
+id = "data"
+title = "Dataset"
+summary = "Build a dataset that is documented, deduplicated, split without leakage and hashed."
+
+[[steps]]
+id = "source"
+title = "Source and licence"
+kind = "ask"
+summary = "The user confirms where the data comes from and that its licence allows the use."
+ask = ["Data source", "Licence allows this use"]
+
+[[steps]]
+id = "pii"
+title = "PII scan"
+kind = "work"
+summary = "Scan for personal data and decide what to drop or mask."
+subagent = "data-auditor"
+
+[[steps]]
+id = "dedup"
+title = "Deduplicate"
+kind = "work"
+summary = "Exact and near-duplicate removal, with counts recorded."
+
+[[steps]]
+id = "split"
+title = "Split"
+kind = "work"
+summary = "Split by group or time where needed; hashes of each split recorded."
+tools = ["rlab data hash", "rlab data split-check"]
+
+[[steps]]
+id = "datacard"
+title = "Data card"
+kind = "work"
+summary = "Provenance, licence, sizes, split hashes, known biases and limits."
+produces = ["research/datasets/{id}/datacard.md"]
+
+[[steps]]
+id = "lint"
+title = "Lint"
+kind = "gate"
+summary = "Splits are disjoint by hash and the data card is complete."
+gate = "G3"
+tools = ["rlab submit"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+gate = "G4"

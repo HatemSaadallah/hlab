@@ -1,0 +1,36 @@
+id = "feature"
+title = "Feature"
+summary = "A piece of research tooling, built test-first."
+
+[[steps]]
+id = "criteria"
+title = "Acceptance criteria"
+kind = "work"
+summary = "What done means, written in the card body."
+
+[[steps]]
+id = "tests"
+title = "Tests first"
+kind = "work"
+summary = "pytest tests for each criterion, failing before the change."
+
+[[steps]]
+id = "implement"
+title = "Implement"
+kind = "work"
+summary = "The change, following the project rules."
+
+[[steps]]
+id = "lint"
+title = "Code gate"
+kind = "gate"
+summary = "ruff format, ruff check, pyright and pytest pass."
+gate = "G3"
+tools = ["rlab submit"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+summary = "Criteria met, rules followed, no untested paths."
+gate = "G4"

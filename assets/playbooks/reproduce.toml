@@ -1,0 +1,59 @@
+id = "reproduce"
+title = "Reproduce a paper"
+summary = "Re-implement a paper's result and report the gap honestly."
+
+[[steps]]
+id = "paper"
+title = "Paper and target claims"
+kind = "work"
+summary = "A paper note with the exact numbers to reproduce and their stated tolerance."
+produces = ["research/papers/{paper}.md"]
+subagent = "lit-reviewer"
+
+[[steps]]
+id = "scope"
+title = "Scope"
+kind = "ask"
+summary = "The user decides which claims to reproduce and the budget."
+ask = ["Claims to reproduce", "Budget and target"]
+
+[[steps]]
+id = "implement"
+title = "Implement"
+kind = "work"
+summary = "Code following the paper; every deviation written down."
+produces = ["research/experiments/{id}/config.yaml", "research/experiments/{id}/run.sh"]
+
+[[steps]]
+id = "prereg"
+title = "Pre-register"
+kind = "gate"
+gate = "G1"
+
+[[steps]]
+id = "run"
+title = "Run"
+kind = "run"
+tools = ["rlab run --detach"]
+gate = "G2"
+
+[[steps]]
+id = "compare"
+title = "Compare"
+kind = "work"
+summary = "Our numbers next to the paper's, with the gap and likely causes."
+produces = ["research/experiments/{id}/result.md"]
+
+[[steps]]
+id = "lint"
+title = "Lint"
+kind = "gate"
+gate = "G3"
+tools = ["rlab submit"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+summary = "Deviations listed, gap reported honestly, claims match results."
+gate = "G4"

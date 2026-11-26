@@ -1,0 +1,93 @@
+id = "finetune"
+title = "Fine-tune"
+summary = "Adapt a base model to a dataset and show it beats the base model on a pre-registered eval."
+
+[[steps]]
+id = "base"
+title = "Base model"
+kind = "ask"
+summary = "The user picks the base model and confirms its licence allows this use."
+ask = ["Base model and revision", "Licence is compatible with the intended use"]
+
+[[steps]]
+id = "dataset"
+title = "Dataset card"
+kind = "work"
+summary = "Provenance, licence, dedup and a contamination check against the eval sets."
+produces = ["research/datasets/{id}/datacard.md"]
+tools = ["rlab data hash", "rlab data split-check"]
+subagent = "data-auditor"
+
+[[steps]]
+id = "method"
+title = "Method"
+kind = "ask"
+summary = "Full fine-tune, LoRA or QLoRA, chosen with the user."
+ask = ["Full, LoRA or QLoRA", "Compute target (local GPU or a remote target)"]
+
+[[steps]]
+id = "fit"
+title = "Memory fit"
+kind = "work"
+summary = "Estimate VRAM for the chosen method, batch size and sequence length on the target GPU."
+tools = ["rlab vram-estimate"]
+subagent = "vram-planner"
+
+[[steps]]
+id = "evalplan"
+title = "Eval plan"
+kind = "work"
+summary = "Benchmarks, metrics and seeds fixed before training; the base model is the baseline."
+produces = ["research/experiments/{id}/hypothesis.md", "research/experiments/{id}/config.yaml", "research/experiments/{id}/run.sh"]
+
+[[steps]]
+id = "prereg"
+title = "Pre-register"
+kind = "gate"
+summary = "Eval plan, config and run.sh are frozen into run.lock."
+gate = "G1"
+
+[[steps]]
+id = "smoke"
+title = "Smoke run"
+kind = "run"
+summary = "At most 50 optimizer steps: loss goes down and checkpoints save."
+tools = ["rlab run --smoke --detach"]
+
+[[steps]]
+id = "train"
+title = "Train"
+kind = "run"
+summary = "The full fine-tune, locally or on a remote target."
+tools = ["rlab run --detach", "rlab logs"]
+gate = "G2"
+
+[[steps]]
+id = "evaluate"
+title = "Evaluate"
+kind = "run"
+summary = "Run the pre-registered eval on the base and the fine-tuned model."
+tools = ["rlab run --detach"]
+subagent = "eval-runner"
+
+[[steps]]
+id = "modelcard"
+title = "Model card"
+kind = "work"
+summary = "Base, licence, adapter config, data, eval table with CIs, known limits."
+produces = ["research/models/{id}/modelcard.md", "research/experiments/{id}/result.md"]
+
+[[steps]]
+id = "lint"
+title = "Lint and code gate"
+kind = "gate"
+summary = "Claims recompute, frozen files unchanged, ruff, pyright and pytest pass."
+gate = "G3"
+tools = ["rlab submit"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+summary = "Contamination, fair comparison with the base model, licence, claims match results."
+gate = "G4"

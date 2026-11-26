@@ -1,0 +1,61 @@
+id = "eval"
+title = "Evaluation"
+summary = "Measure one or more models on fixed benchmarks with confidence intervals."
+
+[[steps]]
+id = "benchmarks"
+title = "Benchmarks"
+kind = "ask"
+summary = "The user chooses benchmarks and the models to compare."
+ask = ["Benchmarks and splits", "Models and revisions to evaluate"]
+
+[[steps]]
+id = "harness"
+title = "Pin the harness"
+kind = "work"
+summary = "Harness and benchmark versions pinned in uv.lock and config.yaml."
+produces = ["research/experiments/{id}/config.yaml", "research/experiments/{id}/run.sh"]
+
+[[steps]]
+id = "contamination"
+title = "Contamination check"
+kind = "work"
+summary = "Check benchmark items against known training data where possible."
+subagent = "data-auditor"
+
+[[steps]]
+id = "prereg"
+title = "Pre-register"
+kind = "gate"
+summary = "At least three seeds, metrics and the comparison are frozen."
+gate = "G1"
+
+[[steps]]
+id = "run"
+title = "Run"
+kind = "run"
+summary = "All models, all seeds."
+tools = ["rlab run --detach"]
+gate = "G2"
+
+[[steps]]
+id = "report"
+title = "Report with CIs"
+kind = "work"
+summary = "Bootstrap confidence intervals; no claim of a difference inside the noise."
+produces = ["research/experiments/{id}/result.md"]
+tools = ["rlab metrics ci"]
+
+[[steps]]
+id = "lint"
+title = "Lint"
+kind = "gate"
+gate = "G3"
+tools = ["rlab submit"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+summary = "Same conditions for every model, CIs reported, claims match results."
+gate = "G4"

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/egui_term", "crates/rlab-gui"]
+members = ["crates/egui_term", "crates/rlab-core", "crates/rlab-gui"]
 
 [workspace.package]
 edition = "2024"

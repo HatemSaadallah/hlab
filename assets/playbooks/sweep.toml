@@ -1,0 +1,45 @@
+id = "sweep"
+title = "Sweep / ablation"
+summary = "Run a grid of variants as child experiments and aggregate across seeds."
+
+[[steps]]
+id = "grid"
+title = "Grid and seeds"
+kind = "ask"
+summary = "The user fixes the grid, the number of seeds and the budget up front."
+ask = ["Parameters and values", "Seeds per variant", "Budget and target"]
+
+[[steps]]
+id = "children"
+title = "Create child cards"
+kind = "work"
+summary = "One experiment card per variant, all sharing the parent's baseline."
+tools = ["rlab new experiment --parent {id}"]
+
+[[steps]]
+id = "runs"
+title = "Run children"
+kind = "run"
+summary = "Children run in parallel within the concurrency limits; each passes its own checker."
+
+[[steps]]
+id = "aggregate"
+title = "Aggregate"
+kind = "work"
+summary = "Mean and standard deviation across seeds per variant."
+produces = ["research/experiments/{id}/result.md"]
+tools = ["rlab metrics aggregate"]
+
+[[steps]]
+id = "lint"
+title = "Lint"
+kind = "gate"
+gate = "G3"
+tools = ["rlab submit"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+summary = "All children done, no cherry-picked seeds, conclusions match the aggregate."
+gate = "G4"

@@ -1,0 +1,10 @@
+//! Core of rlab: the research project format, cards, playbooks, traces and flows.
+
+pub mod card;
+pub mod error;
+pub mod flow;
+pub mod playbook;
+pub mod project;
+pub mod trace;
+
+pub use error::{Error, Result};

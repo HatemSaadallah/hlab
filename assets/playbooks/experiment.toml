@@ -1,0 +1,84 @@
+id = "experiment"
+title = "Experiment"
+summary = "Test one hypothesis against a baseline, with the plan frozen before any run."
+
+[[steps]]
+id = "question"
+title = "Research question"
+kind = "work"
+summary = "State the question and why it matters, in the card body."
+
+[[steps]]
+id = "decide"
+title = "Budget and metric"
+kind = "ask"
+summary = "The user fixes the compute budget and the primary metric."
+ask = ["Compute budget (GPU-hours, target)", "Primary metric and its direction"]
+
+[[steps]]
+id = "hypothesis"
+title = "Hypothesis"
+kind = "work"
+summary = "A prediction with a falsification criterion: what result would prove it wrong."
+produces = ["research/experiments/{id}/hypothesis.md"]
+
+[[steps]]
+id = "baseline"
+title = "Baseline"
+kind = "work"
+summary = "Point at a done card as the baseline, or write `none: <reason>`."
+tools = ["rlab status"]
+
+[[steps]]
+id = "config"
+title = "Config and seed"
+kind = "work"
+summary = "Pydantic-validated config.yaml with seed and data splits; run.sh as the only entry point."
+produces = ["research/experiments/{id}/config.yaml", "research/experiments/{id}/run.sh"]
+tools = ["rlab lint"]
+
+[[steps]]
+id = "prereg"
+title = "Pre-register"
+kind = "gate"
+summary = "Hypothesis, config and run.sh are hashed into run.lock and frozen."
+gate = "G1"
+produces = ["research/experiments/{id}/run.lock"]
+
+[[steps]]
+id = "smoke"
+title = "Smoke run"
+kind = "run"
+summary = "A few steps to prove the pipeline runs end to end before spending the budget."
+tools = ["rlab run --smoke --detach"]
+
+[[steps]]
+id = "run"
+title = "Full run"
+kind = "run"
+summary = "The pre-registered run, locally or on a remote target."
+tools = ["rlab run --detach", "rlab logs"]
+gate = "G2"
+
+[[steps]]
+id = "analyze"
+title = "Analyze"
+kind = "work"
+summary = "Write result.md with machine-checkable claims recomputed from metrics.jsonl."
+produces = ["research/experiments/{id}/result.md"]
+tools = ["rlab metrics summary", "rlab metrics ci"]
+
+[[steps]]
+id = "lint"
+title = "Lint and code gate"
+kind = "gate"
+summary = "Frozen files unchanged, claims recompute, ruff, pyright and pytest pass."
+gate = "G3"
+tools = ["rlab submit"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+summary = "Independent checker: leakage, fair baseline, conclusion follows from the numbers."
+gate = "G4"

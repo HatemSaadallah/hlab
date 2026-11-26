@@ -1,0 +1,32 @@
+id = "lit"
+title = "Literature note"
+summary = "Structured notes on a paper, with claims linked to our experiments."
+
+[[steps]]
+id = "read"
+title = "Read and summarize"
+kind = "work"
+summary = "Method, setup, results and limits, in our own words."
+produces = ["research/papers/{paper}.md"]
+subagent = "lit-reviewer"
+
+[[steps]]
+id = "claims"
+title = "Structured claims"
+kind = "work"
+summary = "The paper's key numbers as claims, and links to our experiments that test them."
+
+[[steps]]
+id = "lint"
+title = "Lint"
+kind = "gate"
+summary = "Every reference to our experiments resolves and quotes the right number."
+gate = "G3"
+tools = ["rlab submit"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+summary = "Summary matches the paper; quoted numbers match our results."
+gate = "G4"
