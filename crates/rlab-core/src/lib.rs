@@ -7,6 +7,8 @@ pub mod error;
 pub mod flow;
 pub mod playbook;
 pub mod project;
+pub mod rules;
+pub mod scaffold;
 pub mod trace;
 pub mod workflow;
 

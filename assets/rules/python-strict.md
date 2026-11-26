@@ -1,0 +1,12 @@
+## Python code
+- uv only: `uv run`, `uv add`; never global pip. The project is a package with a `src/` layout; never touch `sys.path`.
+- Run `ruff format`, `ruff check --fix` and `pyright` on every file you change; code is not done until they are clean.
+- Real type hints on every function signature; built-in generics (`list[str]`, `X | None`); `Any` only for genuinely untyped values.
+- Structured data in dataclasses or Pydantic models, not dicts with string keys passed around. Validate at the edges (files, configs, APIs) and trust it inside.
+- One statement per line. Name intermediate values instead of nesting calls three deep.
+- Functions do one thing and stay under ~40 lines; files under ~400. Split by responsibility.
+- Catch only the exceptions you can handle, where you can handle them. Never swallow an error and carry on.
+- `pathlib.Path`, not `os.path`; `with` for files; no mutable default arguments.
+- `logging` in library code, `print` only for a CLI's real output; log with arguments, not f-strings.
+- Comments explain why, on their own line. No placeholder code.
+- Tests with pytest, one behaviour per test, named for what they check. Don't mock what you can run.
