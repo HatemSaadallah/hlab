@@ -1,5 +1,6 @@
 //! Core of rlab: the research project format, cards, playbooks, traces and flows.
 
+pub mod agent;
 pub mod card;
 pub mod error;
 pub mod flow;
