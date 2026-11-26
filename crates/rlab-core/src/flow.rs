@@ -63,7 +63,7 @@ fn node_state(
         (_, Ordering::Less) => NodeState::Done,
         (_, Ordering::Greater) => NodeState::Pending,
         (Status::Stale, Ordering::Equal) => NodeState::Stale,
-        (Status::NeedsYou, Ordering::Equal) => NodeState::NeedsYou,
+        (Status::NeedsYou | Status::Blocked, Ordering::Equal) => NodeState::NeedsYou,
         (_, Ordering::Equal) if last_failed => NodeState::Failed,
         (_, Ordering::Equal) if kind == StepKind::Ask => NodeState::NeedsYou,
         (_, Ordering::Equal) => NodeState::Active,
@@ -102,6 +102,7 @@ mod tests {
                 links: vec![],
                 bound_hash: None,
                 questions: vec![],
+                budget_hours: None,
             },
             body: String::new(),
         }

@@ -16,6 +16,7 @@ use serde_json::Value;
 
 pub const ASK_TOOL: &str = "mcp__rlab__ask_user";
 pub const COMPLETE_TOOL: &str = "mcp__rlab__complete_step";
+pub const BLOCKED_TOOL: &str = "mcp__rlab__report_blocked";
 const RESUME_MESSAGE: &str = "The usage limit has reset. Continue where you left off.";
 
 pub enum ChatItem {
@@ -406,7 +407,7 @@ impl LiveSession {
         if let Some(path) = file_path.filter(|_| !is_error) {
             self.record_file(Path::new(&path), root, trace_path, step);
         }
-        tool_name == COMPLETE_TOOL
+        tool_name == COMPLETE_TOOL || tool_name == BLOCKED_TOOL
     }
 
     fn record_file(&mut self, path: &Path, root: &Path, trace_path: &Path, step: &str) {
@@ -429,8 +430,9 @@ impl LiveSession {
     }
 
     fn permission(&mut self, request: PermissionRequest) {
-        // Completing a step is checked by rlab itself, so it needs no human approval.
-        if request.tool_name == COMPLETE_TOOL
+        // Completing a step is checked by rlab itself, and blocking only stops work, so
+        // neither needs the researcher's approval.
+        if (request.tool_name == COMPLETE_TOOL || request.tool_name == BLOCKED_TOOL)
             && let Some(session) = self.session.as_mut()
         {
             if let Err(err) = session.allow(&request.request_id, &request.input) {

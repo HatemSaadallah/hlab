@@ -347,3 +347,26 @@ fn save_card(project: &Project, card: &Card) -> Result<()> {
         .join(format!("{}.md", card.meta.id));
     write_file(&path, &card.render()?)
 }
+
+/// The agent reports that the card cannot go on as planned (missing data, impossible
+/// budget, broken premise). This is an honest outcome, not a failure: the card waits
+/// for the researcher instead of the agent improvising around the problem.
+pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
+    let project = Project::load(root)?;
+    let mut card = project
+        .card(card_id)
+        .ok_or_else(|| Error::UnknownCard(card_id.to_string()))?
+        .clone();
+    card.meta.status = Status::Blocked;
+    save_card(&project, &card)?;
+    let event = TraceKind::Message {
+        session: String::new(),
+        uuid: String::new(),
+        role: crate::trace::Role::Agent,
+        summary: format!("Blocked: {reason}"),
+    };
+    trace::append(
+        &project.trace_path(card_id),
+        &TraceEvent::now(card_id, &card.meta.step, event),
+    )
+}

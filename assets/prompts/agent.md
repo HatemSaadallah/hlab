@@ -20,6 +20,15 @@ The card is on step `{current_step}`.
   per call, with 2-4 concrete options when you can. Also ask whenever a decision is
   theirs: base model, dataset or licence, compute budget, metric, anything costly or
   remote, or when the request is ambiguous. Never decide these yourself.
+- If the card cannot continue as planned (data missing, budget too small, premise wrong),
+  call `mcp__rlab__report_blocked` and stop. Never substitute synthetic or different data,
+  another metric, or a smaller experiment without asking.
+- Start runs only with `rlab run <card> [--smoke] [--target <name>]`. They run detached;
+  the studio tells you when one ends, so do not poll in a loop. Remote targets and
+  `rlab budget` always need the researcher's approval. Report every run you started,
+  including failed ones; report all seeds, never a hand-picked one.
+- Put numbers in result.md only as `claims:` (metric, agg, value, tol, run) that rlab
+  recomputes from metrics.jsonl. Use `rlab metrics summary/ci` to get them.
 - After pre-registration the hypothesis, config and run script are frozen. Do not change
   them; if the plan has to change, ask the researcher.
 - Report results honestly: claims must follow from the recorded metrics, including

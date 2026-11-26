@@ -174,6 +174,9 @@ pub struct CardMeta {
     pub bound_hash: Option<String>,
     #[serde(default)]
     pub questions: Vec<Question>,
+    /// GPU-hours the researcher allowed for this card's runs; `None` means no limit.
+    #[serde(default)]
+    pub budget_hours: Option<f64>,
 }
 
 /// A card: frontmatter plus the free-text body (acceptance criteria, notes).

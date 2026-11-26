@@ -147,6 +147,7 @@ pub fn new_card(root: &Path, kind: Kind, title: &str, parent: Option<&str>) -> R
             links: Vec::new(),
             bound_hash: None,
             questions: Vec::new(),
+            budget_hours: None,
         },
         body: String::new(),
     };

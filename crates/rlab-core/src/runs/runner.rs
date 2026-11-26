@@ -35,6 +35,7 @@ pub fn start(root: &Path, card_id: &str, target_name: &str, kind: RunKind) -> Re
         )));
     }
     let target = targets::find(target_name)?;
+    super::budget::check(root, card_id)?;
     let mut run = RunRecord {
         run: record::next_id(root, card_id)?,
         card: card_id.to_string(),
@@ -44,6 +45,7 @@ pub fn start(root: &Path, card_id: &str, target_name: &str, kind: RunKind) -> Re
         job_id: None,
         remote_dir: None,
         environment: capture(root),
+        config_hash: config_hash(root, card_id),
     };
     run.save(root)?;
     match target.kind {
@@ -58,6 +60,16 @@ fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+/// One hash over the card's config and run script, so repeats of a run can be found.
+pub fn config_hash(root: &Path, card_id: &str) -> Option<String> {
+    let dir = root.join("research/experiments").join(card_id);
+    let parts: Vec<String> = ["config.yaml", "run.sh"]
+        .iter()
+        .filter_map(|name| crate::workflow::hash_file(&dir.join(name)).ok())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(":"))
 }
 
 /// The shell command that runs the script and records its exit code.

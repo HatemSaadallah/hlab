@@ -63,6 +63,13 @@ impl SessionConfig {
         args.extend([session_flag.to_string(), self.session_id.clone()]);
         args.extend(["--mcp-config".to_string(), self.mcp_config().to_string()]);
         args.extend([
+            "--agents".to_string(),
+            super::subagents::definitions().to_string(),
+        ]);
+        // Remote runs and budget extensions always need the researcher, whatever the
+        // user's own allow rules say.
+        let mut settings = json!({ "permissions": { "ask": ["Bash(rlab run --target:*)", "Bash(rlab budget:*)"] } });
+        args.extend([
             "--append-system-prompt".to_string(),
             self.system_prompt.clone(),
         ]);
@@ -70,9 +77,9 @@ impl SessionConfig {
             args.extend(["--model".to_string(), model.clone()]);
         }
         if let Backend::Api { key_command } = &self.backend {
-            let settings = json!({ "apiKeyHelper": key_command });
-            args.extend(["--settings".to_string(), settings.to_string()]);
+            settings["apiKeyHelper"] = json!(key_command);
         }
+        args.extend(["--settings".to_string(), settings.to_string()]);
         args
     }
 
@@ -261,7 +268,13 @@ mod tests {
         assert_eq!(flag_value(&args, "--session-id"), Some("abc"));
         assert_eq!(flag_value(&args, "--permission-prompt-tool"), Some("stdio"));
         assert_eq!(flag_value(&args, "--model"), Some("sonnet"));
-        assert!(!args.contains(&"--settings".to_string()));
+        let settings: Value =
+            serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
+        assert!(settings.get("apiKeyHelper").is_none());
+        assert_eq!(
+            settings["permissions"]["ask"][0],
+            "Bash(rlab run --target:*)"
+        );
     }
 
     #[test]

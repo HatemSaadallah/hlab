@@ -103,6 +103,9 @@ pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String
             claim.id
         )));
     };
+    if let Some(reason) = picked_among_repeats(root, card_id, claim, &run)? {
+        return Ok(Some(reason));
+    }
     let path = run.dir(root).join("metrics.jsonl");
     if !path.exists() {
         return Ok(Some(format!(
@@ -126,6 +129,35 @@ pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String
         )));
     }
     Ok(None)
+}
+
+/// A claim that cites one hand-picked run while other successful runs used the same
+/// config is cherry-picking a seed: it must report all of them (`rlab metrics ci`).
+fn picked_among_repeats(
+    root: &Path,
+    card_id: &str,
+    claim: &Claim,
+    run: &record::RunRecord,
+) -> Result<Option<String>> {
+    if claim.run.is_none() || run.config_hash.is_none() {
+        return Ok(None);
+    }
+    let repeats: Vec<String> = record::list(root, card_id)?
+        .into_iter()
+        .filter(|other| other.run != run.run && other.kind == RunKind::Full)
+        .filter(|other| other.config_hash == run.config_hash)
+        .filter(|other| other.local_state(root) == crate::runs::RunState::Finished(0))
+        .map(|other| other.run)
+        .collect();
+    if repeats.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "claim {} cites only {} but {} ran the same config; report all of them (rlab metrics ci) or say why they are excluded",
+        claim.id,
+        run.run,
+        repeats.join(", ")
+    )))
 }
 
 /// Every reason the card's claims fail, empty if they all hold.
@@ -203,6 +235,7 @@ mod tests {
             job_id: None,
             remote_dir: None,
             environment: serde_json::Value::Null,
+            config_hash: Some("h".into()),
         };
         run.save(root).unwrap();
         write(
@@ -261,6 +294,31 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn citing_one_of_several_identical_runs_is_cherry_picking() {
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(dir.path(), "{\"step\":1,\"loss\":0.4}\n");
+        let first = dir.path().join("research/experiments/e1/runs/r1/run.json");
+        let mut second: RunRecord =
+            serde_json::from_str(&std::fs::read_to_string(first).unwrap()).unwrap();
+        second.run = "r2".into();
+        second.save(dir.path()).unwrap();
+        write(
+            dir.path(),
+            "research/experiments/e1/runs/r2/exit_code",
+            "0\n",
+        );
+        write(
+            dir.path(),
+            "research/experiments/e1/runs/r2/metrics.jsonl",
+            "{\"step\":1,\"loss\":0.9}\n",
+        );
+        let text = "---\nclaims:\n  - id: c1\n    metric: loss\n    agg: min\n    value: 0.4\n    tol: 0.001\n    run: r1\n---\n";
+        write(dir.path(), "research/experiments/e1/result.md", text);
+        let reasons = check_card(dir.path(), "e1", Kind::Experiment).unwrap();
+        assert!(reasons[0].contains("r2 ran the same config"));
     }
 
     #[test]

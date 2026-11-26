@@ -137,6 +137,7 @@ fn review_prompt(
         .unwrap_or_default();
     let files: Vec<String> = reviewed.keys().map(|path| format!("- {path}")).collect();
     let rubrics = rubric_text(root, checks);
+    let runs = runs_listing(root, id);
     format!(
         "You are the independent checker for card `{id}` (\"{title}\") in an rlab research \
 project. You did not do this work. Review it read-only and be strict: the card only counts as \
@@ -154,6 +155,13 @@ Check at least:\n\
 - No train/test leakage, no selection on test data, seeds recorded.\n\
 - Frozen files were not changed after pre-registration.\n\
 - Code follows the project rules and is tested.\n\
+- The code that ran implements the frozen plan (hypothesis.md, config.yaml, run.sh in run.lock), \
+not a quietly different method.\n\
+- Known research-agent pitfalls: benchmarks chosen because they flatter the result; test data \
+used for training, tuning or selection; metrics misused or swapped; only favourable runs reported \
+(compare the runs list below against the claims); numbers taken from the wrong run, metric or split; \
+synthetic or substitute data used without the researcher agreeing.\n\
+{runs}\n\
 {rubrics}\n\
 Answer with the verdict JSON. Use blocker or major for anything that makes the result wrong \
 or unsupported, minor for polish. Say pass only if there are no blocker or major findings.",
@@ -166,6 +174,35 @@ or unsupported, minor for polish. Say pass only if there are no blocker or major
         playbook = playbook.title,
         summary = playbook.summary,
     )
+}
+
+/// Every run the card launched, including failed and abandoned ones, so the checker can
+/// see whether the claims report all of them.
+fn runs_listing(root: &Path, card_id: &str) -> String {
+    let Ok(runs) = crate::runs::record::list(root, card_id) else {
+        return String::new();
+    };
+    if runs.is_empty() {
+        return "Runs launched: none.".to_string();
+    }
+    let lines: Vec<String> = runs
+        .iter()
+        .map(|run| {
+            let state = match run.local_state(root) {
+                crate::runs::RunState::Running => "running or lost".to_string(),
+                crate::runs::RunState::Finished(code) => format!("exit {code}"),
+            };
+            let config = run
+                .config_hash
+                .as_deref()
+                .map_or("?", |hash| &hash[..12.min(hash.len())]);
+            format!(
+                "- {} {:?} on {}: {state}, config {config}",
+                run.run, run.kind, run.target
+            )
+        })
+        .collect();
+    format!("Runs launched (all of them):\n{}", lines.join("\n"))
 }
 
 fn rubric_text(root: &Path, checks: &ProjectChecks) -> String {

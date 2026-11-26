@@ -31,6 +31,10 @@ pub struct RunRecord {
     pub remote_dir: Option<String>,
     #[serde(default)]
     pub environment: serde_json::Value,
+    /// sha256 over the card's config.yaml and run.sh when the run started: runs with
+    /// the same hash are repeats of the same experiment.
+    #[serde(default)]
+    pub config_hash: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,4 +119,21 @@ pub fn latest_success(root: &Path, card_id: &str, kind: RunKind) -> Result<Optio
         .into_iter()
         .rev()
         .find(|record| record.kind == kind && record.local_state(root) == RunState::Finished(0)))
+}
+
+/// Hours a run has used: until its exit code was written, or until now if running.
+pub fn hours_used(root: &Path, run: &RunRecord) -> f64 {
+    let exit = run.dir(root).join("exit_code");
+    let end_ms = std::fs::metadata(&exit)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or_else(now_ms, |elapsed| elapsed.as_millis() as u64);
+    end_ms.saturating_sub(run.started_ms) as f64 / 3_600_000.0
+}
+
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }

@@ -41,6 +41,13 @@ summary = "Benchmarks, metrics and seeds fixed before training; the base model i
 produces = ["research/experiments/{id}/hypothesis.md", "research/experiments/{id}/config.yaml", "research/experiments/{id}/run.sh"]
 
 [[steps]]
+id = "approve"
+title = "Approve the plan"
+kind = "ask"
+summary = "The researcher reads the plan (hypothesis, baseline, config, seeds, budget) and approves it or sends it back, before it is frozen."
+ask = ["Approve this plan for pre-registration, or say what to change"]
+
+[[steps]]
 id = "prereg"
 title = "Pre-register"
 kind = "gate"

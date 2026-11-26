@@ -21,9 +21,14 @@ pub fn run(root: &Path, card: &str, target: &str, smoke: bool) -> Outcome {
         .job_id
         .map(|id| format!(" (Slurm job {id})"))
         .unwrap_or_default();
+    let warning = rlab_core::runs::budget::usage(root, card)
+        .ok()
+        .and_then(|usage| usage.warning())
+        .map(|line| format!("\n{line}"))
+        .unwrap_or_default();
     Ok(format!(
         "Started {} ({kind:?}) on {target}{job}. It runs detached; check it with `rlab runs {card}` \
-         and `rlab logs {card} {}`. Do not wait in a loop: the studio tells you when it ends.",
+         and `rlab logs {card} {}`. Do not wait in a loop: the studio tells you when it ends.{warning}",
         run.run, run.run
     ))
 }
@@ -246,4 +251,22 @@ pub fn targets_test(name: &str) -> Outcome {
     }
     let output = runner::ssh(host, &probe).map_err(text)?;
     Ok(format!("{name} ({host}):\n{}", output.trim()))
+}
+
+pub fn budget_show(root: &Path, card: &str) -> Outcome {
+    let usage = rlab_core::runs::budget::usage(root, card).map_err(text)?;
+    let budget = usage
+        .budget_hours
+        .map_or("no budget set".to_string(), |hours| {
+            format!("budget {hours:.2} GPU-hours")
+        });
+    Ok(format!(
+        "{card}: {:.2} GPU-hours used, {budget}",
+        usage.used_hours
+    ))
+}
+
+pub fn budget_set(root: &Path, card: &str, hours: f64) -> Outcome {
+    rlab_core::runs::budget::set(root, card, hours).map_err(text)?;
+    Ok(format!("{card}: budget set to {hours:.2} GPU-hours"))
 }

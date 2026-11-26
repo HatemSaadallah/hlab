@@ -111,6 +111,11 @@ enum Command {
         #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
         project: PathBuf,
     },
+    /// The card's GPU-hour budget. `set` needs the researcher's approval when an agent runs it.
+    Budget {
+        #[command(subcommand)]
+        action: BudgetAction,
+    },
     /// Compute targets from ~/.config/rlab/targets.toml.
     Targets {
         #[command(subcommand)]
@@ -155,6 +160,22 @@ enum DataAction {
     Hash { files: Vec<PathBuf> },
     /// Fail if splits share rows (exact duplicates).
     SplitCheck { files: Vec<PathBuf> },
+}
+
+#[derive(Subcommand)]
+enum BudgetAction {
+    Show {
+        #[arg(env = "RLAB_CARD")]
+        card: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    Set {
+        card: String,
+        hours: f64,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -249,6 +270,14 @@ fn main() -> ExitCode {
             no_checkpointing,
         })),
         Command::Env { project } => report(research::env(&project)),
+        Command::Budget { action } => report(match action {
+            BudgetAction::Show { card, project } => research::budget_show(&project, &card),
+            BudgetAction::Set {
+                card,
+                hours,
+                project,
+            } => research::budget_set(&project, &card, hours),
+        }),
         Command::Targets { action } => report(match action {
             TargetsAction::List => research::targets_list(),
             TargetsAction::Test { name } => research::targets_test(&name),

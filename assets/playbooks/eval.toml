@@ -24,6 +24,13 @@ summary = "Check benchmark items against known training data where possible."
 subagent = "data-auditor"
 
 [[steps]]
+id = "approve"
+title = "Approve the plan"
+kind = "ask"
+summary = "The researcher reads the plan (hypothesis, baseline, config, seeds, budget) and approves it or sends it back, before it is frozen."
+ask = ["Approve this plan for pre-registration, or say what to change"]
+
+[[steps]]
 id = "prereg"
 title = "Pre-register"
 kind = "gate"

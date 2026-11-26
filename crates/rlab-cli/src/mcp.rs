@@ -16,6 +16,12 @@ use serde_json::{Value, json};
 
 pub const ASK_TOOL: &str = "ask_user";
 pub const COMPLETE_TOOL: &str = "complete_step";
+pub const BLOCKED_TOOL: &str = "report_blocked";
+
+const BLOCKED_DESCRIPTION: &str = "Report that the card cannot continue as planned: data or \
+resources are missing, the budget cannot cover it, or the premise turned out wrong. The card \
+waits for the researcher. Use this instead of improvising: never substitute synthetic or \
+different data, a different metric, or a smaller experiment without asking.";
 
 const COMPLETE_DESCRIPTION: &str = "Finish the card's current playbook step. rlab checks the \
 step's required files and, for gate steps, the gate, then moves the card on and tells you \
@@ -79,7 +85,9 @@ pub fn handle(context: &Context, request: &Value) -> Option<Value> {
     let result = match method {
         "initialize" => initialize(&params),
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": [ask_tool_definition(), complete_tool_definition()] }),
+        "tools/list" => {
+            json!({ "tools": [ask_tool_definition(), complete_tool_definition(), blocked_tool_definition()] })
+        }
         "tools/call" => call_tool(context, &params),
         _ => return Some(error_reply(id, -32601, &format!("unknown method {method}"))),
     };
@@ -148,7 +156,37 @@ fn call_tool(context: &Context, params: &Value) -> Value {
     match name {
         ASK_TOOL => ask(params),
         COMPLETE_TOOL => complete(context, params),
+        BLOCKED_TOOL => blocked(context, params),
         _ => tool_text(&format!("unknown tool {name}"), true),
+    }
+}
+
+pub fn blocked_tool_definition() -> Value {
+    json!({
+        "name": BLOCKED_TOOL,
+        "description": BLOCKED_DESCRIPTION,
+        "inputSchema": {
+            "type": "object",
+            "properties": { "reason": { "type": "string", "description": "What is missing or wrong, and what would unblock it." } },
+            "required": ["reason"]
+        }
+    })
+}
+
+fn blocked(context: &Context, params: &Value) -> Value {
+    let (Some(root), Some(card)) = (&context.project, &context.card) else {
+        return tool_text("No card is attached to this session.", true);
+    };
+    let reason = params
+        .pointer("/arguments/reason")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match workflow::block(root, card, reason) {
+        Ok(()) => tool_text(
+            "The card is blocked and waits for the researcher. Stop working on it and explain the problem in your reply.",
+            false,
+        ),
+        Err(err) => tool_text(&format!("rlab could not update the card: {err}"), true),
     }
 }
 
