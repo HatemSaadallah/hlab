@@ -1,9 +1,13 @@
 //! rlab studio: a visual, traceable view of AI-research work driven by coding agents.
 
+mod agent_actions;
+mod agent_panel;
+mod api_key;
 mod app;
 mod board;
 mod flow_canvas;
 mod inspector;
+mod live;
 mod state;
 mod theme;
 mod timeline;

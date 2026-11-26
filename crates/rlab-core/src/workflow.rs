@@ -138,11 +138,22 @@ fn freeze(
     lock_path: &Path,
 ) -> Result<Vec<String>> {
     let mut hashes = BTreeMap::new();
+    let mut missing = Vec::new();
     for step in &playbook.steps[..index] {
         for template in &step.produces {
             let relative = expand(template, card);
-            hashes.insert(relative.clone(), hash_file(&root.join(&relative))?);
+            let path = root.join(&relative);
+            if path.exists() {
+                hashes.insert(relative, hash_file(&path)?);
+            } else {
+                missing.push(format!(
+                    "{relative} is missing, so the plan cannot be frozen"
+                ));
+            }
         }
+    }
+    if !missing.is_empty() {
+        return Ok(missing);
     }
     if hashes.is_empty() {
         return Ok(vec![

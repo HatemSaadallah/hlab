@@ -82,6 +82,7 @@ fn completing_a_step_the_card_is_not_on_is_refused() {
 #[test]
 fn prereg_freezes_the_plan_and_lint_catches_later_edits() {
     let dir = project_on_step("prereg");
+    experiment_file(dir.path(), "question.md", "Does warmup help?");
     experiment_file(dir.path(), "hypothesis.md", "Warmup lowers early loss.");
     experiment_file(dir.path(), "config.yaml", "seed: 1\n");
     experiment_file(dir.path(), "run.sh", "uv run python -m pkg.train\n");
@@ -115,4 +116,21 @@ fn step_before_the_checker_hands_the_card_to_check() {
     let advanced = complete_step(dir.path(), CARD, "lint").unwrap().unwrap();
     assert_eq!(advanced.status, Status::Check);
     assert_eq!(load_card(dir.path()).meta.gates["G4"], GateState::Pending);
+}
+
+#[test]
+fn prereg_with_a_missing_planned_file_fails_the_gate() {
+    let dir = project_on_step("prereg");
+    experiment_file(dir.path(), "hypothesis.md", "Warmup lowers early loss.");
+    let outcome = complete_step(dir.path(), CARD, "prereg").unwrap();
+    let Err(Refusal::GateFailed { gate, reasons }) = outcome else {
+        panic!("expected G1 to fail, got {outcome:?}");
+    };
+    assert_eq!(gate, "G1");
+    assert!(
+        reasons
+            .iter()
+            .any(|reason| reason.contains("question.md is missing"))
+    );
+    assert_eq!(load_card(dir.path()).meta.gates["G1"], GateState::Fail(1));
 }

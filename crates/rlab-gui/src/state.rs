@@ -9,6 +9,9 @@ use rlab_core::playbook::Playbook;
 use rlab_core::project::Project;
 use rlab_core::trace::TraceEvent;
 
+use crate::agent_panel::AgentSettings;
+use crate::live::LiveSession;
+
 /// The selected card, with everything needed to draw its flow.
 pub struct CardView {
     pub card_id: String,
@@ -25,6 +28,13 @@ pub struct Progress {
     pub current: NodeState,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum RightTab {
+    #[default]
+    Agent,
+    Step,
+}
+
 #[derive(Default)]
 pub struct Selection {
     pub card: Option<String>,
@@ -39,6 +49,9 @@ pub struct Studio {
     pub view: Option<CardView>,
     pub selection: Selection,
     pub error: Option<String>,
+    pub live: HashMap<String, LiveSession>,
+    pub agent: AgentSettings,
+    pub right_tab: RightTab,
 }
 
 impl Studio {
@@ -50,6 +63,9 @@ impl Studio {
             view: None,
             selection: Selection::default(),
             error: None,
+            live: HashMap::new(),
+            agent: AgentSettings::default(),
+            right_tab: RightTab::default(),
         };
         studio.reload();
         studio

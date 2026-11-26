@@ -2071,6 +2071,7 @@ dependencies = [
  "eframe",
  "egui",
  "rlab-core",
+ "serde_json",
 ]
 
 [[package]]

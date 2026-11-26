@@ -6,7 +6,8 @@ summary = "Test one hypothesis against a baseline, with the plan frozen before a
 id = "question"
 title = "Research question"
 kind = "work"
-summary = "State the question and why it matters, in the card body."
+summary = "State the question and why it matters."
+produces = ["research/experiments/{id}/question.md"]
 
 [[steps]]
 id = "decide"

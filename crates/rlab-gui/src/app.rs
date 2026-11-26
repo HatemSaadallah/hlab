@@ -3,8 +3,8 @@
 
 use egui::{RichText, Ui};
 
-use crate::state::Studio;
-use crate::{board, flow_canvas, inspector, theme, timeline};
+use crate::state::{RightTab, Studio};
+use crate::{agent_actions, agent_panel, board, flow_canvas, inspector, theme, timeline};
 
 pub struct StudioApp {
     studio: Studio,
@@ -18,12 +18,14 @@ impl StudioApp {
 
 impl eframe::App for StudioApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        if ui.input(|input| input.key_pressed(egui::Key::F5)) {
+        let ctx = ui.ctx().clone();
+        let files_changed = agent_actions::pump_all(&mut self.studio, &ctx);
+        if files_changed || ui.input(|input| input.key_pressed(egui::Key::F5)) {
             self.studio.reload();
         }
         top_bar(ui, &mut self.studio);
         left_board(ui, &mut self.studio);
-        right_inspector(ui, &self.studio);
+        right_panel(ui, &mut self.studio, &ctx);
         bottom_trace(ui, &mut self.studio);
         egui::CentralPanel::default().show(ui, |ui| centre_flow(ui, &mut self.studio));
     }
@@ -96,26 +98,57 @@ fn left_board(ui: &mut Ui, studio: &mut Studio) {
         });
 }
 
-fn right_inspector(ui: &mut Ui, studio: &Studio) {
+fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
     egui::Panel::right("inspector")
         .resizable(true)
-        .default_size(340.0)
+        .default_size(430.0)
         .show(ui, |ui| {
-            let (Some(project), Some(view)) = (&studio.project, &studio.view) else {
+            ui.horizontal(|ui| {
+                let needs_you = studio
+                    .live
+                    .values()
+                    .filter(|live| live.pending.is_some())
+                    .count();
+                let agent_label = if needs_you > 0 {
+                    format!("Agent ({needs_you} waiting)")
+                } else {
+                    "Agent".to_string()
+                };
+                ui.selectable_value(&mut studio.right_tab, RightTab::Agent, agent_label);
+                ui.selectable_value(&mut studio.right_tab, RightTab::Step, "Step");
+            });
+            ui.separator();
+            let Some(card_id) = studio.view.as_ref().map(|view| view.card_id.clone()) else {
                 ui.weak("Select a card.");
                 return;
             };
-            let Some(card) = project.card(&view.card_id) else {
-                return;
-            };
-            inspector::show(
-                ui,
-                &studio.root,
-                card,
-                view,
-                studio.selection.step.as_deref(),
-            );
+            match studio.right_tab {
+                RightTab::Agent => {
+                    let action =
+                        agent_panel::show(ui, studio.live.get_mut(&card_id), &mut studio.agent);
+                    if let Some(action) = action {
+                        agent_actions::apply(studio, &card_id, action, ctx);
+                    }
+                }
+                RightTab::Step => step_inspector(ui, studio, &card_id),
+            }
         });
+}
+
+fn step_inspector(ui: &mut Ui, studio: &Studio, card_id: &str) {
+    let (Some(project), Some(view)) = (&studio.project, &studio.view) else {
+        return;
+    };
+    let Some(card) = project.card(card_id) else {
+        return;
+    };
+    inspector::show(
+        ui,
+        &studio.root,
+        card,
+        view,
+        studio.selection.step.as_deref(),
+    );
 }
 
 fn bottom_trace(ui: &mut Ui, studio: &mut Studio) {
@@ -200,6 +233,7 @@ fn centre_flow(ui: &mut Ui, studio: &mut Studio) {
         })
         .inner;
     if let Some(step) = clicked {
+        studio.right_tab = RightTab::Step;
         let same = studio.selection.step.as_deref() == Some(step.as_str());
         studio.selection.step = if same { None } else { Some(step) };
         studio.selection.event = None;

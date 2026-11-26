@@ -46,8 +46,10 @@ impl SessionConfig {
             "--output-format",
             "stream-json",
             "--verbose",
+            // Edits inside the project are traced and gated, so they need no approval;
+            // shell commands and everything else still ask the researcher.
             "--permission-mode",
-            "default",
+            "acceptEdits",
             "--permission-prompt-tool",
             "stdio",
         ]

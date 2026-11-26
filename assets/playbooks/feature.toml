@@ -6,7 +6,8 @@ summary = "A piece of research tooling, built test-first."
 id = "criteria"
 title = "Acceptance criteria"
 kind = "work"
-summary = "What done means, written in the card body."
+summary = "What done means, as a checklist."
+produces = ["research/features/{id}/criteria.md"]
 
 [[steps]]
 id = "tests"
