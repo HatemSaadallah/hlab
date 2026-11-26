@@ -1,0 +1,275 @@
+//! `rlab mcp`: a minimal MCP server on stdio that gives the agent an `ask_user` tool.
+//!
+//! The tool does no I/O of its own. Claude Code asks the studio for permission before
+//! every call; the studio shows the question, and puts the researcher's answer into the
+//! tool input (`answer`) when it allows the call. The tool then hands that answer back.
+//! Every question and answer therefore passes through the studio, which records it in
+//! the card's trace.
+
+use std::io::{BufRead, Write};
+use std::path::PathBuf;
+
+use rlab_core::playbook::Playbook;
+use rlab_core::project::Project;
+use rlab_core::workflow::{self, Advanced};
+use serde_json::{Value, json};
+
+pub const ASK_TOOL: &str = "ask_user";
+pub const COMPLETE_TOOL: &str = "complete_step";
+
+const COMPLETE_DESCRIPTION: &str = "Finish the card's current playbook step. rlab checks the \
+step's required files and, for gate steps, the gate, then moves the card on and tells you \
+what the next step needs. If it refuses, fix what it reports and call it again. You cannot \
+complete the checker step: an independent checker reviews the card.";
+
+/// Which project and card this server acts on, given by the studio in the environment.
+#[derive(Debug, Clone, Default)]
+pub struct Context {
+    pub project: Option<PathBuf>,
+    pub card: Option<String>,
+}
+
+impl Context {
+    pub fn from_env() -> Context {
+        Context {
+            project: std::env::var_os("RLAB_PROJECT").map(PathBuf::from),
+            card: std::env::var("RLAB_CARD").ok(),
+        }
+    }
+}
+
+const ASK_DESCRIPTION: &str = "Ask the researcher a question and wait for the answer. Use it \
+for every decision that belongs to them: base model, dataset and licence, compute budget, \
+primary metric, anything costly or remote, and whenever the request is ambiguous. Offer 2-4 \
+concrete options when you can. Leave `answer` empty: the studio fills it in.";
+
+/// Serve JSON-RPC requests from stdin until it closes.
+pub fn serve(context: &Context) -> std::io::Result<()> {
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout().lock();
+    for line in stdin.lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let reply = match serde_json::from_str::<Value>(&line) {
+            Ok(request) => handle(context, &request),
+            Err(err) => Some(error_reply(
+                Value::Null,
+                -32700,
+                &format!("parse error: {err}"),
+            )),
+        };
+        if let Some(reply) = reply {
+            writeln!(stdout, "{reply}")?;
+            stdout.flush()?;
+        }
+    }
+    Ok(())
+}
+
+/// The reply to one JSON-RPC message, or `None` for notifications.
+pub fn handle(context: &Context, request: &Value) -> Option<Value> {
+    let id = request.get("id")?.clone();
+    let method = request
+        .get("method")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let params = request.get("params").cloned().unwrap_or(Value::Null);
+    let result = match method {
+        "initialize" => initialize(&params),
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": [ask_tool_definition(), complete_tool_definition()] }),
+        "tools/call" => call_tool(context, &params),
+        _ => return Some(error_reply(id, -32601, &format!("unknown method {method}"))),
+    };
+    Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+fn initialize(params: &Value) -> Value {
+    let version = params
+        .get("protocolVersion")
+        .and_then(Value::as_str)
+        .unwrap_or("2025-06-18");
+    json!({
+        "protocolVersion": version,
+        "capabilities": { "tools": {} },
+        "serverInfo": { "name": "rlab", "version": env!("CARGO_PKG_VERSION") },
+    })
+}
+
+pub fn ask_tool_definition() -> Value {
+    json!({
+        "name": ASK_TOOL,
+        "description": ASK_DESCRIPTION,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "question": { "type": "string", "description": "The question, ending with a question mark." },
+                "header": { "type": "string", "description": "A 1-3 word label, e.g. 'Base model'." },
+                "options": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": { "type": "string" },
+                            "description": { "type": "string" }
+                        },
+                        "required": ["label"]
+                    }
+                },
+                "answer": { "type": "string", "description": "Filled in by the studio. Leave empty." }
+            },
+            "required": ["question"]
+        }
+    })
+}
+
+pub fn complete_tool_definition() -> Value {
+    json!({
+        "name": COMPLETE_TOOL,
+        "description": COMPLETE_DESCRIPTION,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "step": { "type": "string", "description": "Id of the step you finished." },
+                "note": { "type": "string", "description": "One line on what you did." }
+            },
+            "required": ["step"]
+        }
+    })
+}
+
+fn call_tool(context: &Context, params: &Value) -> Value {
+    let name = params
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match name {
+        ASK_TOOL => ask(params),
+        COMPLETE_TOOL => complete(context, params),
+        _ => tool_text(&format!("unknown tool {name}"), true),
+    }
+}
+
+fn complete(context: &Context, params: &Value) -> Value {
+    let (Some(root), Some(card)) = (&context.project, &context.card) else {
+        return tool_text(
+            "No card is attached to this session (RLAB_PROJECT/RLAB_CARD unset).",
+            true,
+        );
+    };
+    let step = params
+        .pointer("/arguments/step")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match workflow::complete_step(root, card, step) {
+        Ok(Ok(advanced)) => tool_text(&next_step_brief(root, card, &advanced), false),
+        Ok(Err(refusal)) => tool_text(&format!("Step `{step}` is not complete: {refusal}."), true),
+        Err(err) => tool_text(&format!("rlab could not update the card: {err}"), true),
+    }
+}
+
+/// Tell the agent what the next step is and what it must produce.
+fn next_step_brief(root: &std::path::Path, card_id: &str, advanced: &Advanced) -> String {
+    let lookup = Project::load(root).ok().and_then(|project| {
+        let card = project.card(card_id)?.clone();
+        let playbook: Playbook = project.playbook(&card).ok()?;
+        let index = playbook.step_index(&advanced.next_step)?;
+        Some((card, playbook.steps[index].clone()))
+    });
+    let Some((card, step)) = lookup else {
+        return format!("Done. The card is now on step `{}`.", advanced.next_step);
+    };
+    let mut brief = format!(
+        "Done. Next step `{}`: {}. {}",
+        step.id, step.title, step.summary
+    );
+    if !step.produces.is_empty() {
+        let files: Vec<String> = step
+            .produces
+            .iter()
+            .map(|t| t.replace("{id}", &card.meta.id))
+            .collect();
+        brief.push_str(&format!(" Must produce: {}.", files.join(", ")));
+    }
+    if !step.ask.is_empty() {
+        brief.push_str(&format!(
+            " Ask the researcher with ask_user: {}.",
+            step.ask.join("; ")
+        ));
+    }
+    if step.kind == rlab_core::playbook::StepKind::Check {
+        brief.push_str(" This is the checker's step: stop and wait for its verdict.");
+    }
+    brief
+}
+
+fn ask(params: &Value) -> Value {
+    let answer = params
+        .pointer("/arguments/answer")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default();
+    if answer.is_empty() {
+        return tool_text(
+            "No answer came back. Questions only work inside rlab studio; carry on without \
+             deciding for the researcher, and note the open question in the card.",
+            true,
+        );
+    }
+    tool_text(&format!("The researcher answered: {answer}"), false)
+}
+
+fn tool_text(text: &str, is_error: bool) -> Value {
+    json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
+}
+
+fn error_reply(id: Value, code: i64, message: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn call(arguments: Value) -> Value {
+        let request = json!({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": { "name": ASK_TOOL, "arguments": arguments }
+        });
+        handle(&Context::default(), &request).unwrap()["result"].clone()
+    }
+
+    #[test]
+    fn answer_filled_by_the_studio_is_returned() {
+        let result = call(json!({ "question": "Red or blue?", "answer": "blue" }));
+        assert_eq!(result["isError"], false);
+        assert!(
+            result["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .ends_with("blue")
+        );
+    }
+
+    #[test]
+    fn missing_answer_is_a_tool_error() {
+        let result = call(json!({ "question": "Red or blue?" }));
+        assert_eq!(result["isError"], true);
+    }
+
+    #[test]
+    fn notifications_get_no_reply() {
+        let note = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+        assert!(handle(&Context::default(), &note).is_none());
+    }
+
+    #[test]
+    fn tools_list_offers_ask_user() {
+        let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let reply = handle(&Context::default(), &request).unwrap();
+        assert_eq!(reply["result"]["tools"][0]["name"], ASK_TOOL);
+        assert_eq!(reply["result"]["tools"][1]["name"], COMPLETE_TOOL);
+    }
+}

@@ -1,0 +1,268 @@
+//! Moving a card through its playbook. The agent finishes a step by calling
+//! `complete_step`; rlab checks the step's contract (required files, and the gate if the
+//! step is one) before the card moves on, and records everything in the trace.
+//! Checker steps can never be completed this way: only the checker passes a card.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use sha2::{Digest, Sha256};
+
+use crate::card::{Card, GateState, Status};
+use crate::error::{Error, Result};
+use crate::playbook::{Playbook, Step, StepKind};
+use crate::project::Project;
+use crate::trace::{self, TraceEvent, TraceKind};
+
+/// Why a step could not be completed. Shown to the agent so it can fix the problem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Refusal {
+    WrongStep { current: String },
+    CheckerOnly,
+    MissingFiles(Vec<String>),
+    GateFailed { gate: String, reasons: Vec<String> },
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refusal::WrongStep { current } => write!(f, "the card is on step `{current}`"),
+            Refusal::CheckerOnly => write!(f, "only the checker can complete a checker step"),
+            Refusal::MissingFiles(files) => {
+                write!(f, "missing required files: {}", files.join(", "))
+            }
+            Refusal::GateFailed { gate, reasons } => {
+                write!(f, "gate {gate} failed: {}", reasons.join("; "))
+            }
+        }
+    }
+}
+
+/// The step the card is on after a successful completion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Advanced {
+    pub next_step: String,
+    pub status: Status,
+}
+
+pub type Outcome = std::result::Result<Advanced, Refusal>;
+
+pub fn complete_step(root: &Path, card_id: &str, step_id: &str) -> Result<Outcome> {
+    let project = Project::load(root)?;
+    let card = project
+        .card(card_id)
+        .ok_or_else(|| Error::UnknownCard(card_id.to_string()))?
+        .clone();
+    let playbook = project.playbook(&card)?;
+    let trace_path = project.trace_path(card_id);
+    if card.meta.step != step_id {
+        return Ok(Err(Refusal::WrongStep {
+            current: card.meta.step.clone(),
+        }));
+    }
+    let index = playbook
+        .step_index(step_id)
+        .ok_or_else(|| Error::UnknownPlaybook(format!("{} step {step_id}", playbook.id)))?;
+    let step = &playbook.steps[index];
+    if step.kind == StepKind::Check {
+        return Ok(Err(Refusal::CheckerOnly));
+    }
+    // The gate runs first because some gates create their step's files (G1 writes run.lock).
+    if let Some(refusal) = run_gate(root, &card, &playbook, index, &trace_path)? {
+        record_gate_failure(&project, card, step, &refusal)?;
+        return Ok(Err(refusal));
+    }
+    let missing = missing_files(root, &card, step);
+    if !missing.is_empty() {
+        return Ok(Err(Refusal::MissingFiles(missing)));
+    }
+    advance(&project, card, &playbook, index).map(Ok)
+}
+
+fn missing_files(root: &Path, card: &Card, step: &Step) -> Vec<String> {
+    step.produces
+        .iter()
+        .map(|template| expand(template, card))
+        .filter(|relative| !root.join(relative).exists())
+        .collect()
+}
+
+fn expand(template: &str, card: &Card) -> String {
+    template.replace("{id}", &card.meta.id)
+}
+
+/// Run the mechanical gate a step closes, if any. `None` means it passed.
+fn run_gate(
+    root: &Path,
+    card: &Card,
+    playbook: &Playbook,
+    index: usize,
+    trace_path: &Path,
+) -> Result<Option<Refusal>> {
+    let step = &playbook.steps[index];
+    let Some(gate) = &step.gate else {
+        return Ok(None);
+    };
+    let lock_path = root.join(lock_file(card));
+    let reasons = match gate.as_str() {
+        "G1" => freeze(root, card, playbook, index, &lock_path)?,
+        "G3" => verify_frozen(root, &lock_path)?,
+        _ => Vec::new(),
+    };
+    if reasons.is_empty() {
+        let event = TraceKind::Gate {
+            gate: gate.clone(),
+            passed: true,
+            reasons: Vec::new(),
+        };
+        trace::append(trace_path, &TraceEvent::now(&card.meta.id, &step.id, event))?;
+        return Ok(None);
+    }
+    Ok(Some(Refusal::GateFailed {
+        gate: gate.clone(),
+        reasons,
+    }))
+}
+
+fn lock_file(card: &Card) -> String {
+    format!("research/experiments/{}/run.lock", card.meta.id)
+}
+
+/// G1 pre-registration: hash every file the earlier steps produced into `run.lock`.
+/// After this the plan is frozen; G3 refuses the card if any of these files change.
+fn freeze(
+    root: &Path,
+    card: &Card,
+    playbook: &Playbook,
+    index: usize,
+    lock_path: &Path,
+) -> Result<Vec<String>> {
+    let mut hashes = BTreeMap::new();
+    for step in &playbook.steps[..index] {
+        for template in &step.produces {
+            let relative = expand(template, card);
+            hashes.insert(relative.clone(), hash_file(&root.join(&relative))?);
+        }
+    }
+    if hashes.is_empty() {
+        return Ok(vec![
+            "no files to freeze: earlier steps produced nothing".to_string(),
+        ]);
+    }
+    let text =
+        serde_json::to_string_pretty(&hashes).map_err(|source| Error::Trace { line: 0, source })?;
+    write_file(lock_path, &text)?;
+    Ok(Vec::new())
+}
+
+/// G3: every file frozen at pre-registration must be unchanged.
+fn verify_frozen(root: &Path, lock_path: &Path) -> Result<Vec<String>> {
+    let Ok(text) = std::fs::read_to_string(lock_path) else {
+        return Ok(Vec::new());
+    };
+    let frozen: BTreeMap<String, String> =
+        serde_json::from_str(&text).map_err(|source| Error::Trace { line: 0, source })?;
+    let mut reasons = Vec::new();
+    for (relative, expected) in frozen {
+        let path = root.join(&relative);
+        if !path.exists() {
+            reasons.push(format!("{relative} was frozen but is now missing"));
+        } else if hash_file(&path)? != expected {
+            reasons.push(format!("{relative} changed after pre-registration"));
+        }
+    }
+    Ok(reasons)
+}
+
+pub fn hash_file(path: &Path) -> Result<String> {
+    let bytes = std::fs::read(path).map_err(|source| Error::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let digest = Sha256::digest(&bytes);
+    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn write_file(path: &Path, text: &str) -> Result<()> {
+    let io_error = |source| Error::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(io_error)?;
+    }
+    std::fs::write(path, text).map_err(io_error)
+}
+
+fn record_gate_failure(
+    project: &Project,
+    mut card: Card,
+    step: &Step,
+    refusal: &Refusal,
+) -> Result<()> {
+    let Refusal::GateFailed { gate, reasons } = refusal else {
+        return Ok(());
+    };
+    let attempt = match card.meta.gates.get(gate) {
+        Some(GateState::Fail(n)) => n + 1,
+        _ => 1,
+    };
+    card.meta
+        .gates
+        .insert(gate.clone(), GateState::Fail(attempt));
+    save_card(project, &card)?;
+    let event = TraceKind::Gate {
+        gate: gate.clone(),
+        passed: false,
+        reasons: reasons.clone(),
+    };
+    trace::append(
+        &project.trace_path(&card.meta.id),
+        &TraceEvent::now(&card.meta.id, &step.id, event),
+    )
+}
+
+fn advance(
+    project: &Project,
+    mut card: Card,
+    playbook: &Playbook,
+    index: usize,
+) -> Result<Advanced> {
+    let step = &playbook.steps[index];
+    let next = &playbook.steps[(index + 1).min(playbook.steps.len() - 1)];
+    if let Some(gate) = &step.gate {
+        card.meta.gates.insert(gate.clone(), GateState::Pass);
+    }
+    card.meta.step = next.id.clone();
+    card.meta.status = match next.kind {
+        StepKind::Check => Status::Check,
+        _ => Status::Implement,
+    };
+    if next.kind == StepKind::Check
+        && let Some(gate) = &next.gate
+    {
+        card.meta.gates.insert(gate.clone(), GateState::Pending);
+    }
+    save_card(project, &card)?;
+    let trace_path = project.trace_path(&card.meta.id);
+    trace::append(
+        &trace_path,
+        &TraceEvent::now(&card.meta.id, &step.id, TraceKind::StepDone),
+    )?;
+    trace::append(
+        &trace_path,
+        &TraceEvent::now(&card.meta.id, &next.id, TraceKind::StepEntered),
+    )?;
+    Ok(Advanced {
+        next_step: next.id.clone(),
+        status: card.meta.status,
+    })
+}
+
+fn save_card(project: &Project, card: &Card) -> Result<()> {
+    let path = project
+        .research_dir()
+        .join("cards")
+        .join(format!("{}.md", card.meta.id));
+    write_file(&path, &card.render()?)
+}

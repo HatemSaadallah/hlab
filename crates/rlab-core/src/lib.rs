@@ -6,5 +6,6 @@ pub mod flow;
 pub mod playbook;
 pub mod project;
 pub mod trace;
+pub mod workflow;
 
 pub use error::{Error, Result};
