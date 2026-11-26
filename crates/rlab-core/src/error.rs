@@ -22,6 +22,8 @@ pub enum Error {
     },
     #[error("unknown playbook `{0}`")]
     UnknownPlaybook(String),
+    #[error("no card with id `{0}`")]
+    UnknownCard(String),
     #[error("{path}: {inner}")]
     InFile { path: PathBuf, inner: Box<Error> },
 }

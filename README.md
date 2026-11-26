@@ -10,6 +10,17 @@ counts as done.
 
 Status: early development.
 
+![rlab studio](docs/studio.png)
+
+## Try the demo
+
+```sh
+CARGO_INCREMENTAL=0 cargo run -p rlab-gui -- examples/demo
+```
+
+Click a card on the board to see its flow, a step to filter its trace, and a marker on
+the timeline to jump to that event.
+
 ## Layout
 
 - `crates/rlab-core`: project format, cards, playbooks, traces, gates

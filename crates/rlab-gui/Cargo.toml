@@ -8,4 +8,4 @@ publish = false
 [dependencies]
 eframe = { workspace = true }
 egui = { workspace = true }
-egui_term = { path = "../egui_term" }
+rlab-core = { path = "../rlab-core" }

@@ -1,0 +1,7 @@
+{"ts_ms":1795682000000,"card":"v0003-baseline-eval","step":"benchmarks","event":"question","text":"Benchmarks?","answer":"CIFAR-100 test split"}
+{"ts_ms":1795682600000,"card":"v0003-baseline-eval","step":"prereg","event":"gate","gate":"G1","passed":true}
+{"ts_ms":1795683200000,"card":"v0003-baseline-eval","step":"run","event":"run-started","run":"r1","target":"local"}
+{"ts_ms":1795688000000,"card":"v0003-baseline-eval","step":"run","event":"run-finished","run":"r1","exit_code":0}
+{"ts_ms":1795688600000,"card":"v0003-baseline-eval","step":"lint","event":"gate","gate":"G3","passed":true}
+{"ts_ms":1795688900000,"card":"v0003-baseline-eval","step":"review","event":"verdict","number":1,"passed":false,"summary":"CIs missing for seed 2"}
+{"ts_ms":1795689800000,"card":"v0003-baseline-eval","step":"review","event":"verdict","number":2,"passed":true,"summary":"All findings resolved"}

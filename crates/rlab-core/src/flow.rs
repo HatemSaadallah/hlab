@@ -116,9 +116,17 @@ mod tests {
         let playbook = Playbook::bundled("experiment").unwrap();
         let nodes = build(&playbook, &card("config", Status::Implement), &[]);
         let config = playbook.step_index("config").unwrap();
-        assert!(states(&nodes)[..config].iter().all(|s| *s == NodeState::Done));
+        assert!(
+            states(&nodes)[..config]
+                .iter()
+                .all(|s| *s == NodeState::Done)
+        );
         assert_eq!(nodes[config].state, NodeState::Active);
-        assert!(states(&nodes)[config + 1..].iter().all(|s| *s == NodeState::Pending));
+        assert!(
+            states(&nodes)[config + 1..]
+                .iter()
+                .all(|s| *s == NodeState::Pending)
+        );
     }
 
     #[test]

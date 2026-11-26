@@ -54,13 +54,28 @@ pub struct Playbook {
 /// Playbooks shipped inside the binary. Projects may override any of them in
 /// `research/playbooks/<id>.toml`.
 const BUNDLED: [(&str, &str); 8] = [
-    ("experiment", include_str!("../../../assets/playbooks/experiment.toml")),
-    ("finetune", include_str!("../../../assets/playbooks/finetune.toml")),
+    (
+        "experiment",
+        include_str!("../../../assets/playbooks/experiment.toml"),
+    ),
+    (
+        "finetune",
+        include_str!("../../../assets/playbooks/finetune.toml"),
+    ),
     ("eval", include_str!("../../../assets/playbooks/eval.toml")),
     ("data", include_str!("../../../assets/playbooks/data.toml")),
-    ("sweep", include_str!("../../../assets/playbooks/sweep.toml")),
-    ("reproduce", include_str!("../../../assets/playbooks/reproduce.toml")),
-    ("feature", include_str!("../../../assets/playbooks/feature.toml")),
+    (
+        "sweep",
+        include_str!("../../../assets/playbooks/sweep.toml"),
+    ),
+    (
+        "reproduce",
+        include_str!("../../../assets/playbooks/reproduce.toml"),
+    ),
+    (
+        "feature",
+        include_str!("../../../assets/playbooks/feature.toml"),
+    ),
     ("lit", include_str!("../../../assets/playbooks/lit.toml")),
 ];
 
@@ -114,7 +129,11 @@ mod tests {
         for (id, _) in BUNDLED {
             let playbook = Playbook::bundled(id).unwrap();
             let last = playbook.steps.last().unwrap();
-            assert_eq!(last.kind, StepKind::Check, "{id} must end with a check step");
+            assert_eq!(
+                last.kind,
+                StepKind::Check,
+                "{id} must end with a check step"
+            );
         }
     }
 

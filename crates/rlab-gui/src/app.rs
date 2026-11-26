@@ -1,0 +1,207 @@
+//! The studio window: board on the left, the selected card's flow in the centre,
+//! the inspector on the right, and the trace timeline and log along the bottom.
+
+use egui::{RichText, Ui};
+
+use crate::state::Studio;
+use crate::{board, flow_canvas, inspector, theme, timeline};
+
+pub struct StudioApp {
+    studio: Studio,
+}
+
+impl StudioApp {
+    pub fn new(studio: Studio) -> StudioApp {
+        StudioApp { studio }
+    }
+}
+
+impl eframe::App for StudioApp {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if ui.input(|input| input.key_pressed(egui::Key::F5)) {
+            self.studio.reload();
+        }
+        top_bar(ui, &mut self.studio);
+        left_board(ui, &mut self.studio);
+        right_inspector(ui, &self.studio);
+        bottom_trace(ui, &mut self.studio);
+        egui::CentralPanel::default().show(ui, |ui| centre_flow(ui, &mut self.studio));
+    }
+}
+
+fn top_bar(ui: &mut Ui, studio: &mut Studio) {
+    egui::Panel::top("top").show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("rlab studio").strong().size(16.0));
+            ui.separator();
+            ui.label(
+                RichText::new(studio.root.display().to_string())
+                    .monospace()
+                    .color(theme::TEXT_DIM),
+            );
+            if ui
+                .button("⟳ Reload")
+                .on_hover_text("Re-read the project files (F5)")
+                .clicked()
+            {
+                studio.reload();
+            }
+            ui.separator();
+            legend(ui);
+        });
+        if let Some(error) = &studio.error {
+            ui.label(RichText::new(error).color(theme::RED));
+        }
+    });
+}
+
+fn legend(ui: &mut Ui) {
+    use rlab_core::flow::NodeState;
+    for state in [
+        NodeState::Done,
+        NodeState::Active,
+        NodeState::NeedsYou,
+        NodeState::Failed,
+        NodeState::Stale,
+        NodeState::Pending,
+    ] {
+        ui.label(RichText::new("⏺").color(theme::node_color(state)));
+        ui.label(RichText::new(theme::node_state_name(state)).small());
+    }
+}
+
+fn left_board(ui: &mut Ui, studio: &mut Studio) {
+    egui::Panel::left("board")
+        .resizable(true)
+        .default_size(270.0)
+        .show(ui, |ui| {
+            ui.label(RichText::new("Board").strong());
+            let Some(project) = &studio.project else {
+                ui.weak("No project loaded.");
+                return;
+            };
+            if project.cards.is_empty() {
+                ui.weak("No cards in research/cards yet.");
+                return;
+            }
+            let clicked = board::show(
+                ui,
+                project,
+                &studio.progress,
+                studio.selection.card.as_deref(),
+            );
+            if let Some(card_id) = clicked {
+                studio.select_card(&card_id);
+            }
+        });
+}
+
+fn right_inspector(ui: &mut Ui, studio: &Studio) {
+    egui::Panel::right("inspector")
+        .resizable(true)
+        .default_size(340.0)
+        .show(ui, |ui| {
+            let (Some(project), Some(view)) = (&studio.project, &studio.view) else {
+                ui.weak("Select a card.");
+                return;
+            };
+            let Some(card) = project.card(&view.card_id) else {
+                return;
+            };
+            inspector::show(
+                ui,
+                &studio.root,
+                card,
+                view,
+                studio.selection.step.as_deref(),
+            );
+        });
+}
+
+fn bottom_trace(ui: &mut Ui, studio: &mut Studio) {
+    egui::Panel::bottom("trace")
+        .resizable(true)
+        .default_size(250.0)
+        .show(ui, |ui| {
+            let Some(view) = &studio.view else {
+                return;
+            };
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Trace").strong());
+                ui.label(
+                    RichText::new(format!("research/traces/{}.jsonl", view.card_id))
+                        .monospace()
+                        .small()
+                        .color(theme::TEXT_DIM),
+                );
+            });
+            let clicked = timeline::show(ui, &view.trace, &studio.selection);
+            ui.separator();
+            let logged = event_log(ui, studio);
+            if let Some(index) = clicked.or(logged) {
+                studio.select_event(index);
+            }
+        });
+}
+
+/// The trace as a list, filtered to the selected step when one is selected.
+fn event_log(ui: &mut Ui, studio: &Studio) -> Option<usize> {
+    let view = studio.view.as_ref()?;
+    let mut clicked = None;
+    egui::ScrollArea::vertical()
+        .id_salt("event-log")
+        .show(ui, |ui| {
+            for (index, event) in view.trace.iter().enumerate() {
+                if studio
+                    .selection
+                    .step
+                    .as_deref()
+                    .is_some_and(|step| step != event.step)
+                {
+                    continue;
+                }
+                let selected = studio.selection.event == Some(index);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("⏺").color(theme::event_color(&event.kind)));
+                    ui.label(
+                        RichText::new(theme::clock(event.ts_ms))
+                            .monospace()
+                            .small()
+                            .color(theme::TEXT_DIM),
+                    );
+                    ui.label(
+                        RichText::new(format!("{:<12}", event.step))
+                            .monospace()
+                            .small(),
+                    );
+                    if ui.selectable_label(selected, event.label()).clicked() {
+                        clicked = Some(index);
+                    }
+                });
+            }
+        });
+    clicked
+}
+
+fn centre_flow(ui: &mut Ui, studio: &mut Studio) {
+    let Some(view) = &studio.view else {
+        ui.weak("Select a card on the board to see its flow.");
+        return;
+    };
+    let clicked = egui::ScrollArea::vertical()
+        .id_salt("flow")
+        .show(ui, |ui| {
+            flow_canvas::show(
+                ui,
+                &view.playbook,
+                &view.nodes,
+                studio.selection.step.as_deref(),
+            )
+        })
+        .inner;
+    if let Some(step) = clicked {
+        let same = studio.selection.step.as_deref() == Some(step.as_str());
+        studio.selection.step = if same { None } else { Some(step) };
+        studio.selection.event = None;
+    }
+}

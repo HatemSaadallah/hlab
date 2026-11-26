@@ -124,7 +124,8 @@ pub fn append(path: &Path, event: &TraceEvent) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(io_error)?;
     }
-    let mut line = serde_json::to_string(event).map_err(|source| Error::Trace { line: 0, source })?;
+    let mut line =
+        serde_json::to_string(event).map_err(|source| Error::Trace { line: 0, source })?;
     line.push('\n');
     let mut file = OpenOptions::new()
         .create(true)

@@ -106,13 +106,42 @@ impl Status {
     }
 }
 
-/// Result of one gate. `Fail` keeps the verdict number that failed it.
+/// Result of one gate, written as `pending`, `pass` or `fail@<n>` where `n` is the
+/// attempt or verdict number that failed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "String", into = "String")]
 pub enum GateState {
     Pending,
     Pass,
     Fail(u32),
+}
+
+impl TryFrom<String> for GateState {
+    type Error = String;
+
+    fn try_from(text: String) -> std::result::Result<Self, Self::Error> {
+        match text.as_str() {
+            "pending" => Ok(GateState::Pending),
+            "pass" => Ok(GateState::Pass),
+            other => other
+                .strip_prefix("fail@")
+                .and_then(|number| number.parse().ok())
+                .map(GateState::Fail)
+                .ok_or_else(|| {
+                    format!("gate state must be pending, pass or fail@<n>, got `{other}`")
+                }),
+        }
+    }
+}
+
+impl From<GateState> for String {
+    fn from(state: GateState) -> String {
+        match state {
+            GateState::Pending => "pending".to_string(),
+            GateState::Pass => "pass".to_string(),
+            GateState::Fail(number) => format!("fail@{number}"),
+        }
+    }
 }
 
 /// A question the agent recorded for the user while no session was attached.
@@ -187,13 +216,14 @@ impl Card {
 mod tests {
     use super::*;
 
-    const SAMPLE: &str = "---\nid: e0001-lr-warmup\nkind: experiment\ntitle: LR warmup\nplaybook: experiment\nstep: config\nstatus: implement\ngates:\n  G0: pass\n  G1: pending\n---\nWarmup helps small batches.\n";
+    const SAMPLE: &str = "---\nid: e0001-lr-warmup\nkind: experiment\ntitle: LR warmup\nplaybook: experiment\nstep: config\nstatus: implement\ngates:\n  G0: pass\n  G1: fail@2\n---\nWarmup helps small batches.\n";
 
     #[test]
     fn parses_frontmatter_and_body() {
         let card = Card::parse(SAMPLE).unwrap();
         assert_eq!(card.meta.kind, Kind::Experiment);
         assert_eq!(card.meta.gates["G0"], GateState::Pass);
+        assert_eq!(card.meta.gates["G1"], GateState::Fail(2));
         assert_eq!(card.body, "Warmup helps small batches.\n");
     }
 

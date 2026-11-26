@@ -1,42 +1,32 @@
-use std::sync::mpsc::{self, Receiver, Sender};
+//! rlab studio: a visual, traceable view of AI-research work driven by coding agents.
 
-use egui_term::{BackendSettings, PtyEvent, TerminalBackend, TerminalView};
+mod app;
+mod board;
+mod flow_canvas;
+mod inspector;
+mod state;
+mod theme;
+mod timeline;
 
-struct App {
-    events: Receiver<(u64, PtyEvent)>,
-    backend: TerminalBackend,
-}
-
-impl App {
-    fn new(cc: &eframe::CreationContext<'_>, sender: Sender<(u64, PtyEvent)>, events: Receiver<(u64, PtyEvent)>) -> Self {
-        let settings = BackendSettings::default();
-        let backend = TerminalBackend::new(0, cc.egui_ctx.clone(), sender, settings)
-            .expect("failed to start terminal");
-        Self { events, backend }
-    }
-}
-
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        while let Ok((_, event)) = self.events.try_recv() {
-            if let PtyEvent::Exit = event {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-            }
-        }
-        egui::CentralPanel::default().show(ui, |ui| {
-            let view = TerminalView::new(ui, &mut self.backend)
-                .set_focus(true)
-                .set_size(ui.available_size());
-            ui.add(view);
-        });
-    }
-}
+use std::path::PathBuf;
 
 fn main() -> eframe::Result {
-    let (sender, events) = mpsc::channel();
+    let root = std::env::args_os()
+        .nth(1)
+        .map_or_else(|| PathBuf::from("."), PathBuf::from);
+    let studio = state::Studio::open(&root);
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("rlab studio")
+            .with_inner_size([1500.0, 950.0]),
+        ..Default::default()
+    };
     eframe::run_native(
-        "rlab",
-        eframe::NativeOptions::default(),
-        Box::new(|cc| Ok(Box::new(App::new(cc, sender, events)))),
+        "rlab studio",
+        options,
+        Box::new(|cc| {
+            cc.egui_ctx.set_visuals(egui::Visuals::dark());
+            Ok(Box::new(app::StudioApp::new(studio)))
+        }),
     )
 }
