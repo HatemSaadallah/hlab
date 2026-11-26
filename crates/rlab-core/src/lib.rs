@@ -3,13 +3,18 @@
 pub mod agent;
 pub mod card;
 pub mod checker;
+pub mod claims;
+pub mod code_gate;
+pub mod data_tools;
 pub mod error;
 pub mod flow;
 pub mod playbook;
 pub mod project;
 pub mod rules;
+pub mod runs;
 pub mod scaffold;
 pub mod trace;
+pub mod vram;
 pub mod workflow;
 
 pub use error::{Error, Result};

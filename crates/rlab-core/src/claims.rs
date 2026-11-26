@@ -1,0 +1,279 @@
+//! Machine-checkable claims. A result file lists its claims in YAML frontmatter:
+//!
+//! ```yaml
+//! ---
+//! claims:
+//!   - id: c1
+//!     metric: val/loss
+//!     agg: min          # last | min | max | mean
+//!     value: 0.42
+//!     tol: 0.01
+//!     run: r3           # optional; default: the newest successful full run
+//! ---
+//! ```
+//!
+//! rlab recomputes every claim from the run's `metrics.jsonl`. A paper note may link its
+//! numbers to ours with `ours: <card>#<claim>`; the link must resolve.
+
+use std::path::Path;
+
+use serde::Deserialize;
+
+use crate::card::Kind;
+use crate::error::{Error, Result};
+use crate::runs::metrics::{self, Agg};
+use crate::runs::{RunKind, record};
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Claim {
+    pub id: String,
+    pub metric: String,
+    pub agg: Agg,
+    pub value: f64,
+    #[serde(default)]
+    pub tol: f64,
+    #[serde(default)]
+    pub run: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PaperClaim {
+    pub id: String,
+    #[serde(default)]
+    pub ours: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Frontmatter {
+    #[serde(default)]
+    claims: Vec<Claim>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct PaperFrontmatter {
+    #[serde(default)]
+    claims: Vec<PaperClaim>,
+}
+
+/// Kinds whose result must make at least one checkable claim.
+const MUST_CLAIM: [Kind; 4] = [
+    Kind::Experiment,
+    Kind::Finetune,
+    Kind::Eval,
+    Kind::Reproduce,
+];
+
+fn frontmatter(text: &str) -> &str {
+    text.strip_prefix("---\n")
+        .and_then(|rest| rest.find("\n---").map(|end| &rest[..=end]))
+        .unwrap_or("")
+}
+
+pub fn result_path(root: &Path, card_id: &str) -> std::path::PathBuf {
+    root.join("research/experiments")
+        .join(card_id)
+        .join("result.md")
+}
+
+pub fn read_claims(root: &Path, card_id: &str) -> Result<Option<Vec<Claim>>> {
+    let path = result_path(root, card_id);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(None);
+    };
+    let yaml = frontmatter(&text);
+    if yaml.trim().is_empty() {
+        return Ok(Some(Vec::new()));
+    }
+    let parsed: Frontmatter =
+        serde_saphyr::from_str(yaml).map_err(|err| Error::from(err).in_file(&path))?;
+    Ok(Some(parsed.claims))
+}
+
+/// Recompute one claim. `Ok(None)` means it holds; `Ok(Some(reason))` means it does not.
+pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String>> {
+    let run = match &claim.run {
+        Some(run) => record::list(root, card_id)?
+            .into_iter()
+            .find(|record| &record.run == run),
+        None => record::latest_success(root, card_id, RunKind::Full)?,
+    };
+    let Some(run) = run else {
+        return Ok(Some(format!(
+            "claim {}: no matching successful run",
+            claim.id
+        )));
+    };
+    let path = run.dir(root).join("metrics.jsonl");
+    if !path.exists() {
+        return Ok(Some(format!(
+            "claim {}: run {} has no metrics.jsonl",
+            claim.id, run.run
+        )));
+    }
+    let rows = metrics::read(&path)?;
+    let values = metrics::series(&rows, &claim.metric);
+    let Some(actual) = metrics::aggregate(&values, claim.agg) else {
+        return Ok(Some(format!(
+            "claim {}: run {} never logged `{}`",
+            claim.id, run.run, claim.metric
+        )));
+    };
+    let tolerance = claim.tol.max(1e-9);
+    if (actual - claim.value).abs() > tolerance {
+        return Ok(Some(format!(
+            "claim {} says {} {:?} = {} but run {} gives {actual:.6}",
+            claim.id, claim.metric, claim.agg, claim.value, run.run
+        )));
+    }
+    Ok(None)
+}
+
+/// Every reason the card's claims fail, empty if they all hold.
+pub fn check_card(root: &Path, card_id: &str, kind: Kind) -> Result<Vec<String>> {
+    let mut reasons = Vec::new();
+    match read_claims(root, card_id)? {
+        None => {}
+        Some(claims) if claims.is_empty() && MUST_CLAIM.contains(&kind) => {
+            reasons.push("result.md has no `claims:` in its frontmatter".to_string());
+        }
+        Some(claims) => {
+            for claim in &claims {
+                reasons.extend(verify(root, card_id, claim)?);
+            }
+        }
+    }
+    reasons.extend(check_paper_links(root, card_id)?);
+    Ok(reasons)
+}
+
+/// Every `ours: <card>#<claim>` in the card's paper note must name an existing claim.
+fn check_paper_links(root: &Path, card_id: &str) -> Result<Vec<String>> {
+    let path = root.join("research/papers").join(format!("{card_id}.md"));
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Ok(Vec::new());
+    };
+    let yaml = frontmatter(&text);
+    if yaml.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let paper: PaperFrontmatter =
+        serde_saphyr::from_str(yaml).map_err(|err| Error::from(err).in_file(&path))?;
+    let mut reasons = Vec::new();
+    for claim in paper.claims {
+        let Some(link) = claim.ours else {
+            continue;
+        };
+        let Some((card, ours)) = link.split_once('#') else {
+            reasons.push(format!(
+                "paper claim {}: `ours` must be <card>#<claim>, got {link}",
+                claim.id
+            ));
+            continue;
+        };
+        let exists =
+            read_claims(root, card)?.is_some_and(|claims| claims.iter().any(|c| c.id == ours));
+        if !exists {
+            reasons.push(format!(
+                "paper claim {} links to {link}, which does not exist",
+                claim.id
+            ));
+        }
+    }
+    Ok(reasons)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runs::record::RunRecord;
+
+    fn write(root: &Path, relative: &str, text: &str) {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn finished_run(root: &Path, metrics: &str) {
+        let run = RunRecord {
+            run: "r1".into(),
+            card: "e1".into(),
+            kind: RunKind::Full,
+            target: "local".into(),
+            started_ms: 1,
+            job_id: None,
+            remote_dir: None,
+            environment: serde_json::Value::Null,
+        };
+        run.save(root).unwrap();
+        write(
+            root,
+            "research/experiments/e1/runs/r1/metrics.jsonl",
+            metrics,
+        );
+        write(root, "research/experiments/e1/runs/r1/exit_code", "0\n");
+    }
+
+    fn result(root: &Path, value: f64) {
+        let text = format!(
+            "---\nclaims:\n  - id: c1\n    metric: loss\n    agg: min\n    value: {value}\n    tol: 0.001\n---\nLoss fell.\n"
+        );
+        write(root, "research/experiments/e1/result.md", &text);
+    }
+
+    #[test]
+    fn claim_matching_the_metrics_holds() {
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(
+            dir.path(),
+            "{\"step\":1,\"loss\":0.9}\n{\"step\":2,\"loss\":0.4}\n",
+        );
+        result(dir.path(), 0.4);
+        assert!(
+            check_card(dir.path(), "e1", Kind::Experiment)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn inflated_claim_is_caught() {
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(
+            dir.path(),
+            "{\"step\":1,\"loss\":0.9}\n{\"step\":2,\"loss\":0.4}\n",
+        );
+        result(dir.path(), 0.3);
+        let reasons = check_card(dir.path(), "e1", Kind::Experiment).unwrap();
+        assert!(reasons[0].contains("run r1 gives 0.400000"));
+    }
+
+    #[test]
+    fn experiment_result_without_claims_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "research/experiments/e1/result.md",
+            "It worked.\n",
+        );
+        assert_eq!(
+            check_card(dir.path(), "e1", Kind::Experiment)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn paper_link_to_a_missing_claim_is_caught() {
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(dir.path(), "{\"step\":1,\"loss\":0.4}\n");
+        result(dir.path(), 0.4);
+        write(
+            dir.path(),
+            "research/papers/p2.md",
+            "---\nclaims:\n  - id: p1\n    ours: e1#c9\n---\n",
+        );
+        let reasons = check_card(dir.path(), "p2", Kind::Lit).unwrap();
+        assert!(reasons[0].contains("e1#c9"));
+    }
+}

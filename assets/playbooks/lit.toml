@@ -7,7 +7,7 @@ id = "read"
 title = "Read and summarize"
 kind = "work"
 summary = "Method, setup, results and limits, in our own words."
-produces = ["research/papers/{paper}.md"]
+produces = ["research/papers/{id}.md"]
 subagent = "lit-reviewer"
 
 [[steps]]

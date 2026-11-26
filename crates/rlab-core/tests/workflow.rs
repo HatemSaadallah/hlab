@@ -135,3 +135,29 @@ fn prereg_with_a_missing_planned_file_fails_the_gate() {
     );
     assert_eq!(load_card(dir.path()).meta.gates["G1"], GateState::Fail(1));
 }
+
+#[test]
+fn smoke_step_needs_a_successful_smoke_run_with_metrics() {
+    let dir = project_on_step("smoke");
+    let refused = complete_step(dir.path(), CARD, "smoke").unwrap();
+    assert!(
+        matches!(refused, Err(Refusal::GateFailed { ref reasons, .. }) if reasons[0].contains("no successful smoke run"))
+    );
+
+    experiment_file(
+        dir.path(),
+        "run.sh",
+        "echo '{\"step\": 1, \"loss\": 1.0}' >> \"$RLAB_METRICS\"\n",
+    );
+    let run =
+        rlab_core::runs::runner::start(dir.path(), CARD, "local", rlab_core::runs::RunKind::Smoke)
+            .unwrap();
+    for _ in 0..100 {
+        if run.local_state(dir.path()) != rlab_core::runs::RunState::Running {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let advanced = complete_step(dir.path(), CARD, "smoke").unwrap().unwrap();
+    assert_eq!(advanced.next_step, "run");
+}

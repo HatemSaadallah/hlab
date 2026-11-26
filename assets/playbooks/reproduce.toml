@@ -7,7 +7,7 @@ id = "paper"
 title = "Paper and target claims"
 kind = "work"
 summary = "A paper note with the exact numbers to reproduce and their stated tolerance."
-produces = ["research/papers/{paper}.md"]
+produces = ["research/papers/{id}.md"]
 subagent = "lit-reviewer"
 
 [[steps]]

@@ -12,6 +12,7 @@ use crate::card::{Card, GateState, Status};
 use crate::error::{Error, Result};
 use crate::playbook::{Playbook, Step, StepKind};
 use crate::project::Project;
+use crate::runs::RunKind;
 use crate::trace::{self, TraceEvent, TraceKind};
 
 /// Why a step could not be completed. Shown to the agent so it can fix the problem.
@@ -100,28 +101,97 @@ fn run_gate(
     trace_path: &Path,
 ) -> Result<Option<Refusal>> {
     let step = &playbook.steps[index];
-    let Some(gate) = &step.gate else {
-        return Ok(None);
+    let mut reasons = if step.kind == StepKind::Run {
+        run_reasons(root, card, step)?
+    } else {
+        Vec::new()
     };
     let lock_path = root.join(lock_file(card));
-    let reasons = match gate.as_str() {
-        "G1" => freeze(root, card, playbook, index, &lock_path)?,
-        "G3" => verify_frozen(root, &lock_path)?,
-        _ => Vec::new(),
-    };
+    match step.gate.as_deref() {
+        Some("G1") if reasons.is_empty() => {
+            reasons = freeze(root, card, playbook, index, &lock_path)?
+        }
+        Some("G3") => {
+            reasons.extend(verify_frozen(root, &lock_path)?);
+            reasons.extend(crate::claims::check_card(
+                root,
+                &card.meta.id,
+                card.meta.kind,
+            )?);
+            reasons.extend(crate::code_gate::run(root)?);
+        }
+        _ => {}
+    }
+    let gate = step.gate.clone().unwrap_or_else(|| "run".to_string());
     if reasons.is_empty() {
-        let event = TraceKind::Gate {
-            gate: gate.clone(),
-            passed: true,
-            reasons: Vec::new(),
-        };
-        trace::append(trace_path, &TraceEvent::now(&card.meta.id, &step.id, event))?;
+        if step.gate.is_some() {
+            let event = TraceKind::Gate {
+                gate: gate.clone(),
+                passed: true,
+                reasons: Vec::new(),
+            };
+            trace::append(trace_path, &TraceEvent::now(&card.meta.id, &step.id, event))?;
+        }
         return Ok(None);
     }
-    Ok(Some(Refusal::GateFailed {
-        gate: gate.clone(),
-        reasons,
-    }))
+    Ok(Some(Refusal::GateFailed { gate, reasons }))
+}
+
+/// A run step is done when its run succeeded and logged metrics. For a sweep, the
+/// runs are its child cards, which must all be done.
+fn run_reasons(root: &Path, card: &Card, step: &Step) -> Result<Vec<String>> {
+    if card.meta.kind == crate::card::Kind::Sweep {
+        return sweep_children_reasons(root, &card.meta.id);
+    }
+    let kind = if step.id == "smoke" {
+        RunKind::Smoke
+    } else {
+        RunKind::Full
+    };
+    let flag = if kind == RunKind::Smoke {
+        "--smoke "
+    } else {
+        ""
+    };
+    let Some(run) = crate::runs::record::latest_success(root, &card.meta.id, kind)? else {
+        return Ok(vec![format!(
+            "no successful {kind:?} run yet: start one with `rlab run {} {flag}` and wait for it to finish",
+            card.meta.id
+        )
+        .to_lowercase()]);
+    };
+    let metrics = run.dir(root).join("metrics.jsonl");
+    let has_rows = std::fs::read_to_string(&metrics).is_ok_and(|text| !text.trim().is_empty());
+    if !has_rows {
+        return Ok(vec![format!(
+            "run {} wrote no metrics to $RLAB_METRICS",
+            run.run
+        )]);
+    }
+    Ok(Vec::new())
+}
+
+fn sweep_children_reasons(root: &Path, sweep_id: &str) -> Result<Vec<String>> {
+    let project = Project::load(root)?;
+    let children: Vec<&Card> = project
+        .cards
+        .iter()
+        .filter(|card| card.meta.parent.as_deref() == Some(sweep_id))
+        .collect();
+    if children.is_empty() {
+        return Ok(vec!["the sweep has no child cards yet".to_string()]);
+    }
+    Ok(children
+        .iter()
+        .filter(|card| card.meta.status != Status::Done)
+        .map(|card| {
+            format!(
+                "child {} is `{}`, not done",
+                card.meta.id,
+                card.meta.status.name()
+            )
+        })
+        .collect())
 }
 
 fn lock_file(card: &Card) -> String {

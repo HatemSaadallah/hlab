@@ -1,6 +1,7 @@
 //! `rlab`: the command line the research agent, the checker and the researcher share.
 
 mod mcp;
+mod research;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -45,6 +46,141 @@ enum Command {
         #[command(subcommand)]
         action: RulesAction,
     },
+    /// Start the card's run.sh, detached, on a target (default: this machine).
+    Run {
+        #[arg(env = "RLAB_CARD")]
+        card: String,
+        #[arg(long)]
+        smoke: bool,
+        #[arg(long, default_value = "local")]
+        target: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// List the card's runs and their state.
+    Runs {
+        #[arg(env = "RLAB_CARD")]
+        card: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Show the end of a run's log.
+    Logs {
+        card: String,
+        run: String,
+        #[arg(long, default_value_t = 60)]
+        lines: usize,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Stop a running run.
+    Cancel {
+        card: String,
+        run: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Statistics from metrics.jsonl.
+    Metrics {
+        #[command(subcommand)]
+        action: MetricsAction,
+    },
+    /// Data checks for data cards.
+    Data {
+        #[command(subcommand)]
+        action: DataAction,
+    },
+    /// Estimate GPU memory for a fine-tune before running it.
+    VramEstimate {
+        /// Parameter count, e.g. 1.1e9.
+        #[arg(long)]
+        params: f64,
+        #[arg(long, value_parser = parse_method)]
+        method: rlab_core::vram::Method,
+        #[arg(long, default_value_t = 4.0)]
+        batch: f64,
+        #[arg(long, default_value_t = 1024.0)]
+        seq_len: f64,
+        #[arg(long, default_value_t = 8.0)]
+        gpu_gb: f64,
+        #[arg(long)]
+        no_checkpointing: bool,
+    },
+    /// Print the environment a run would record (git, GPU, uv.lock).
+    Env {
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Compute targets from ~/.config/rlab/targets.toml.
+    Targets {
+        #[command(subcommand)]
+        action: TargetsAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum MetricsAction {
+    /// Last, min and max of every metric in one run.
+    Summary {
+        card: String,
+        run: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Mean, std and bootstrap 95% CI of a metric across the card's successful runs.
+    Ci {
+        card: String,
+        #[arg(long)]
+        metric: String,
+        #[arg(long, value_parser = parse_agg, default_value = "last")]
+        agg: rlab_core::runs::metrics::Agg,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Mean ± std of a metric for every child card of a sweep.
+    Aggregate {
+        sweep: String,
+        #[arg(long)]
+        metric: String,
+        #[arg(long, value_parser = parse_agg, default_value = "last")]
+        agg: rlab_core::runs::metrics::Agg,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum DataAction {
+    /// sha256 and distinct row count of each file, for data cards.
+    Hash { files: Vec<PathBuf> },
+    /// Fail if splits share rows (exact duplicates).
+    SplitCheck { files: Vec<PathBuf> },
+}
+
+#[derive(Subcommand)]
+enum TargetsAction {
+    List,
+    Test { name: String },
+}
+
+fn parse_method(text: &str) -> Result<rlab_core::vram::Method, String> {
+    match text {
+        "full" => Ok(rlab_core::vram::Method::Full),
+        "lora" => Ok(rlab_core::vram::Method::Lora),
+        "qlora" => Ok(rlab_core::vram::Method::Qlora),
+        _ => Err("method must be full, lora or qlora".to_string()),
+    }
+}
+
+fn parse_agg(text: &str) -> Result<rlab_core::runs::metrics::Agg, String> {
+    use rlab_core::runs::metrics::Agg;
+    match text {
+        "last" => Ok(Agg::Last),
+        "min" => Ok(Agg::Min),
+        "max" => Ok(Agg::Max),
+        "mean" => Ok(Agg::Mean),
+        _ => Err("agg must be last, min, max or mean".to_string()),
+    }
 }
 
 #[derive(Subcommand)]
@@ -78,6 +214,45 @@ fn main() -> ExitCode {
             project,
         } => report(new_card(&project, &kind, &title, parent.as_deref())),
         Command::Rules { action } => report(rules(action)),
+        Command::Run {
+            card,
+            smoke,
+            target,
+            project,
+        } => report(research::run(&project, &card, &target, smoke)),
+        Command::Runs { card, project } => report(research::runs(&project, &card)),
+        Command::Logs {
+            card,
+            run,
+            lines,
+            project,
+        } => report(research::logs(&project, &card, &run, lines)),
+        Command::Cancel { card, run, project } => report(research::cancel(&project, &card, &run)),
+        Command::Metrics { action } => report(metrics(action)),
+        Command::Data { action } => report(match action {
+            DataAction::Hash { files } => research::data_hash(&files),
+            DataAction::SplitCheck { files } => research::split_check(&files),
+        }),
+        Command::VramEstimate {
+            params,
+            method,
+            batch,
+            seq_len,
+            gpu_gb,
+            no_checkpointing,
+        } => report(research::vram(&research::VramArgs {
+            params,
+            method,
+            batch,
+            seq_len,
+            gpu_gb,
+            no_checkpointing,
+        })),
+        Command::Env { project } => report(research::env(&project)),
+        Command::Targets { action } => report(match action {
+            TargetsAction::List => research::targets_list(),
+            TargetsAction::Test { name } => research::targets_test(&name),
+        }),
     }
 }
 
@@ -127,6 +302,24 @@ fn new_card(
         "{} (playbook {}, step {})",
         card.meta.id, card.meta.playbook, card.meta.step
     ))
+}
+
+fn metrics(action: MetricsAction) -> Result<String, String> {
+    match action {
+        MetricsAction::Summary { card, run, project } => research::summary(&project, &card, &run),
+        MetricsAction::Ci {
+            card,
+            metric,
+            agg,
+            project,
+        } => research::ci(&project, &card, &metric, agg),
+        MetricsAction::Aggregate {
+            sweep,
+            metric,
+            agg,
+            project,
+        } => research::aggregate(&project, &sweep, &metric, agg),
+    }
 }
 
 fn rules(action: RulesAction) -> Result<String, String> {
