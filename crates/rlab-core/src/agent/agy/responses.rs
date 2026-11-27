@@ -39,7 +39,10 @@ pub fn handle_response(id: &Value, message: &Value, state: &mut AgyState) -> Vec
         Sent::Open { method, session_id } => opened(method, session_id, outcome, state),
         Sent::SetMode(mode) => mode_set(&mode, outcome),
         Sent::SetModel(model) => model_set(&model, outcome),
-        Sent::Prompt => prompt_done(outcome, state),
+        Sent::Prompt => {
+            state.cancelling = false;
+            prompt_done(outcome, state)
+        }
     }
 }
 

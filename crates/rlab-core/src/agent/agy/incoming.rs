@@ -9,13 +9,17 @@ use super::responses::handle_response;
 use super::state::{AgyState, Waiting};
 use super::tools::{self, PermissionAsk};
 use crate::agent::protocol::{AgentEvent, PermissionRequest};
-use crate::agent::session::ASK_USER_TOOL;
 
 /// Translate one line from AGY, answering it right away where the studio has no say.
 pub fn handle_message(message: &Value, state: &mut AgyState) -> Vec<AgentEvent> {
     let method = message.get("method").and_then(Value::as_str);
     let params = message.get("params").unwrap_or(&Value::Null);
     match (method, message.get("id")) {
+        (Some(method @ ("session/request_permission" | "elicitation/create")), Some(id))
+            if state.cancelling =>
+        {
+            cancelled(id, method, state)
+        }
         (Some("session/request_permission"), Some(id)) => permission(id, params, state),
         (Some("elicitation/create"), Some(id)) => question(id, params, state),
         (Some(method), Some(id)) => unsupported(method, id, state),
@@ -98,20 +102,24 @@ fn question(id: &Value, params: &Value, state: &mut AgyState) -> Vec<AgentEvent>
             error: true,
         }];
     };
-    let input = form.studio_input();
-    let request_id = state.wait_for_studio(
-        "ask",
-        Waiting::Question {
-            rpc_id: id.clone(),
-            form,
-        },
-    );
-    vec![AgentEvent::Permission(PermissionRequest {
-        request_id,
-        tool_name: ASK_USER_TOOL.to_string(),
-        display_name: "Question".to_string(),
-        input,
-    })]
+    state
+        .ask_form(id.clone(), form)
+        .into_iter()
+        .map(AgentEvent::Permission)
+        .collect()
+}
+
+/// Requests from a turn being cancelled get "cancelled" at once, as ACP requires.
+fn cancelled(id: &Value, method: &str, state: &mut AgyState) -> Vec<AgentEvent> {
+    let line = if method == "elicitation/create" {
+        protocol::elicitation_reply(id, "cancel", None)
+    } else {
+        protocol::permission_cancelled(id)
+    };
+    match state.write_line(&line) {
+        Ok(()) => Vec::new(),
+        Err(err) => state.write_failed(&format!("the reply to {method}"), &err),
+    }
 }
 
 fn handle_update(update: &Value, state: &mut AgyState) -> Vec<AgentEvent> {

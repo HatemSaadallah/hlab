@@ -15,7 +15,7 @@ use serde_json::Value;
 use super::bridge::{BridgeEvent, BridgeReply, StudioBridge};
 use super::incoming::handle_message;
 use super::protocol;
-use super::state::{AgyState, Emitter, Sent, Waiting};
+use super::state::{AgyState, Emitter, INTERRUPTED, Sent, Waiting};
 use crate::agent::protocol::{AgentEvent, PermissionRequest};
 use crate::agent::session::{SessionConfig, Tail, collect_stderr, end_with_parent};
 use crate::agent::tools::prefixed_name;
@@ -85,14 +85,9 @@ impl AgySession {
                     ))
                 }
             },
-            Waiting::Question { rpc_id, form } => {
+            Waiting::Question { form_id, index } => {
                 let answer = updated_input["answer"].as_str().unwrap_or_default();
-                let content = form.content(answer);
-                state.write_line(&protocol::elicitation_reply(
-                    &rpc_id,
-                    "accept",
-                    Some(content),
-                ))
+                state.answer_question(form_id, index, Some(answer.to_string()))
             }
             Waiting::Studio(call) => call.answer(&BridgeReply::Allowed {
                 input: updated_input.clone(),
@@ -116,9 +111,7 @@ impl AgySession {
                 };
                 state.write_line(&line)
             }
-            Waiting::Question { rpc_id, .. } => {
-                state.write_line(&protocol::elicitation_reply(&rpc_id, "decline", None))
-            }
+            Waiting::Question { form_id, index } => state.answer_question(form_id, index, None),
             Waiting::Studio(call) => call.answer(&BridgeReply::Denied {
                 message: message.to_string(),
             }),
@@ -133,6 +126,7 @@ impl AgySession {
     /// `cancelled`; questions and studio calls waiting on the researcher end too.
     pub fn interrupt(&mut self) -> std::io::Result<()> {
         let mut state = self.lock();
+        state.cancelling = state.active_prompt.is_some();
         let answered = state.cancel_waiting();
         if let Some(sid) = state.session_id.clone() {
             state.write_line(&protocol::session_cancel_notification(&sid))?;
@@ -206,6 +200,16 @@ fn listen_for_studio_calls(
             BridgeEvent::Call { request, call } => {
                 let tool_name = prefixed_name(&request.tool);
                 let mut guard = state.lock().expect("agy state lock");
+                if guard.cancelling {
+                    drop(guard);
+                    let reply = BridgeReply::Denied {
+                        message: INTERRUPTED.to_string(),
+                    };
+                    if let Err(err) = call.answer(&reply) {
+                        emitter.emit(vec![bridge_failed(&err.to_string())]);
+                    }
+                    return;
+                }
                 let request_id = guard.wait_for_studio("studio", Waiting::Studio(call));
                 vec![AgentEvent::Permission(PermissionRequest {
                     request_id,
@@ -214,13 +218,17 @@ fn listen_for_studio_calls(
                     input: request.arguments,
                 })]
             }
-            BridgeEvent::Failed(reason) => vec![AgentEvent::Notice {
-                text: format!("A studio tool call from AGY failed: {reason}"),
-                error: true,
-            }],
+            BridgeEvent::Failed(reason) => vec![bridge_failed(&reason)],
         };
         emitter.emit(events);
     })
+}
+
+fn bridge_failed(reason: &str) -> AgentEvent {
+    AgentEvent::Notice {
+        text: format!("A studio tool call from AGY failed: {reason}"),
+        error: true,
+    }
 }
 
 fn bridge_unavailable(err: &std::io::Error) -> AgentEvent {

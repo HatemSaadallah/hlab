@@ -9,7 +9,7 @@
 //!    "q1_other": {"type": "string", "title": "Other", "description": "Optional free-form answer to: Red or blue?"}}}}
 //! ```
 //!
-//! The studio asks it like `ask_user`; the researcher's answer goes back in the
+//! The studio asks each question like `ask_user`; each answer goes back in the
 //! matching option's `const`, or else in the question's free-form `_other` field.
 
 use serde_json::{Map, Value, json};
@@ -51,43 +51,23 @@ impl QuestionForm {
         (!questions.is_empty()).then_some(QuestionForm { questions })
     }
 
-    /// The `ask_user`-shaped input the studio shows: `question` and `options`.
-    pub fn studio_input(&self) -> Value {
-        let text = match self.questions.as_slice() {
-            [only] => only.text.clone(),
-            many => many
-                .iter()
-                .enumerate()
-                .map(|(i, q)| format!("{}. {}", i + 1, q.text))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        };
-        let options: Vec<Value> = match self.questions.as_slice() {
-            [only] => only
-                .options
-                .iter()
-                .map(|option| json!({ "label": option.label }))
-                .collect(),
-            _ => Vec::new(),
-        };
-        json!({ "question": text, "options": options })
+    /// One `ask_user`-shaped input (`question`, `options`) per question; the studio
+    /// asks them one at a time.
+    pub fn studio_inputs(&self) -> Vec<Value> {
+        self.questions
+            .iter()
+            .map(FormQuestion::studio_input)
+            .collect()
     }
 
-    /// The form `content` for the researcher's answer.
-    pub fn content(&self, answer: &str) -> Value {
+    /// The form `content` for the researcher's answers, one per question in order.
+    /// Unanswered (declined) questions are left out.
+    pub fn content(&self, answers: &[Option<String>]) -> Value {
         let mut content = Map::new();
-        for question in &self.questions {
-            let chosen = question.matching_option(answer);
-            match (chosen, &question.other_key) {
-                (Some(option), _) => {
-                    content.insert(question.key.clone(), json!(option.value));
-                }
-                (None, Some(other)) => {
-                    content.insert(other.clone(), json!(answer));
-                }
-                (None, None) => {
-                    content.insert(question.key.clone(), json!(answer));
-                }
+        for (question, answer) in self.questions.iter().zip(answers) {
+            if let Some(answer) = answer {
+                let (key, value) = question.answer_field(answer);
+                content.insert(key, value);
             }
         }
         Value::Object(content)
@@ -95,6 +75,24 @@ impl QuestionForm {
 }
 
 impl FormQuestion {
+    fn studio_input(&self) -> Value {
+        let options: Vec<Value> = self
+            .options
+            .iter()
+            .map(|option| json!({ "label": option.label }))
+            .collect();
+        json!({ "question": self.text, "options": options })
+    }
+
+    /// The matching option's value, else the free-form `_other` field, else the text.
+    fn answer_field(&self, answer: &str) -> (String, Value) {
+        match (self.matching_option(answer), &self.other_key) {
+            (Some(option), _) => (self.key.clone(), json!(option.value)),
+            (None, Some(other)) => (other.clone(), json!(answer)),
+            (None, None) => (self.key.clone(), json!(answer)),
+        }
+    }
+
     /// The option the answer names, by label (ignoring a "(Recommended)" tag) or value.
     fn matching_option(&self, answer: &str) -> Option<&FormOption> {
         let wanted = answer.trim().to_lowercase();
@@ -165,7 +163,9 @@ mod tests {
     #[test]
     fn form_question_is_shown_like_ask_user() {
         let form = QuestionForm::parse(&real_form()).unwrap();
-        let input = form.studio_input();
+        let inputs = form.studio_inputs();
+        let input = &inputs[0];
+        assert_eq!(inputs.len(), 1);
         assert_eq!(input["question"], "Red or blue?");
         assert_eq!(input["options"][1]["label"], "Blue");
     }
@@ -173,14 +173,41 @@ mod tests {
     #[test]
     fn answer_naming_an_option_selects_it() {
         let form = QuestionForm::parse(&real_form()).unwrap();
-        assert_eq!(form.content("red"), json!({ "q1": "1" }));
-        assert_eq!(form.content("Blue"), json!({ "q1": "2" }));
+        assert_eq!(form.content(&[Some("red".into())]), json!({ "q1": "1" }));
+        assert_eq!(form.content(&[Some("Blue".into())]), json!({ "q1": "2" }));
     }
 
     #[test]
     fn free_answer_goes_in_the_other_field() {
         let form = QuestionForm::parse(&real_form()).unwrap();
-        assert_eq!(form.content("green"), json!({ "q1_other": "green" }));
+        assert_eq!(
+            form.content(&[Some("green".into())]),
+            json!({ "q1_other": "green" })
+        );
+    }
+
+    #[test]
+    fn each_question_gets_its_own_answer() {
+        let params = json!({
+            "mode": "form",
+            "requestedSchema": { "type": "object", "properties": {
+                "q1": { "type": "string", "title": "Colour?" },
+                "q1_other": { "type": "string" },
+                "q2": { "type": "string", "title": "Size?",
+                        "oneOf": [{ "const": "1", "title": "Small" }, { "const": "2", "title": "Large" }] },
+                "q2_other": { "type": "string" }
+            }}
+        });
+        let form = QuestionForm::parse(&params).unwrap();
+        let inputs = form.studio_inputs();
+        assert_eq!(inputs[1]["question"], "Size?");
+        assert_eq!(inputs[1]["options"][1]["label"], "Large");
+        let content = form.content(&[Some("blue".into()), Some("large".into())]);
+        assert_eq!(content, json!({ "q1_other": "blue", "q2": "2" }));
+        assert_eq!(
+            form.content(&[None, Some("small".into())]),
+            json!({ "q2": "1" })
+        );
     }
 
     #[test]
