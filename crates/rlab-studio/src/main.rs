@@ -18,6 +18,7 @@ mod plan_review;
 mod question_popup;
 mod resume_banner;
 mod settings;
+mod status_bar;
 mod substep_feed;
 mod tray;
 
@@ -63,6 +64,7 @@ struct Studio {
     resume: resume_banner::ResumeBanner,
     step_note: substep_feed::StepNote,
     panels: collapse::Panels,
+    status_bar: status_bar::StatusBar,
     menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
     /// Keeps menu actions routed to the studio when no input has focus.
     focus: FocusHandle,
@@ -154,6 +156,7 @@ impl Studio {
             resume: resume_banner::ResumeBanner::default(),
             step_note: substep_feed::StepNote::new(window, cx),
             panels: collapse::Panels::default(),
+            status_bar: status_bar::StatusBar::default(),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
             tray_icon: None,
@@ -566,6 +569,7 @@ impl Render for Studio {
         let (background, foreground, danger) = (theme.background, theme.foreground, theme.danger);
         let top_bar = self.top_bar(cx);
         let banner = self.resume_banner(cx);
+        let footer = self.status_bar(cx);
         let form = self.create_form(cx);
         let body = if self.workspace.project.is_none() {
             div()
@@ -634,6 +638,7 @@ impl Render for Studio {
             .children(banner)
             .child(form)
             .child(body)
+            .child(footer)
             .child(self.settings_dialog(window, cx));
         if let Some(error) = self.workspace.error.clone() {
             layout =

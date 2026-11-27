@@ -71,6 +71,8 @@ pub struct LiveSession {
     pub pending: VecDeque<PermissionRequest>,
     /// When the current turn started; `None` while the agent waits.
     pub busy_since: Option<std::time::Instant>,
+    /// The model the session reported when it connected.
+    pub running_model: Option<String>,
     pub usage: Option<Usage>,
     pub limit_hit: bool,
     /// The researcher closed the limit dialog; the top bar still shows the limit.
@@ -196,6 +198,7 @@ impl LiveSession {
             }],
             pending: VecDeque::new(),
             busy_since: None,
+            running_model: None,
             usage: None,
             limit_hit: false,
             limit_dismissed: false,

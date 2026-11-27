@@ -19,6 +19,7 @@ impl LiveSession {
         match event {
             AgentEvent::Init { model, .. } => {
                 self.notice(&format!("Connected · model {model}"), false);
+                self.running_model = Some(model);
             }
             AgentEvent::Text { uuid, text } => {
                 let summary = first_line(&text, 100);
