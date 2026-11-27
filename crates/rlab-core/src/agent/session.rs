@@ -11,6 +11,9 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use super::protocol::{self, AgentEvent};
+
+/// rlab's question tool, as Claude Code names it.
+pub const ASK_USER_TOOL: &str = "mcp__rlab__ask_user";
 use crate::types::{Billing, Effort, Model, PermissionMode};
 
 #[derive(Debug, Clone)]
@@ -59,10 +62,8 @@ impl SessionConfig {
             "--agents".to_string(),
             super::subagents::definitions().to_string(),
         ]);
-        // Remote runs and budget extensions always need the researcher, whatever the
-        // user's own allow rules say.
         let mut settings = json!({
-            "permissions": { "ask": ["Bash(rlab run --target:*)", "Bash(rlab budget:*)"] },
+            "permissions": { "ask": self.ask_rules() },
             // Commits and pull requests are the researcher's alone: no AI co-author.
             "attribution": { "commit": "", "pr": "" },
             "includeCoAuthoredBy": false
@@ -82,6 +83,18 @@ impl SessionConfig {
         }
         args.extend(["--settings".to_string(), settings.to_string()]);
         args
+    }
+
+    /// Tool calls that always come to the researcher. `ask_user` must, in every mode, or
+    /// its answer never arrives: Claude Code honours ask rules even when skipping all
+    /// other prompts. Remote runs and budget extensions are approvals, so skipping
+    /// prompts drops them.
+    fn ask_rules(&self) -> Vec<&'static str> {
+        let mut rules = vec![ASK_USER_TOOL];
+        if self.permission_mode != PermissionMode::BypassPermissions {
+            rules.extend(["Bash(rlab run --target:*)", "Bash(rlab budget:*)"]);
+        }
+        rules
     }
 
     fn mcp_config(&self) -> Value {
@@ -282,10 +295,25 @@ mod tests {
         let settings: Value =
             serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
         assert!(settings.get("apiKeyHelper").is_none());
+        assert_eq!(settings["permissions"]["ask"][0], ASK_USER_TOOL);
         assert_eq!(
-            settings["permissions"]["ask"][0],
+            settings["permissions"]["ask"][1],
             "Bash(rlab run --target:*)"
         );
+    }
+
+    #[test]
+    fn skipping_prompts_still_routes_questions_to_the_researcher() {
+        let mut session = config(Billing::Subscription, false);
+        session.permission_mode = PermissionMode::BypassPermissions;
+        let args = session.args();
+        assert_eq!(
+            flag_value(&args, "--permission-mode"),
+            Some("bypassPermissions")
+        );
+        let settings: Value =
+            serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
+        assert_eq!(settings["permissions"]["ask"], json!([ASK_USER_TOOL]));
     }
 
     #[test]

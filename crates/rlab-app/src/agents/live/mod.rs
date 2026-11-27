@@ -15,7 +15,7 @@ use rlab_core::project::trace::{self, TraceEvent, TraceKind};
 use rlab_core::types::{Billing, Effort, Model, PermissionMode};
 use serde_json::Value;
 
-pub const ASK_TOOL: &str = "mcp__rlab__ask_user";
+pub const ASK_TOOL: &str = rlab_core::agent::session::ASK_USER_TOOL;
 pub const COMPLETE_TOOL: &str = "mcp__rlab__complete_step";
 pub const BLOCKED_TOOL: &str = "mcp__rlab__report_blocked";
 pub const PROPOSE_TOOL: &str = "mcp__rlab__propose_flow";
