@@ -7,6 +7,7 @@
 
 pub mod agents;
 pub mod checks;
+pub mod graph;
 pub mod monitor;
 pub mod projects;
 pub mod review;

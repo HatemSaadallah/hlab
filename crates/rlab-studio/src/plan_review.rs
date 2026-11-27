@@ -65,6 +65,23 @@ impl Studio {
                     .child(draft.proposal.summary.clone()),
             );
         }
+        let selected = self.review.selected.clone();
+        let toggle: crate::graph::OnNodeClick = std::rc::Rc::new(|studio, substep, _, _| {
+            let step = StepRef::Substep(substep.to_string());
+            if !studio.review.selected.remove(&step) {
+                studio.review.selected.insert(step);
+            }
+        });
+        list = list.child(self.workflow_graph(
+            "plan-graph",
+            &draft.proposal,
+            |substep| crate::graph::NodeLook {
+                status: None,
+                selected: selected.contains(&StepRef::Substep(substep.to_string())),
+            },
+            toggle,
+            cx,
+        ));
         for major in &draft.proposal.major_steps {
             list = list.child(self.major_step(&draft.proposal, major, cx));
         }

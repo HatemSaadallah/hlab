@@ -232,17 +232,33 @@ impl LiveSession {
     /// Send the researcher's `text` plus a `note` for the agent only; the chat shows
     /// just what the researcher wrote.
     pub fn send_with_note(&mut self, text: &str, note: &str) {
-        let Some(session) = self.session.as_mut() else {
-            return;
-        };
         let message = if note.is_empty() {
             text.to_string()
         } else {
             format!("{text}\n\n{note}")
         };
-        match session.send_user(&message) {
+        self.deliver(&message, ChatItem::User(text.to_string()));
+    }
+
+    /// Send a message rlab wrote on its own (e.g. the kickoff); the chat shows `shown`
+    /// as a notice, not as the researcher's words.
+    pub fn send_automatic(&mut self, message: &str, shown: &str) {
+        self.deliver(
+            message,
+            ChatItem::Notice {
+                text: shown.to_string(),
+                error: false,
+            },
+        );
+    }
+
+    fn deliver(&mut self, message: &str, shown: ChatItem) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        match session.send_user(message) {
             Ok(()) => {
-                self.chat.push(ChatItem::User(text.to_string()));
+                self.chat.push(shown);
                 self.busy_since.get_or_insert_with(std::time::Instant::now);
             }
             Err(err) => self.notice(&format!("Could not send: {err}"), true),

@@ -4,6 +4,7 @@ mod agent;
 mod appearance;
 mod chat;
 mod create;
+mod graph;
 mod inspect;
 mod limit;
 mod pickers;
@@ -159,36 +160,37 @@ impl Studio {
                         .text_color(subtle)
                         .child(workflow.proposal.summary.clone()),
                 );
-            for phase in &workflow.proposal.major_steps {
+            let statuses =
+                rlab_app::graph::substep_statuses(workflow, project, &self.workspace.agents);
+            for (major_index, phase) in workflow.proposal.major_steps.iter().enumerate() {
                 board = board.child(
                     div()
                         .pt_2()
+                        .h_flex()
+                        .gap_2()
+                        .items_center()
                         .text_sm()
                         .text_color(primary)
+                        .child(
+                            div()
+                                .size(px(9.))
+                                .rounded_sm()
+                                .bg(graph::major_color(major_index)),
+                        )
                         .child(phase.title.clone()),
                 );
                 for step in &phase.substeps {
                     let Some(id) = workflow.task_of(&step.id) else {
                         continue;
                     };
-                    let Some(card) = project.card(id) else {
+                    if project.card(id).is_none() {
                         continue;
-                    };
+                    }
                     let id = id.to_string();
                     let selected = self.workspace.selection.card.as_ref() == Some(&id);
-                    let waiting = card.meta.status != rlab_core::types::Status::Done
-                        && !workflow.waiting_on(project, &step.id).is_empty();
-                    let state = if waiting {
-                        "Waiting"
-                    } else {
-                        match card.meta.status {
-                            rlab_core::types::Status::Plan => "Ready",
-                            rlab_core::types::Status::Implement => "In progress",
-                            rlab_core::types::Status::Check => "Checking",
-                            rlab_core::types::Status::Done => "Done",
-                            other => other.name(),
-                        }
-                    };
+                    let state = statuses
+                        .get(&step.id)
+                        .map_or("Unknown", |status| status.label());
                     board = board.child(
                         div()
                             .id(SharedString::from(format!("substep-{id}")))
@@ -295,58 +297,45 @@ impl Studio {
         if is_planning {
             return self.plan_review(&view.card_id, cx);
         }
-        pane = pane
-            .child(div().text_xl().child("Workflow & substeps"))
-            .child(div().text_sm().child(view.card_id.clone()));
         if let Some(workflow) = self
             .workspace
             .workflow
             .as_ref()
             .filter(|workflow| workflow.tasks.values().any(|id| id == &view.card_id))
         {
-            pane = pane.child(div().text_lg().child(workflow.proposal.title.clone()));
-            for phase in &workflow.proposal.major_steps {
-                pane = pane
-                    .child(div().pt_2().text_lg().child(phase.title.clone()))
-                    .child(div().text_sm().child(phase.summary.clone()));
-                for step in &phase.substeps {
-                    let Some(card_id) = workflow.task_of(&step.id) else {
-                        continue;
-                    };
-                    let card_id = card_id.to_string();
-                    let selected = card_id == view.card_id;
-                    let dependency = if step.depends_on.is_empty() {
-                        "No prerequisites".to_string()
-                    } else {
-                        let names = step
-                            .depends_on
-                            .iter()
-                            .map(|id| {
-                                workflow
-                                    .proposal
-                                    .substeps()
-                                    .find(|(_, candidate)| &candidate.id == id)
-                                    .map_or(id.as_str(), |(_, candidate)| candidate.title.as_str())
-                            })
-                            .collect::<Vec<_>>();
-                        format!("After: {}", names.join(", "))
-                    };
-                    let theme = cx.theme();
-                    pane = pane.child(
-                        div()
-                            .id(SharedString::from(format!("workflow-step-{}", step.id)))
-                            .cursor_pointer()
-                            .rounded_md()
-                            .px_3()
-                            .py_2()
-                            .bg(if selected { theme.accent } else { theme.muted })
-                            .child(step.title.clone())
-                            .child(div().text_xs().child(dependency))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.workspace.select_card(&card_id);
-                                cx.notify();
-                            })),
-                    );
+            let statuses = self
+                .workspace
+                .project
+                .as_ref()
+                .map(|project| {
+                    rlab_app::graph::substep_statuses(workflow, project, &self.workspace.agents)
+                })
+                .unwrap_or_default();
+            let current = workflow
+                .substep_of_task(&view.card_id)
+                .map(|step| step.id.clone());
+            let tasks = workflow.tasks.clone();
+            let open: graph::OnNodeClick = std::rc::Rc::new(move |studio, substep, _, _| {
+                if let Some(task) = tasks.get(substep) {
+                    studio.workspace.select_card(task);
+                }
+            });
+            pane = pane
+                .child(div().text_xl().child(workflow.proposal.title.clone()))
+                .child(self.workflow_graph(
+                    "workflow-graph",
+                    &workflow.proposal,
+                    |substep| graph::NodeLook {
+                        status: statuses.get(substep).copied(),
+                        selected: current.as_deref() == Some(substep),
+                    },
+                    open,
+                    cx,
+                ));
+            if let Some(step) = workflow.substep_of_task(&view.card_id) {
+                pane = pane.child(div().pt_3().text_lg().child(step.title.clone()));
+                if !step.summary.is_empty() {
+                    pane = pane.child(div().text_sm().child(step.summary.clone()));
                 }
             }
         }

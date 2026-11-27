@@ -253,7 +253,7 @@ impl Agents {
                 &prompt,
                 "(Work on this card from its current step, following the playbook.)",
             ),
-            None if !live.config.resume => live.send(KICKOFF),
+            None if !live.config.resume => live.send_automatic(KICKOFF, "rlab started this task."),
             None => {}
         }
         self.live.insert(card_id.to_string(), live);
