@@ -5,10 +5,19 @@ use std::{collections::BTreeMap, path::Path};
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
-use crate::types::{Effort, Model, PermissionMode};
+use crate::types::{AgentBackend, Effort, Model, PermissionMode};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AgentSettings {
+    /// Which coding agent runs substep work and leads the project by default.
+    #[serde(default)]
+    pub runs_on: AgentBackend,
+    /// Optional Codex model ID; blank uses the account's default model.
+    #[serde(default)]
+    pub codex_model: Option<String>,
+    /// Per-card/substep backend overrides (`[agents.substeps]`).
+    #[serde(default)]
+    pub substeps: BTreeMap<String, AgentBackend>,
     /// Agents running at once; more are queued.
     #[serde(default = "default_max_sessions")]
     pub max_sessions: usize,
@@ -26,6 +35,16 @@ pub struct AgentSettings {
     pub use_api_key: bool,
 }
 
+impl AgentSettings {
+    /// The backend configured for `card_id`, honouring any per-substep override.
+    pub fn backend_for(&self, card_id: &str) -> AgentBackend {
+        self.substeps
+            .get(card_id)
+            .copied()
+            .unwrap_or(self.runs_on)
+    }
+}
+
 fn default_max_sessions() -> usize {
     2
 }
@@ -33,6 +52,9 @@ fn default_max_sessions() -> usize {
 impl Default for AgentSettings {
     fn default() -> Self {
         AgentSettings {
+            runs_on: AgentBackend::default(),
+            codex_model: None,
+            substeps: BTreeMap::new(),
             max_sessions: default_max_sessions(),
             model: Model::Default,
             effort: Effort::Default,
@@ -229,11 +251,64 @@ pub fn save_git(root: &Path, git: &GitSettings) -> Result<()> {
 
 pub fn save_agents(root: &Path, agents: &AgentSettings) -> Result<()> {
     edit_table(root, "agents", |table| {
+        table["runs_on"] = toml_edit::value(agents.runs_on.as_str());
+        if let Some(table) = table.as_table_mut() {
+            match agents
+                .codex_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+            {
+                Some(model) => {
+                    table["codex_model"] = toml_edit::value(model);
+                }
+                None => {
+                    table.remove("codex_model");
+                }
+            }
+        }
         table["max_sessions"] = toml_edit::value(agents.max_sessions as i64);
         table["model"] = toml_edit::value(agents.model.as_str());
         table["effort"] = toml_edit::value(agents.effort.as_str());
         table["permission_mode"] = toml_edit::value(agents.permission_mode.flag());
         table["use_api_key"] = toml_edit::value(agents.use_api_key);
+    })
+}
+
+/// Set or clear a per-substep backend override in `[agents.substeps]`.
+pub fn save_substep_backend(
+    root: &Path,
+    card_id: &str,
+    backend: Option<AgentBackend>,
+) -> Result<()> {
+    edit_table(root, "agents", |agents| {
+        let Some(agents_table) = agents.as_table_mut() else {
+            return;
+        };
+        match backend {
+            Some(backend) => {
+                if !agents_table.contains_key("substeps") {
+                    agents_table.insert("substeps", toml_edit::table());
+                }
+                if let Some(substeps) = agents_table["substeps"].as_table_mut() {
+                    substeps[card_id] = toml_edit::value(backend.as_str());
+                }
+            }
+            None => {
+                let empty = if let Some(substeps) = agents_table
+                    .get_mut("substeps")
+                    .and_then(toml_edit::Item::as_table_mut)
+                {
+                    substeps.remove(card_id);
+                    substeps.is_empty()
+                } else {
+                    false
+                };
+                if empty {
+                    agents_table.remove("substeps");
+                }
+            }
+        }
     })
 }
 
@@ -293,5 +368,43 @@ mod tests {
     #[test]
     fn project_name_rejects_empty_values() {
         assert!(with_project_name("[agents]\n", "  ").is_err());
+    }
+
+    #[test]
+    fn codex_backend_and_per_substep_overrides_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        std::fs::write(dir.path().join("research/rlab.toml"), "# header\n").unwrap();
+        let mut agents = AgentSettings {
+            runs_on: crate::types::AgentBackend::Codex,
+            codex_model: Some("gpt-6.1-sol".into()),
+            ..AgentSettings::default()
+        };
+        save_agents(dir.path(), &agents).unwrap();
+        save_substep_backend(
+            dir.path(),
+            "e0001-prep",
+            Some(crate::types::AgentBackend::Claude),
+        )
+        .unwrap();
+
+        let loaded = load(dir.path()).unwrap();
+        assert_eq!(loaded.runs_on, crate::types::AgentBackend::Codex);
+        assert_eq!(loaded.codex_model.as_deref(), Some("gpt-6.1-sol"));
+        assert_eq!(
+            loaded.backend_for("e0001-prep"),
+            crate::types::AgentBackend::Claude
+        );
+        assert_eq!(
+            loaded.backend_for("e0002-train"),
+            crate::types::AgentBackend::Codex
+        );
+
+        save_substep_backend(dir.path(), "e0001-prep", None).unwrap();
+        agents.substeps.clear();
+        let cleared = load(dir.path()).unwrap();
+        assert_eq!(cleared, agents);
+        let raw = std::fs::read_to_string(dir.path().join("research/rlab.toml")).unwrap();
+        assert!(raw.contains("# header"));
     }
 }

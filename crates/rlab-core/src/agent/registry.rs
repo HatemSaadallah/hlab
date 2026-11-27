@@ -10,6 +10,11 @@ pub fn path(root: &Path) -> PathBuf {
     root.join("research").join(".rlab").join("sessions.json")
 }
 
+/// Key under which a Codex thread id is stored in `sessions.json`.
+pub fn codex_key(agent_id: &str) -> String {
+    format!("codex/{agent_id}")
+}
+
 pub fn load(root: &Path) -> Result<BTreeMap<String, String>> {
     let file = path(root);
     let Some(text) = crate::util::fs::read_optional(&file)? else {
@@ -18,7 +23,14 @@ pub fn load(root: &Path) -> Result<BTreeMap<String, String>> {
     serde_json::from_str(&text).map_err(|source| Error::Trace { line: 0, source })
 }
 
-/// The card's session id, creating and saving a new one if it has none.
+fn save(root: &Path, sessions: &BTreeMap<String, String>) -> Result<()> {
+    let file = path(root);
+    let text = serde_json::to_string_pretty(sessions)
+        .map_err(|source| Error::Trace { line: 0, source })?;
+    crate::util::fs::write_atomic(&file, text)
+}
+
+/// The card's Claude session id, creating and saving a new one if it has none.
 /// Returns the id and whether it already existed (and so should be resumed).
 pub fn session_for(root: &Path, card_id: &str) -> Result<(String, bool)> {
     let mut sessions = load(root)?;
@@ -27,11 +39,21 @@ pub fn session_for(root: &Path, card_id: &str) -> Result<(String, bool)> {
     }
     let fresh = uuid::Uuid::new_v4().to_string();
     sessions.insert(card_id.to_string(), fresh.clone());
-    let file = path(root);
-    let text = serde_json::to_string_pretty(&sessions)
-        .map_err(|source| Error::Trace { line: 0, source })?;
-    crate::util::fs::write_atomic(&file, text)?;
+    save(root, &sessions)?;
     Ok((fresh, false))
+}
+
+/// The card's saved Codex thread id, if a Codex session has already been started for it.
+pub fn codex_thread(root: &Path, agent_id: &str) -> Result<Option<String>> {
+    let sessions = load(root)?;
+    Ok(sessions.get(&codex_key(agent_id)).cloned())
+}
+
+/// Record the Codex thread id returned by `thread/start` so future starts resume it.
+pub fn save_codex_thread(root: &Path, agent_id: &str, thread_id: &str) -> Result<()> {
+    let mut sessions = load(root)?;
+    sessions.insert(codex_key(agent_id), thread_id.to_string());
+    save(root, &sessions)
 }
 
 #[cfg(test)]
@@ -48,5 +70,21 @@ mod tests {
         assert_eq!(first, again);
         let (other, _) = session_for(dir.path(), "e0002").unwrap();
         assert_ne!(first, other);
+    }
+
+    #[test]
+    fn codex_thread_ids_are_stored_under_codex_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let (claude_id, _) = session_for(dir.path(), "e0001").unwrap();
+        assert_eq!(codex_thread(dir.path(), "e0001").unwrap(), None);
+
+        save_codex_thread(dir.path(), "e0001", "thr_123").unwrap();
+        assert_eq!(
+            codex_thread(dir.path(), "e0001").unwrap().as_deref(),
+            Some("thr_123")
+        );
+        let all = load(dir.path()).unwrap();
+        assert_eq!(all.get("e0001").map(String::as_str), Some(claude_id.as_str()));
+        assert_eq!(all.get("codex/e0001").map(String::as_str), Some("thr_123"));
     }
 }

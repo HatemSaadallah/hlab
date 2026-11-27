@@ -144,6 +144,7 @@ fn retire_planner(
     if sessions.exists() {
         let mut all = crate::agent::registry::load(root)?;
         all.remove(planner_id);
+        all.remove(&crate::agent::registry::codex_key(planner_id));
         let text = serde_json::to_vec_pretty(&all).map_err(|source| Error::Json {
             path: sessions.clone(),
             source,
@@ -260,6 +261,18 @@ mod tests {
         assert!(project.card(&planner).is_none());
         assert!(project.trace_path(&manifest.id).exists());
         assert_eq!(store::load_manifest(dir.path()).unwrap(), Some(manifest));
+    }
+
+    #[test]
+    fn approval_retires_both_claude_and_codex_planner_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let (planner, revision) = planned(dir.path());
+        crate::agent::registry::session_for(dir.path(), &planner).unwrap();
+        crate::agent::registry::save_codex_thread(dir.path(), &planner, "thr_plan").unwrap();
+        approve(dir.path(), &planner, &revision).unwrap();
+        let sessions = crate::agent::registry::load(dir.path()).unwrap();
+        assert!(!sessions.contains_key(&planner));
+        assert!(!sessions.contains_key(&crate::agent::registry::codex_key(&planner)));
     }
 
     #[test]
