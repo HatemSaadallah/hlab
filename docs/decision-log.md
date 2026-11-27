@@ -35,8 +35,9 @@ changes; distinguish confirmed requirements from assumptions.
 - **Claude through the subscription (2026-11-26).** Sessions use the unmodified `claude`
   CLI in stream-json mode, signed in by the researcher. An Anthropic API key is optional,
   stored only in personal config, and the model and effort can be switched. When the usage
-  limit is reached, the studio offers three choices: snooze until reset, switch model, or
-  use an API key.
+  limit is reached, the studio offers to continue on one of the two other backends or to
+  snooze until reset. (Updated 2026-11-27: the "use an API key" choice was removed from
+  the limit dialog; API billing is only a Settings choice.)
 - **Independent checker (2026-11-26):** Codex by default, configurable: backend, model,
   rubric, gates and pass policy. No work counts as done until it passes the checker.
 - **Research safeguards (2026-11-26):** the agent asks the researcher at decision points.
@@ -101,8 +102,8 @@ changes; distinguish confirmed requirements from assumptions.
   substep (e.g. when the checker runs out of usage) or turned off per project; a
   skipped check is recorded as skipped, never as passed.
 - **Codex beyond checking (2026-11-27):** when a backend's usage limit is reached, the
-  limit banner offers to continue paused sessions with the other backend (Codex on the
-  ChatGPT plan when Claude hits its limit, or Claude when Codex hits its limit); and
+  limit banner offers to continue paused sessions on either of the two other backends
+  (Codex or AGY when Claude hits its limit, and so on); and
   Codex is selectable as the agent backend per project (`[agents] runs_on`) or per
   substep (`[agents.substeps]`), driven via `codex app-server` with dynamic tools for
   `ask_user` and lead controls, and shown in the footer. Designs went to Figma first.
@@ -112,6 +113,20 @@ changes; distinguish confirmed requirements from assumptions.
   doing the work, running the lead and checking it; clicking Work, Lead or Checker opens
   a quick-edit popover above the footer to change backend, model, effort, permissions or
   independent checks in place. Side panels and sections fold away.
+- **Backend switches and the usage-limit fallback (2026-11-27):** "Continue with" saves a
+  fallback (`.rlab/state/backends.json`, not committed) that lasts until the limited
+  backend's reported reset time, or until the researcher ends it ("Back to Claude" in the
+  footer); with no reported reset time it lasts until ended. While it lasts, every agent
+  configured for the limited backend starts on the fallback, including queued cards,
+  newly ready substeps and agents started after a restart, and agents that hit the limit
+  meanwhile move too. When it ends, running agents move back between turns and stopped
+  ones on their next start. A switch never cuts off a turn: a stopped or snoozed agent
+  only changes its config (nothing starts outside `max_sessions`), an agent between turns
+  restarts on the new backend, and a working agent switches when its turn ends. Each
+  agent remembers the backend it last ran on, so every move comes with a handoff, and
+  every move, fallback and backend setting is logged here with the real previous backend
+  and why. The Work popover separates "this substep" from the project default, and the
+  lead has its own models (`[agents.lead]`).
 - **AGY backend (2026-11-27):** Antigravity CLI (`agy acp`) is supported as a third agent
   and checker backend alongside Claude Code and Codex, with `[agents] agy_model`, session
   resume under `agy/<agent>` in `sessions.json`, and `RLAB_HOST=agy` on `rlab mcp`.
@@ -160,11 +175,15 @@ changes; distinguish confirmed requirements from assumptions.
 - The workflow manifest is stored in `research/workflow.json`. Per-substep execution and
   review history remains in the existing task files and `research/traces/`.
 - The Settings modal groups Agent, Core checker, Claude MCP, Project, Compute targets and
-  Appearance. The interactive core agent can run on Claude Code or Codex (project default
-  in `[agents] runs_on`, with per-substep overrides in `[agents.substeps]`); Claude's
-  model accepts supported aliases such as `fable` or a full model ID, and Codex uses the
-  account default via `model/list` unless `[agents] codex_model` is set. The checker can
-  use Codex CLI, Claude Code, or a configured custom command, with an optional model ID.
+  Appearance. The interactive core agent can run on Claude Code, Codex or AGY (project
+  default in `[agents] runs_on`, with per-substep overrides in `[agents.substeps]`);
+  Claude's model accepts supported aliases such as `fable` or a full model ID, Codex uses
+  the account default unless `[agents] codex_model` is set, and AGY its own default
+  unless `[agents] agy_model` is set. The lead can have its own models in
+  `[agents.lead]`. Effort applies to Claude and Codex; AGY has none. The checker can use
+  Codex CLI, Claude Code, AGY CLI, or a configured custom command, with an optional model
+  ID; when the model comes from `~/.codex/config.toml` the studio warns that rlab cannot
+  verify the sign-in accepts it.
   Additional MCP server definitions are personal (`~/.config/rlab/agent.json`) and are
   merged with rlab's reserved, per-session `rlab` server.
 - Custom MCP server commands run on the researcher's machine when a Claude session starts;
