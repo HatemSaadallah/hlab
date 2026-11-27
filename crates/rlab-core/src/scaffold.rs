@@ -15,7 +15,7 @@ const TRACKING_PY: &str = include_str!("../../../assets/template/tracking.py");
 const TEST_PY: &str = include_str!("../../../assets/template/test_template.py");
 const RLAB_TOML: &str = include_str!("../../../assets/template/rlab.toml");
 const PROGRAM_MD: &str = include_str!("../../../assets/template/program.md");
-const GITIGNORE: &str = ".venv/\n__pycache__/\nartifacts/\nresearch/.rlab/\n";
+const GITIGNORE: &str = ".venv/\n__pycache__/\nartifacts/\ndata/\nmodels/\nresearch/.rlab/\n";
 
 const RESEARCH_DIRS: [&str; 8] = [
     "cards",

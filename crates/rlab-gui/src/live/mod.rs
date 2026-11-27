@@ -50,6 +50,8 @@ pub struct LiveSession {
     pub busy: bool,
     pub usage: Option<Usage>,
     pub limit_hit: bool,
+    /// The researcher closed the limit dialog; the top bar still shows the limit.
+    pub limit_dismissed: bool,
     pub snooze_until: Option<u64>,
     pub cost_usd: f64,
     pub draft: String,
@@ -142,6 +144,7 @@ impl LiveSession {
             busy: false,
             usage: None,
             limit_hit: false,
+            limit_dismissed: false,
             snooze_until: None,
             cost_usd: 0.0,
             draft: String::new(),

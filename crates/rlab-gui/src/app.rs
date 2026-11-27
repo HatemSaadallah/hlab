@@ -6,8 +6,8 @@ use egui::{RichText, Ui};
 use crate::monitor::Monitor;
 use crate::state::{RightTab, Studio};
 use crate::{
-    agent_actions, agent_panel, board, checks, flow_canvas, icons, inspector, kit, projects,
-    runs_panel, theme, timeline, widgets,
+    agent_actions, agent_panel, board, checks, flow_canvas, icons, inspector, kit, limit_modal,
+    projects, runs_panel, theme, timeline, widgets,
 };
 
 pub struct StudioApp {
@@ -47,10 +47,21 @@ impl eframe::App for StudioApp {
             .collect();
         if let Some(created) = studio.new_card.show(&ctx, &studio.root.clone(), &sweeps) {
             studio.reload();
-            studio.select_card(&created);
+            studio.select_card(&created.card_id);
+            studio.right_tab = RightTab::Agent;
+            if created.start_agent {
+                if let Some(prompt) = created.prompt {
+                    studio.first_prompts.insert(created.card_id.clone(), prompt);
+                }
+                agent_actions::request_start(studio, &created.card_id, &ctx);
+            } else if let Some(prompt) = created.prompt {
+                studio.agent.first_prompt = prompt;
+            }
         }
         studio.settings.show(&ctx, &studio.root.clone());
         studio.git.show(&ctx, &studio.root.clone());
+        studio.data.show(&ctx, &studio.root.clone());
+        limit_modal::show(studio, &ctx);
         if let Some(request) = studio.new_project.show(&ctx) {
             studio.handle(request);
         }
@@ -94,6 +105,9 @@ fn top_bar(ui: &mut Ui, studio: &mut Studio) {
                 if kit::icon_button(ui, icons::REFRESH, "Reload project files (F5)").clicked() {
                     studio.reload();
                 }
+                if kit::button(ui, icons::DATABASE, "Data & models").clicked() {
+                    studio.data.open = true;
+                }
                 if let Some((branch, changes)) = studio.git_summary.clone() {
                     let label = if changes == 0 {
                         branch
@@ -123,6 +137,20 @@ fn top_bar(ui: &mut Ui, studio: &mut Studio) {
                         &format!("Checker reviewing {checking}"),
                         theme::CYAN,
                     );
+                }
+                let limited = studio
+                    .live
+                    .values()
+                    .any(|live| live.limit_hit && live.snooze_until.is_none());
+                if limited
+                    && kit::pill(ui, icons::WARNING, "Limit reached", theme::DANGER)
+                        .interact(egui::Sense::click())
+                        .on_hover_text("Choose: snooze, switch model, or use an API key")
+                        .clicked()
+                {
+                    for live in studio.live.values_mut() {
+                        live.limit_dismissed = false;
+                    }
                 }
                 let waiting = studio
                     .live

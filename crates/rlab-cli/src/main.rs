@@ -1,5 +1,6 @@
 //! `rlab`: the command line the research agent, the checker and the researcher share.
 
+mod hub;
 mod mcp;
 mod research;
 
@@ -90,6 +91,11 @@ enum Command {
         #[command(subcommand)]
         action: DataAction,
     },
+    /// Models from Hugging Face.
+    Model {
+        #[command(subcommand)]
+        action: ModelAction,
+    },
     /// Estimate GPU memory for a fine-tune before running it.
     VramEstimate {
         /// Parameter count, e.g. 1.1e9.
@@ -160,6 +166,35 @@ enum DataAction {
     Hash { files: Vec<PathBuf> },
     /// Fail if splits share rows (exact duplicates).
     SplitCheck { files: Vec<PathBuf> },
+    /// Download a dataset (hf:<owner>/<name> or kaggle:<owner>/<name>) into data/ and record it.
+    Pull {
+        source: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Search datasets on Hugging Face (default) or Kaggle.
+    Search {
+        query: String,
+        #[arg(long)]
+        kaggle: bool,
+    },
+    /// Datasets and models pulled into this project, with revision and licence.
+    List {
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum ModelAction {
+    /// Download a model (hf:<owner>/<name>) into models/ and record it.
+    Pull {
+        source: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Search models on Hugging Face.
+    Search { query: String },
 }
 
 #[derive(Subcommand)]
@@ -253,6 +288,21 @@ fn main() -> ExitCode {
         Command::Data { action } => report(match action {
             DataAction::Hash { files } => research::data_hash(&files),
             DataAction::SplitCheck { files } => research::split_check(&files),
+            DataAction::Pull { source, project } => {
+                hub::pull(&project, &source, rlab_core::sources::Asset::Dataset)
+            }
+            DataAction::Search { query, kaggle } => {
+                hub::search(&query, rlab_core::sources::Asset::Dataset, kaggle)
+            }
+            DataAction::List { project } => hub::list(&project),
+        }),
+        Command::Model { action } => report(match action {
+            ModelAction::Pull { source, project } => {
+                hub::pull(&project, &source, rlab_core::sources::Asset::Model)
+            }
+            ModelAction::Search { query } => {
+                hub::search(&query, rlab_core::sources::Asset::Model, false)
+            }
         }),
         Command::VramEstimate {
             params,

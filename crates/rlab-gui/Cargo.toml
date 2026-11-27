@@ -10,4 +10,5 @@ eframe = { workspace = true }
 egui = { workspace = true }
 rlab-core = { path = "../rlab-core" }
 egui_plot = "0.38"
+egui_extras = { version = "0.37", default-features = false }
 serde_json = "1"

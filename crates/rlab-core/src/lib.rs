@@ -16,6 +16,8 @@ pub mod rules;
 pub mod runs;
 pub mod scaffold;
 pub mod settings;
+pub mod sources;
+pub mod table;
 pub mod trace;
 pub mod vram;
 pub mod workflow;

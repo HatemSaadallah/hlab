@@ -1,81 +1,11 @@
-//! The New card dialog and the Settings window.
+//! The Settings window.
 
 use std::path::{Path, PathBuf};
 
 use egui::{RichText, Ui};
-use rlab_core::card::Kind;
 use rlab_core::rules;
 
 use crate::theme;
-
-#[derive(Default)]
-pub struct NewCard {
-    pub open: bool,
-    kind: Option<Kind>,
-    title: String,
-    parent: String,
-    pub error: Option<String>,
-}
-
-impl NewCard {
-    /// Show the dialog. Returns the id of a card it created.
-    pub fn show(&mut self, ctx: &egui::Context, root: &Path, sweeps: &[String]) -> Option<String> {
-        let mut created = None;
-        let mut open = self.open;
-        egui::Window::new("New card")
-            .open(&mut open)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                let kind = self.kind.get_or_insert(Kind::Experiment);
-                egui::ComboBox::from_label("Kind")
-                    .selected_text(kind.name())
-                    .show_ui(ui, |ui| {
-                        for choice in Kind::ALL {
-                            ui.selectable_value(
-                                kind,
-                                choice,
-                                format!("{} {}", theme::kind_icon(choice), choice.name()),
-                            );
-                        }
-                    });
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.title)
-                        .hint_text("What is this card about?"),
-                );
-                if !sweeps.is_empty() {
-                    egui::ComboBox::from_label("Part of sweep")
-                        .selected_text(if self.parent.is_empty() {
-                            "none"
-                        } else {
-                            &self.parent
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.parent, String::new(), "none");
-                            for sweep in sweeps {
-                                ui.selectable_value(&mut self.parent, sweep.clone(), sweep);
-                            }
-                        });
-                }
-                let ready = !self.title.trim().is_empty();
-                if ui.add_enabled(ready, egui::Button::new("Create")).clicked() {
-                    let parent = (!self.parent.is_empty()).then_some(self.parent.as_str());
-                    match rlab_core::scaffold::new_card(root, *kind, &self.title, parent) {
-                        Ok(card) => {
-                            created = Some(card.meta.id);
-                            self.title.clear();
-                            self.error = None;
-                        }
-                        Err(err) => self.error = Some(err.to_string()),
-                    }
-                }
-                if let Some(error) = &self.error {
-                    ui.label(RichText::new(error).color(theme::RED));
-                }
-            });
-        self.open = open && created.is_none();
-        created
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Tab {

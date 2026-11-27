@@ -11,9 +11,10 @@ use rlab_core::trace::TraceEvent;
 
 use crate::agent_panel::AgentSettings;
 use crate::checks::Checks;
-use crate::dialogs::{NewCard, Settings};
+use crate::dialogs::Settings;
 use crate::live::LiveSession;
 use crate::monitor::Monitor;
+use crate::new_card::NewCard;
 use crate::projects::{self, NewProject, Request};
 use crate::runs_panel::RunsView;
 
@@ -69,6 +70,7 @@ pub struct Studio {
     /// The researcher's first instruction for cards whose agent is about to start.
     pub first_prompts: HashMap<String, String>,
     pub git: crate::git_panel::GitWindow,
+    pub data: crate::data_window::DataWindow,
     /// Branch and changed-file count for the top bar, refreshed on reload.
     pub git_summary: Option<(String, usize)>,
 }
@@ -94,6 +96,7 @@ impl Studio {
             new_project: NewProject::default(),
             first_prompts: HashMap::new(),
             git: crate::git_panel::GitWindow::default(),
+            data: crate::data_window::DataWindow::default(),
             git_summary: None,
         };
         studio.reload();
@@ -122,6 +125,8 @@ impl Studio {
                     self.error = Some(format!("Could not create the project: {err}"));
                     return;
                 }
+                // A new project starts with a card, so open the dialog straight away.
+                self.new_card.open = true;
                 root
             }
         };
@@ -134,6 +139,7 @@ impl Studio {
         self.checks = Checks::default();
         self.monitor = None;
         self.git = crate::git_panel::GitWindow::default();
+        self.data = crate::data_window::DataWindow::default();
         self.view = None;
         self.selection = Selection::default();
         self.root = root.to_path_buf();

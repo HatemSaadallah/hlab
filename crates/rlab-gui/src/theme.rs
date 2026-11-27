@@ -37,7 +37,6 @@ pub const CYAN: Color32 = Color32::from_rgb(0x3C, 0xC2, 0xC8);
 // Older names used across the panels, mapped onto the tokens.
 pub const CANVAS_BG: Color32 = BG_BASE;
 pub const NODE_BG: Color32 = BG_SURFACE;
-pub const EDGE: Color32 = BORDER_STRONG;
 pub const TEXT_DIM: Color32 = TEXT_SECONDARY;
 pub const SELECTED: Color32 = ACCENT;
 pub const GREEN: Color32 = SUCCESS;
