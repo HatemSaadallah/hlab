@@ -101,36 +101,50 @@ impl Workspace {
         self.interrupted.settle(&all);
     }
 
-    /// Cards that can be resumed or started now: interrupted sessions, stopped/snoozed
-    /// live sessions, and ready unfinished workflow substeps.
+    /// Cards that can be resumed or started now: interrupted sessions, stopped/snoozed/idle
+    /// live sessions for unfinished work, and ready unfinished workflow substeps.
     pub fn resumable_agents(&self) -> Vec<String> {
+        use crate::agents::state::AgentState;
         let mut cards = Vec::new();
         let mut push_unique = |id: String| {
             if !cards.contains(&id) {
                 cards.push(id);
             }
         };
+        let is_active_or_waiting = |card: &str| {
+            matches!(
+                self.agents.state(card),
+                AgentState::Working { .. } | AgentState::NeedsYou | AgentState::Queued
+            )
+        };
+        let is_unfinished = |card: &str| {
+            card == crate::agents::LEAD_ID
+                || self
+                    .project
+                    .as_ref()
+                    .and_then(|p| p.card(card))
+                    .is_some_and(|c| matches!(c.meta.status, Status::Plan | Status::Implement))
+        };
         for card in &self.interrupted.pending {
-            let running = self
-                .agents
-                .live
-                .get(card)
-                .is_some_and(crate::agents::live::LiveSession::running);
-            if !running && !self.agents.is_queued(card) {
+            if !is_active_or_waiting(card) && is_unfinished(card) {
                 push_unique(card.clone());
             }
         }
-        let mut stopped: Vec<String> = self
+        let mut resumable_live: Vec<String> = self
             .agents
             .live
             .iter()
             .filter(|(id, live)| {
-                (!live.running() || live.snooze_until.is_some()) && !self.agents.is_queued(id)
+                !self.agents.is_queued(id)
+                    && is_unfinished(id)
+                    && (!live.running()
+                        || live.snooze_until.is_some()
+                        || (id.as_str() != crate::agents::LEAD_ID && live.is_idle()))
             })
             .map(|(id, _)| id.clone())
             .collect();
-        stopped.sort();
-        for card in stopped {
+        resumable_live.sort();
+        for card in resumable_live {
             push_unique(card);
         }
         if let (Some(project), Some(workflow)) = (&self.project, &self.workflow) {
@@ -142,14 +156,8 @@ impl Workspace {
                 let Some(card) = project.card(card_id) else {
                     continue;
                 };
-                let running = self
-                    .agents
-                    .live
-                    .get(card_id)
-                    .is_some_and(crate::agents::live::LiveSession::running);
                 if matches!(card.meta.status, Status::Plan | Status::Implement)
-                    && !running
-                    && !self.agents.is_queued(card_id)
+                    && !is_active_or_waiting(card_id)
                 {
                     push_unique(card_id.to_string());
                 }
@@ -158,7 +166,7 @@ impl Workspace {
         cards
     }
 
-    /// Resume every interrupted, stopped, snoozed, or ready workflow agent. Returns how
+    /// Resume every interrupted, stopped, snoozed, idle, or ready workflow agent. Returns how
     /// many agents were resumed or queued.
     pub fn resume_all_agents(&mut self) -> usize {
         let targets = self.resumable_agents();
@@ -171,6 +179,8 @@ impl Workspace {
                 AgentCommand::Start
             } else if was_interrupted {
                 AgentCommand::StartWith(crate::interrupted::RESUME_MESSAGE.to_string())
+            } else if let Some(c) = self.project.as_ref().and_then(|p| p.card(card)) {
+                AgentCommand::StartWith(crate::agents::resume_prompt_for(&self.root, c))
             } else {
                 AgentCommand::StartWith("Continue where you left off.".to_string())
             };
@@ -420,6 +430,19 @@ impl Workspace {
         if changed {
             self.reload();
         }
+        if let Some(project) = &self.project
+            && self.agents.release_inactive_slots(project) > 0
+        {
+            let ctx = AgentContext {
+                root: &self.root,
+                project: self.project.as_ref(),
+                waker: &self.waker,
+            };
+            if let Some(error) = self.agents.drain_queue(&ctx) {
+                self.error = Some(error);
+            }
+            changed = true;
+        }
         let waiting = self
             .project
             .iter()
@@ -452,9 +475,14 @@ impl Workspace {
             .filter_map(|step| {
                 let card_id = workflow.task_of(&step.id)?;
                 let card = project.card(card_id)?;
+                let has_session = rlab_core::agent::registry::has_saved_session(&self.root, card_id)
+                    .unwrap_or(false);
+                let pending_resume = self.interrupted.pending.iter().any(|p| p == card_id);
                 (matches!(card.meta.status, Status::Plan | Status::Implement)
                     && !self.agents.live.contains_key(card_id)
-                    && !self.agents.is_queued(card_id))
+                    && !self.agents.is_queued(card_id)
+                    && !has_session
+                    && !pending_resume)
                 .then(|| card_id.to_string())
             })
             .collect::<Vec<_>>();
@@ -561,28 +589,37 @@ fn card_progress(project: &Project) -> (HashMap<String, Progress>, Vec<String>) 
 }
 const MAX_AUTO_ROUNDS: u32 = 3;
 fn tell_agent(studio: &mut Workspace, card_id: &str, record: &CheckRecord) {
-    let Some(live) = studio.agents.live.get_mut(card_id) else {
-        return;
-    };
     let report = format!("research/checks/{card_id}/{:03}.md", record.number);
     if record.passed {
-        live.notice(
-            &format!("Checker passed the card ({report}). It is done."),
-            false,
-        );
+        if let Some(live) = studio.agents.live.get_mut(card_id) {
+            live.notice(
+                &format!("Checker passed the card ({report}). It is done."),
+                false,
+            );
+            live.release_slot();
+        }
         return;
     }
-    if !live.running() || record.number > MAX_AUTO_ROUNDS {
-        live.notice(
-            &format!("Checker failed the card ({report}). Decide how to proceed."),
-            true,
-        );
+    if record.number > MAX_AUTO_ROUNDS {
+        if let Some(live) = studio.agents.live.get_mut(card_id) {
+            live.notice(
+                &format!("Checker failed the card ({report}). Decide how to proceed."),
+                true,
+            );
+        }
         return;
     }
     let current_step = Project::load(&studio.root)
         .ok()
         .and_then(|project| project.card(card_id).map(|card| card.meta.step.clone()))
         .unwrap_or_else(|| "work".to_string());
-    let prompt = rlab_core::agent::harness_policy::remediation_prompt(card_id, &current_step, record);
-    live.send(&prompt);
+    let prompt =
+        rlab_core::agent::harness_policy::remediation_prompt(card_id, &current_step, record);
+    if let Some(live) = studio.agents.live.get_mut(card_id)
+        && live.running()
+    {
+        live.send(&prompt);
+    } else {
+        studio.command(card_id, AgentCommand::StartWith(prompt));
+    }
 }

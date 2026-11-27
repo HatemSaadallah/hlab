@@ -270,6 +270,23 @@ impl LiveSession {
         self.session.is_some()
     }
 
+    /// Running, not working on a turn, and not waiting on a permission, limit or snooze.
+    pub fn is_idle(&self) -> bool {
+        self.running()
+            && self.busy_since.is_none()
+            && self.pending.is_empty()
+            && !self.limit_hit
+            && self.snooze_until.is_none()
+    }
+
+    /// Close the subprocess to free its session slot while keeping the chat history
+    /// and saved session id so the conversation can resume later.
+    pub fn release_slot(&mut self) {
+        self.session = None;
+        self.busy_since = None;
+        self.pending.clear();
+    }
+
     pub(crate) fn session_mut(&mut self) -> Option<&mut AgentSession> {
         self.session.as_mut()
     }

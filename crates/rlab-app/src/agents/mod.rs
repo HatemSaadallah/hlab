@@ -23,6 +23,22 @@ const SNOOZE_MARGIN_SECS: u64 = 60;
 
 pub use rlab_core::agent::LEAD_ID;
 
+/// Prompt used when resuming an unfinished work card without an explicit researcher note.
+/// If the card's most recent independent check failed, includes its blocking/major findings.
+pub fn resume_prompt_for(root: &Path, card: &rlab_core::project::card::Card) -> String {
+    if card.meta.status == Status::Implement
+        && let Ok(Some(record)) = rlab_core::checker::latest_record(root, &card.meta.id)
+        && !record.passed
+    {
+        return rlab_core::agent::harness_policy::remediation_prompt(
+            &card.meta.id,
+            &card.meta.step,
+            &record,
+        );
+    }
+    CONTINUE.to_string()
+}
+
 /// Something the researcher asked the card's agent to do.
 #[derive(Clone)]
 pub enum AgentCommand {
@@ -132,11 +148,23 @@ impl Agents {
         match command {
             AgentCommand::Start => return self.request_start(ctx, card_id),
             AgentCommand::StartWith(prompt) => {
-                if self.live.get(card_id).is_some_and(LiveSession::running) {
+                if let Some(live) = self.live.get_mut(card_id)
+                    && live.running()
+                {
+                    if live.is_idle() {
+                        live.send(&prompt);
+                    }
                     return None;
                 }
                 self.first_prompts.insert(card_id.to_string(), prompt);
                 return self.request_start(ctx, card_id);
+            }
+            AgentCommand::Stop => {
+                self.queue.retain(|queued| queued != card_id);
+                self.first_prompts.remove(card_id);
+                if let Some(live) = self.live.get_mut(card_id) {
+                    live.stop();
+                }
             }
             AgentCommand::StartSweep => return self.start_sweep_children(ctx, card_id),
             AgentCommand::ContinueWith(target) => {
@@ -153,7 +181,6 @@ impl Agents {
             return;
         };
         match command {
-            AgentCommand::Stop => live.stop(),
             AgentCommand::Interrupt => live.interrupt(),
             AgentCommand::Send(text) => live.send(&text),
             AgentCommand::Resolve { allow, answer } => {
@@ -218,6 +245,7 @@ impl Agents {
             AgentCommand::CancelSnooze => live.snooze_until = None,
             AgentCommand::Start
             | AgentCommand::StartWith(_)
+            | AgentCommand::Stop
             | AgentCommand::StartSweep
             | AgentCommand::ContinueWith(_) => {}
         }
@@ -343,11 +371,27 @@ impl Agents {
     }
 
     fn start(&mut self, ctx: &AgentContext, card_id: &str) -> Option<String> {
-        if let Some(live) = self.live.get_mut(card_id) {
-            if let Err(err) = live.restart(ctx.wake()) {
-                live.notice(&err, true);
-            } else if let Some(prompt) = self.first_prompts.remove(card_id) {
-                live.send(&prompt);
+        if self.live.contains_key(card_id) {
+            let prompt = self.first_prompts.remove(card_id);
+            let auto_continue = (prompt.is_none() && card_id != LEAD_ID)
+                .then(|| {
+                    ctx.project
+                        .and_then(|project| project.card(card_id))
+                        .filter(|card| {
+                            matches!(card.meta.status, Status::Plan | Status::Implement)
+                                && !rlab_core::project::plan::is_planner(card)
+                        })
+                        .map(|card| resume_prompt_for(ctx.root, card))
+                })
+                .flatten();
+            if let Some(live) = self.live.get_mut(card_id) {
+                if let Err(err) = live.restart(ctx.wake()) {
+                    live.notice(&err, true);
+                } else if let Some(prompt) = prompt {
+                    live.send(&prompt);
+                } else if let Some(prompt) = auto_continue {
+                    live.send_automatic(&prompt, "rlab resumed this task.");
+                }
             }
             return None;
         }
@@ -384,10 +428,37 @@ impl Agents {
                 "(Work on this card from its current step, following the playbook.)",
             ),
             None if !live.config.resume => live.send_automatic(KICKOFF, "rlab started this task."),
+            None if matches!(card.meta.status, Status::Plan | Status::Implement)
+                && !rlab_core::project::plan::is_planner(card) =>
+            {
+                let prompt = resume_prompt_for(ctx.root, card);
+                live.send_automatic(&prompt, "rlab resumed this task.");
+            }
             None => {}
         }
         self.live.insert(card_id.to_string(), live);
         None
+    }
+
+    /// Free session slots held by idle agents whose cards moved to review or finished.
+    pub fn release_inactive_slots(&mut self, project: &Project) -> usize {
+        let mut released = 0;
+        for (card_id, live) in &mut self.live {
+            if card_id == LEAD_ID || !live.is_idle() {
+                continue;
+            }
+            let inactive = project.card(card_id).is_some_and(|card| {
+                matches!(
+                    card.meta.status,
+                    Status::Check | Status::Done | Status::Abandoned
+                )
+            });
+            if inactive {
+                live.release_slot();
+                released += 1;
+            }
+        }
+        released
     }
 
     /// Tell a card's agent that one of its runs ended.

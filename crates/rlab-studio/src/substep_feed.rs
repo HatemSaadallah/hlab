@@ -100,8 +100,37 @@ impl Studio {
         let state = self.workspace.agents.state(task);
         let live = self.workspace.agents.live.get(task);
         let running = live.is_some_and(LiveSession::running);
+        let is_queued = matches!(state, rlab_app::agents::state::AgentState::Queued);
+        let is_idle = matches!(state, rlab_app::agents::state::AgentState::Idle);
         let task_id = task.to_string();
-        let toggle = if running {
+        let continue_button = is_idle.then(|| {
+            let task_id = task.to_string();
+            Button::new("feed-continue")
+                .primary()
+                .label("Continue")
+                .on_click(cx.listener(move |studio, _, _, cx| {
+                    let prompt = studio
+                        .workspace
+                        .project
+                        .as_ref()
+                        .and_then(|p| p.card(&task_id))
+                        .map(|card| rlab_app::agents::resume_prompt_for(&studio.workspace.root, card))
+                        .unwrap_or_else(|| "Continue where you left off.".to_string());
+                    studio
+                        .workspace
+                        .command(&task_id, AgentCommand::StartWith(prompt));
+                    cx.notify();
+                }))
+        });
+        let toggle = if is_queued {
+            Button::new("feed-cancel-queue")
+                .ghost()
+                .label("Cancel")
+                .on_click(cx.listener(move |studio, _, _, cx| {
+                    studio.workspace.command(&task_id, AgentCommand::Stop);
+                    cx.notify();
+                }))
+        } else if running {
             Button::new("feed-stop")
                 .ghost()
                 .label("Stop")
@@ -142,6 +171,7 @@ impl Studio {
                         "Its agent",
                         cx,
                     )))
+                    .children(continue_button)
                     .child(note_button)
                     .child(toggle),
             );

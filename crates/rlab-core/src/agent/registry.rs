@@ -74,6 +74,14 @@ pub fn save_agy_session(root: &Path, agent_id: &str, session_id: &str) -> Result
     save(root, &sessions)
 }
 
+/// Whether any backend (Claude, Codex or AGY) already has a saved session for `agent_id`.
+pub fn has_saved_session(root: &Path, agent_id: &str) -> Result<bool> {
+    let sessions = load(root)?;
+    Ok(sessions.contains_key(agent_id)
+        || sessions.contains_key(&codex_key(agent_id))
+        || sessions.contains_key(&agy_key(agent_id)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,5 +125,18 @@ mod tests {
         );
         let all = load(dir.path()).unwrap();
         assert_eq!(all.get("agy/e0001").map(String::as_str), Some("conv_abc"));
+    }
+
+    #[test]
+    fn has_saved_session_checks_all_backends() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!has_saved_session(dir.path(), "e0001").unwrap());
+        save_codex_thread(dir.path(), "e0001", "thr_1").unwrap();
+        assert!(has_saved_session(dir.path(), "e0001").unwrap());
+        assert!(!has_saved_session(dir.path(), "e0002").unwrap());
+        save_agy_session(dir.path(), "e0002", "agy_1").unwrap();
+        assert!(has_saved_session(dir.path(), "e0002").unwrap());
+        let _ = session_for(dir.path(), "e0003").unwrap();
+        assert!(has_saved_session(dir.path(), "e0003").unwrap());
     }
 }
