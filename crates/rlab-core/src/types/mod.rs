@@ -1,5 +1,6 @@
 //! The shared vocabulary of rlab: one file per enum, used by every crate.
 
+mod agent_backend;
 mod billing;
 mod check_policy;
 mod checker_backend;
@@ -16,6 +17,7 @@ mod status;
 mod step_kind;
 mod target_kind;
 
+pub use agent_backend::AgentBackend;
 pub use billing::Billing;
 pub use check_policy::CheckPolicy;
 pub use checker_backend::CheckerBackend;
