@@ -2,16 +2,22 @@
 
 mod agent_actions;
 mod agent_panel;
+mod agent_settings;
 mod api_key;
 mod app;
 mod board;
 mod checks;
+mod composer;
 mod dialogs;
 mod flow_canvas;
+mod git_panel;
+mod icons;
 mod inspector;
+mod kit;
 mod limit_panel;
 mod live;
 mod monitor;
+mod projects;
 mod request_forms;
 mod runs_panel;
 mod state;
@@ -23,9 +29,18 @@ mod widgets;
 use std::path::PathBuf;
 
 fn main() -> eframe::Result {
+    // A project given on the command line; otherwise the last project opened, or the
+    // current folder (which shows the welcome screen if it is not a project).
     let root = std::env::args_os()
         .nth(1)
-        .map_or_else(|| PathBuf::from("."), PathBuf::from);
+        .map(PathBuf::from)
+        .or_else(|| projects::recent().into_iter().next())
+        .unwrap_or_else(|| PathBuf::from("."));
+    if projects::is_project(&root)
+        && let Err(err) = projects::remember(&root)
+    {
+        eprintln!("rlab-gui: could not save the recent projects list: {err}");
+    }
     let studio = state::Studio::open(&root);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -37,7 +52,7 @@ fn main() -> eframe::Result {
         "rlab studio",
         options,
         Box::new(|cc| {
-            cc.egui_ctx.set_visuals(egui::Visuals::dark());
+            theme::apply(&cc.egui_ctx);
             Ok(Box::new(app::StudioApp::new(studio)))
         }),
     )

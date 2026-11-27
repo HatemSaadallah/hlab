@@ -90,6 +90,9 @@ pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
         rules::ensure_global(global, personal.as_deref())?;
     }
     created.extend(rules::sync(root, global_rules)?);
+    // Version control from the start; a folder already inside a repository keeps it.
+    crate::git::init_if_needed(root)?;
+    crate::git::install_commit_hook(root)?;
     Ok(created)
 }
 

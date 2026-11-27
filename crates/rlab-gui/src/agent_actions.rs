@@ -4,7 +4,7 @@ use rlab_core::agent::Backend;
 
 use crate::agent_panel::{Action, MODELS};
 use crate::api_key;
-use crate::live::LiveSession;
+use crate::live::{LiveSession, SessionChoice};
 use crate::state::Studio;
 
 const KICKOFF: &str = "Begin work on this card from its current step.";
@@ -26,6 +26,11 @@ pub fn apply(studio: &mut Studio, card_id: &str, action: Action, ctx: &egui::Con
         request_start(studio, card_id, ctx);
         return;
     }
+    if let Action::StartWith(prompt) = action {
+        studio.first_prompts.insert(card_id.to_string(), prompt);
+        request_start(studio, card_id, ctx);
+        return;
+    }
     if let Action::StartSweep = action {
         start_sweep_children(studio, card_id, ctx);
         return;
@@ -44,7 +49,7 @@ pub fn apply(studio: &mut Studio, card_id: &str, action: Action, ctx: &egui::Con
         return;
     };
     match action {
-        Action::Start | Action::StartSweep => {}
+        Action::Start | Action::StartWith(_) | Action::StartSweep => {}
         Action::Stop => live.stop(),
         Action::Interrupt => live.interrupt(),
         Action::Send(text) => live.send(&text),
@@ -55,6 +60,10 @@ pub fn apply(studio: &mut Studio, card_id: &str, action: Action, ctx: &egui::Con
         }
         Action::SwitchModel(model) => {
             live.config.model = model_choice(&model);
+            restart_and_continue(live, ctx);
+        }
+        Action::SwitchEffort(effort) => {
+            live.config.effort = (effort != "default").then_some(effort);
             restart_and_continue(live, ctx);
         }
         Action::UseApi { key, key_command } => use_api(live, &key, &key_command, ctx),
@@ -151,31 +160,30 @@ fn start(studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
             return;
         }
     };
-    let default_model = rlab_core::settings::load(&studio.root)
+    let prefs = rlab_core::settings::load_prefs();
+    let project_model = rlab_core::settings::load(&studio.root)
         .map(|settings| settings.model)
         .unwrap_or_default();
-    let chosen = if studio.agent.model.is_empty() {
-        default_model
+    let panel_model = if studio.agent.model.is_empty() || studio.agent.model == "default" {
+        project_model
     } else {
         studio.agent.model.clone()
     };
-    let model = model_choice(&chosen);
-    match LiveSession::start(
-        &studio.root,
-        card,
-        &playbook,
-        model,
-        Backend::Subscription,
-        waker(ctx),
-    ) {
+    let choice = SessionChoice::from_prefs(&prefs, Some(&panel_model));
+    match LiveSession::start(&studio.root, card, &playbook, choice, waker(ctx)) {
         Ok(mut live) => {
             if live.config.resume {
                 match project.trace(card_id) {
                     Ok(trace) => live.replay(&trace),
                     Err(err) => live.notice(&format!("Could not read the trace: {err}"), true),
                 }
-            } else {
-                live.send(KICKOFF);
+            }
+            match studio.first_prompts.remove(card_id) {
+                Some(prompt) => live.send(&format!(
+                    "{prompt}\n\n(Work on this card from its current step, following the playbook.)"
+                )),
+                None if !live.config.resume => live.send(KICKOFF),
+                None => {}
             }
             studio.live.insert(card_id.to_string(), live);
         }

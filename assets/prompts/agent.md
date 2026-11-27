@@ -36,6 +36,10 @@ The card is on step `{current_step}`.
 - The last step is the checker's. When you reach it, stop and say the card is ready for
   review.
 
+## Git
+Commits are the researcher's: never add Co-Authored-By trailers or mention Claude, AI or
+agents in commit messages or pull requests. Commit only when asked.
+
 ## Code
 Write Python unless told otherwise, as a uv project: `src/` layout, typed dataclasses or
 Pydantic models for configs, pytest tests, and `uv run` for everything. Keep code that

@@ -32,6 +32,10 @@ pub struct SessionConfig {
     pub session_id: String,
     pub resume: bool,
     pub model: Option<String>,
+    /// Claude Code `--effort` level; `None` uses Claude Code's default.
+    pub effort: Option<String>,
+    /// Claude Code permission mode (acceptEdits, default, plan).
+    pub permission_mode: String,
     pub backend: Backend,
     pub system_prompt: String,
 }
@@ -46,15 +50,15 @@ impl SessionConfig {
             "--output-format",
             "stream-json",
             "--verbose",
-            // Edits inside the project are traced and gated, so they need no approval;
-            // shell commands and everything else still ask the researcher.
-            "--permission-mode",
-            "acceptEdits",
             "--permission-prompt-tool",
             "stdio",
         ]
         .map(str::to_string)
         .to_vec();
+        args.extend([
+            "--permission-mode".to_string(),
+            self.permission_mode.clone(),
+        ]);
         let session_flag = if self.resume {
             "--resume"
         } else {
@@ -68,13 +72,21 @@ impl SessionConfig {
         ]);
         // Remote runs and budget extensions always need the researcher, whatever the
         // user's own allow rules say.
-        let mut settings = json!({ "permissions": { "ask": ["Bash(rlab run --target:*)", "Bash(rlab budget:*)"] } });
+        let mut settings = json!({
+            "permissions": { "ask": ["Bash(rlab run --target:*)", "Bash(rlab budget:*)"] },
+            // Commits and pull requests are the researcher's alone: no AI co-author.
+            "attribution": { "commit": "", "pr": "" },
+            "includeCoAuthoredBy": false
+        });
         args.extend([
             "--append-system-prompt".to_string(),
             self.system_prompt.clone(),
         ]);
         if let Some(model) = &self.model {
             args.extend(["--model".to_string(), model.clone()]);
+        }
+        if let Some(effort) = &self.effort {
+            args.extend(["--effort".to_string(), effort.clone()]);
         }
         if let Backend::Api { key_command } = &self.backend {
             settings["apiKeyHelper"] = json!(key_command);
@@ -252,6 +264,8 @@ mod tests {
             session_id: "abc".into(),
             resume,
             model: Some("sonnet".into()),
+            effort: Some("high".into()),
+            permission_mode: "acceptEdits".into(),
             backend,
             system_prompt: "contract".into(),
         }
@@ -268,6 +282,8 @@ mod tests {
         assert_eq!(flag_value(&args, "--session-id"), Some("abc"));
         assert_eq!(flag_value(&args, "--permission-prompt-tool"), Some("stdio"));
         assert_eq!(flag_value(&args, "--model"), Some("sonnet"));
+        assert_eq!(flag_value(&args, "--effort"), Some("high"));
+        assert_eq!(flag_value(&args, "--permission-mode"), Some("acceptEdits"));
         let settings: Value =
             serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
         assert!(settings.get("apiKeyHelper").is_none());

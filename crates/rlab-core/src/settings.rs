@@ -58,3 +58,64 @@ pub fn validate_toml(text: &str) -> std::result::Result<(), String> {
         .map(|_| ())
         .map_err(|err| err.to_string())
 }
+
+/// The researcher's agent preferences, shared by all projects, in
+/// `~/.config/rlab/agent.json`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
+pub struct AgentPrefs {
+    /// `default`, an alias (`opus`, `sonnet`, `haiku`) or a full model id.
+    #[serde(default = "default_model")]
+    pub model: String,
+    /// `default`, or a Claude Code effort level: low, medium, high, xhigh, max.
+    #[serde(default = "default_model")]
+    pub effort: String,
+    /// Claude Code permission mode: acceptEdits, default or plan.
+    #[serde(default = "default_permission_mode")]
+    pub permission_mode: String,
+    /// Bill new sessions to an API key instead of the subscription.
+    #[serde(default)]
+    pub use_api_key: bool,
+    /// Command that prints the API key (Claude Code's `apiKeyHelper`).
+    #[serde(default)]
+    pub api_key_command: String,
+}
+
+fn default_permission_mode() -> String {
+    "acceptEdits".to_string()
+}
+
+impl Default for AgentPrefs {
+    fn default() -> Self {
+        AgentPrefs {
+            model: default_model(),
+            effort: default_model(),
+            permission_mode: default_permission_mode(),
+            use_api_key: false,
+            api_key_command: String::new(),
+        }
+    }
+}
+
+pub fn prefs_path() -> Option<std::path::PathBuf> {
+    crate::rules::global_dir().and_then(|rules| rules.parent().map(|dir| dir.join("agent.json")))
+}
+
+pub fn load_prefs() -> AgentPrefs {
+    prefs_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_prefs(prefs: &AgentPrefs) -> Result<()> {
+    let path = prefs_path().ok_or_else(|| Error::Config("HOME is not set".to_string()))?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| Error::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
+    }
+    let text =
+        serde_json::to_string_pretty(prefs).map_err(|source| Error::Trace { line: 0, source })?;
+    std::fs::write(&path, text).map_err(|source| Error::Io { path, source })
+}

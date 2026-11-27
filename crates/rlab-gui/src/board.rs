@@ -1,22 +1,25 @@
-//! The board: every card grouped by status, with a progress bar through its playbook.
+//! The board: every card grouped by status, each with its kind, title and progress.
 
-use egui::{Color32, CornerRadius, RichText, Sense, Ui, vec2};
+use std::collections::HashMap;
+
+use egui::{CornerRadius, RichText, Sense, Ui};
 use rlab_core::card::{Card, Status};
 use rlab_core::project::Project;
 
 use crate::state::Progress;
-use crate::theme;
+use crate::{icons, kit, theme};
 
 /// Draw the board and return the id of the card the user clicked.
 pub fn show(
     ui: &mut Ui,
     project: &Project,
-    progress: &std::collections::HashMap<String, Progress>,
+    progress: &HashMap<String, Progress>,
     selected: Option<&str>,
 ) -> Option<String> {
     let mut clicked = None;
     egui::ScrollArea::vertical()
         .id_salt("board")
+        .auto_shrink([false, false])
         .show(ui, |ui| {
             for status in Status::COLUMNS {
                 let cards: Vec<&Card> = project
@@ -24,21 +27,14 @@ pub fn show(
                     .iter()
                     .filter(|card| column_of(card.meta.status) == status)
                     .collect();
-                let heading =
-                    RichText::new(format!("{}  {}", status.name().to_uppercase(), cards.len()))
-                        .color(theme::status_color(status))
-                        .strong();
-                egui::CollapsingHeader::new(heading)
-                    .id_salt(status.name())
-                    .default_open(status != Status::Done || cards.len() < 6)
-                    .show(ui, |ui| {
-                        for card in cards {
-                            let is_selected = selected == Some(card.meta.id.as_str());
-                            if card_row(ui, card, progress.get(&card.meta.id), is_selected) {
-                                clicked = Some(card.meta.id.clone());
-                            }
-                        }
-                    });
+                column_header(ui, status, cards.len());
+                for card in cards {
+                    let is_selected = selected == Some(card.meta.id.as_str());
+                    if card_row(ui, card, progress.get(&card.meta.id), is_selected) {
+                        clicked = Some(card.meta.id.clone());
+                    }
+                }
+                ui.add_space(6.0);
             }
         });
     clicked
@@ -53,62 +49,82 @@ fn column_of(status: Status) -> Status {
     }
 }
 
+fn column_header(ui: &mut Ui, status: Status, count: usize) {
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(icons::CIRCLE)
+                .size(10.0)
+                .color(theme::status_color(status)),
+        );
+        ui.label(
+            RichText::new(theme::status_title(status).to_uppercase())
+                .font(theme::semibold(10.5))
+                .extra_letter_spacing(0.8)
+                .color(theme::TEXT_SECONDARY),
+        );
+        ui.label(kit::muted(count.to_string()).size(11.0));
+    });
+}
+
 fn card_row(ui: &mut Ui, card: &Card, progress: Option<&Progress>, selected: bool) -> bool {
-    let frame = egui::Frame::new()
-        .fill(if selected {
-            theme::NODE_BG.gamma_multiply(1.6)
-        } else {
-            theme::NODE_BG
-        })
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(8.0)
-        .stroke(if selected {
-            egui::Stroke::new(1.5, theme::SELECTED)
-        } else {
-            egui::Stroke::NONE
-        });
-    let response = frame
+    let response = kit::card(selected)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(theme::kind_icon(card.meta.kind));
-                ui.label(
-                    RichText::new(&card.meta.id)
-                        .monospace()
-                        .small()
-                        .color(theme::TEXT_DIM),
+                kit::icon_chip(
+                    ui,
+                    theme::kind_icon(card.meta.kind),
+                    theme::kind_color(card.meta.kind),
+                    22.0,
                 );
+                ui.vertical(|ui| {
+                    ui.label(kit::mono(&card.meta.id).size(10.5).color(theme::TEXT_MUTED));
+                    ui.label(
+                        RichText::new(&card.meta.title)
+                            .font(theme::medium(13.0))
+                            .color(theme::TEXT_PRIMARY),
+                    );
+                });
             });
-            ui.label(RichText::new(&card.meta.title).color(Color32::from_gray(230)));
             if let Some(progress) = progress {
-                progress_bar(ui, progress);
+                ui.add_space(2.0);
+                let fraction = progress.done as f32 / progress.total.max(1) as f32;
+                kit::progress(ui, fraction, theme::node_color(progress.current));
+                ui.horizontal(|ui| {
+                    let state = theme::node_color(progress.current);
+                    let text = format!(
+                        "{} {}",
+                        theme::node_state_icon(progress.current),
+                        theme::node_state_name(progress.current)
+                    );
+                    ui.label(RichText::new(text).size(11.0).color(state));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            kit::muted(format!("{}/{}", progress.done, progress.total)).size(11.0),
+                        );
+                    });
+                });
             }
         })
         .response;
+    if selected {
+        let bar =
+            egui::Rect::from_min_size(response.rect.min, egui::vec2(3.0, response.rect.height()));
+        ui.painter().rect_filled(
+            bar,
+            CornerRadius {
+                nw: 8,
+                sw: 8,
+                ne: 0,
+                se: 0,
+            },
+            theme::ACCENT,
+        );
+    }
     ui.add_space(4.0);
     response
         .interact(Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
-}
-
-fn progress_bar(ui: &mut Ui, progress: &Progress) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(3), theme::EDGE.gamma_multiply(0.5));
-    let fraction = progress.done as f32 / progress.total.max(1) as f32;
-    let mut done = rect;
-    done.set_width(rect.width() * fraction);
-    painter.rect_filled(done, CornerRadius::same(3), theme::GREEN);
-    let label = format!(
-        "{}/{} steps · {}",
-        progress.done,
-        progress.total,
-        theme::node_state_name(progress.current)
-    );
-    ui.label(
-        RichText::new(label)
-            .small()
-            .color(theme::node_color(progress.current)),
-    );
 }

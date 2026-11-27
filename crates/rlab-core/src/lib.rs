@@ -8,6 +8,7 @@ pub mod code_gate;
 pub mod data_tools;
 pub mod error;
 pub mod flow;
+pub mod git;
 pub mod gpu;
 pub mod playbook;
 pub mod project;

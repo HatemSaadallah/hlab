@@ -14,6 +14,7 @@ use crate::checks::Checks;
 use crate::dialogs::{NewCard, Settings};
 use crate::live::LiveSession;
 use crate::monitor::Monitor;
+use crate::projects::{self, NewProject, Request};
 use crate::runs_panel::RunsView;
 
 /// The selected card, with everything needed to draw its flow.
@@ -64,6 +65,12 @@ pub struct Studio {
     pub settings: Settings,
     /// Cards waiting for an agent slot (`[agents] max_sessions`).
     pub start_queue: std::collections::VecDeque<String>,
+    pub new_project: NewProject,
+    /// The researcher's first instruction for cards whose agent is about to start.
+    pub first_prompts: HashMap<String, String>,
+    pub git: crate::git_panel::GitWindow,
+    /// Branch and changed-file count for the top bar, refreshed on reload.
+    pub git_summary: Option<(String, usize)>,
 }
 
 impl Studio {
@@ -84,13 +91,61 @@ impl Studio {
             new_card: NewCard::default(),
             settings: Settings::default(),
             start_queue: std::collections::VecDeque::new(),
+            new_project: NewProject::default(),
+            first_prompts: HashMap::new(),
+            git: crate::git_panel::GitWindow::default(),
+            git_summary: None,
         };
         studio.reload();
         studio
     }
 
+    /// Whether the open folder is an rlab project.
+    pub fn has_project(&self) -> bool {
+        projects::is_project(&self.root)
+    }
+
+    /// Open or create a project. Agents of the previous project are stopped: their
+    /// conversations stay on disk and resume when that project is opened again.
+    pub fn handle(&mut self, request: Request) {
+        let root = match request {
+            Request::Open(root) => root,
+            Request::Create(root) => {
+                let global = rlab_core::rules::global_dir();
+                if let Err(err) = std::fs::create_dir_all(&root)
+                    .map_err(|err| err.to_string())
+                    .and_then(|()| {
+                        rlab_core::scaffold::init(&root, global.as_deref())
+                            .map_err(|err| err.to_string())
+                    })
+                {
+                    self.error = Some(format!("Could not create the project: {err}"));
+                    return;
+                }
+                root
+            }
+        };
+        self.switch_to(&root);
+    }
+
+    fn switch_to(&mut self, root: &Path) {
+        self.live.clear();
+        self.start_queue.clear();
+        self.checks = Checks::default();
+        self.monitor = None;
+        self.git = crate::git_panel::GitWindow::default();
+        self.view = None;
+        self.selection = Selection::default();
+        self.root = root.to_path_buf();
+        if let Err(err) = projects::remember(root) {
+            self.error = Some(format!("Could not save the recent projects list: {err}"));
+        }
+        self.reload();
+    }
+
     /// Re-read the project from disk, keeping the selection where it still exists.
     pub fn reload(&mut self) {
+        self.git_summary = crate::git_panel::summary(&self.root);
         match Project::load(&self.root) {
             Ok(project) => {
                 let (progress, problems) = card_progress(&project);

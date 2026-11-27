@@ -66,13 +66,46 @@ pub fn rlab_binary() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("rlab"))
 }
 
+/// How a new session runs: model, effort, permissions and billing.
+pub struct SessionChoice {
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub permission_mode: String,
+    pub backend: Backend,
+}
+
+impl SessionChoice {
+    /// From the researcher's saved preferences, with an optional model chosen in the panel.
+    pub fn from_prefs(
+        prefs: &rlab_core::settings::AgentPrefs,
+        model_override: Option<&str>,
+    ) -> SessionChoice {
+        let explicit =
+            |value: &str| (value != "default" && !value.is_empty()).then(|| value.to_string());
+        let backend = if prefs.use_api_key && !prefs.api_key_command.is_empty() {
+            Backend::Api {
+                key_command: prefs.api_key_command.clone(),
+            }
+        } else {
+            Backend::Subscription
+        };
+        SessionChoice {
+            model: model_override
+                .and_then(explicit)
+                .or_else(|| explicit(&prefs.model)),
+            effort: explicit(&prefs.effort),
+            permission_mode: prefs.permission_mode.clone(),
+            backend,
+        }
+    }
+}
+
 impl LiveSession {
     pub fn start(
         root: &Path,
         card: &Card,
         playbook: &Playbook,
-        model: Option<String>,
-        backend: Backend,
+        choice: SessionChoice,
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
         let (session_id, resume) =
@@ -84,8 +117,10 @@ impl LiveSession {
             card_id: card.meta.id.clone(),
             session_id,
             resume,
-            model,
-            backend,
+            model: choice.model,
+            effort: choice.effort,
+            permission_mode: choice.permission_mode,
+            backend: choice.backend,
             system_prompt: prompt::render(card, playbook),
         };
         let session = AgentSession::spawn(&config, wake)

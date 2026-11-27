@@ -7,7 +7,7 @@ use rlab_core::agent::Backend;
 use crate::limit_panel::{limit_banner, usage_meters};
 use crate::live::{ChatItem, LiveSession};
 use crate::request_forms::pending_request;
-use crate::theme;
+use crate::{icons, kit, theme};
 
 pub const MODELS: [&str; 4] = ["default", "opus", "sonnet", "haiku"];
 
@@ -17,10 +17,14 @@ pub struct AgentSettings {
     pub model: String,
     pub api_key: String,
     pub key_command: String,
+    /// What the researcher is typing before the card's agent has started.
+    pub first_prompt: String,
 }
 
 pub enum Action {
     Start,
+    /// Start the agent with the researcher's own first instruction.
+    StartWith(String),
     /// Start agents for every unfinished child card of a sweep.
     StartSweep,
     Stop,
@@ -31,6 +35,7 @@ pub enum Action {
         answer: Option<String>,
     },
     SwitchModel(String),
+    SwitchEffort(String),
     UseApi {
         key: String,
         key_command: String,
@@ -100,13 +105,41 @@ pub fn show(
 }
 
 fn not_started(ui: &mut Ui, settings: &mut AgentSettings) -> Option<Action> {
-    ui.label("No agent is attached to this card.");
-    model_picker(ui, &mut settings.model, "new-model");
-    let label = RichText::new("▶ Start agent").strong();
-    ui.button(label)
-        .on_hover_text("Starts Claude Code on your subscription and resumes this card's session if it has one.")
-        .clicked()
-        .then_some(Action::Start)
+    let mut action = None;
+    let compose = egui::Panel::bottom("agent-compose-new")
+        .resizable(false)
+        .frame(egui::Frame::NONE)
+        .show(ui, |ui| {
+            crate::composer::show(
+                ui,
+                "first",
+                &mut settings.first_prompt,
+                true,
+                "Tell the agent what to do on this card…",
+            )
+        })
+        .inner;
+    kit::card(false).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            kit::icon_chip(ui, icons::ROBOT, theme::ACCENT, 30.0);
+            ui.vertical(|ui| {
+                ui.label(RichText::new("No agent on this card yet").font(theme::semibold(14.0)));
+                ui.label(kit::muted("Type an instruction below, or let the agent follow the playbook."));
+            });
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            model_picker(ui, &mut settings.model, "new-model");
+            if kit::button(ui, icons::PLAY, "Start on the playbook")
+                .on_hover_text("Starts Claude Code on your subscription; resumes this card's session if it has one.")
+                .clicked()
+            {
+                action = Some(Action::Start);
+            }
+        });
+    });
+    action.or(compose.map(Action::StartWith))
 }
 
 pub fn model_picker(ui: &mut Ui, model: &mut String, id: &str) {
@@ -139,6 +172,18 @@ fn header(ui: &mut Ui, live: &mut LiveSession) -> Option<Action> {
         model_picker(ui, &mut chosen, "live-model");
         if chosen != current {
             action = Some(Action::SwitchModel(chosen));
+        }
+        let current_effort = live.config.effort.clone().unwrap_or_else(|| "default".to_string());
+        let mut effort = current_effort.clone();
+        egui::ComboBox::from_id_salt("live-effort")
+            .selected_text(format!("effort: {effort}"))
+            .show_ui(ui, |ui| {
+                for level in ["default", "low", "medium", "high", "xhigh", "max"] {
+                    ui.selectable_value(&mut effort, level.to_string(), level);
+                }
+            });
+        if effort != current_effort {
+            action = Some(Action::SwitchEffort(effort));
         }
         if live.running() {
             if live.busy && ui.button("⏹ Interrupt").clicked() {
@@ -247,23 +292,12 @@ fn tool_card(ui: &mut Ui, name: &str, summary: &str, result: Option<&(String, bo
 
 fn input(ui: &mut Ui, live: &mut LiveSession) -> Option<Action> {
     let enabled = live.running() && live.pending.is_empty();
-    let editor = egui::TextEdit::multiline(&mut live.draft)
-        .hint_text("Message the agent (Ctrl+Enter to send)")
-        .desired_rows(3)
-        .desired_width(f32::INFINITY);
-    let response = ui.add_enabled(enabled, editor);
-    let ctrl_enter =
-        response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.ctrl);
-    let clicked = ui
-        .add_enabled(
-            enabled && !live.draft.trim().is_empty(),
-            egui::Button::new("Send"),
-        )
-        .clicked();
-    if (clicked || ctrl_enter) && !live.draft.trim().is_empty() {
-        return Some(Action::Send(
-            std::mem::take(&mut live.draft).trim().to_string(),
-        ));
-    }
-    None
+    let hint = if !live.running() {
+        "The agent is stopped. Start it to continue."
+    } else if !live.pending.is_empty() {
+        "Answer the agent's question above first."
+    } else {
+        "Message the agent…"
+    };
+    crate::composer::show(ui, "live", &mut live.draft, enabled, hint).map(Action::Send)
 }

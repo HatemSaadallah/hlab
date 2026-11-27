@@ -6,8 +6,8 @@ use egui::{RichText, Ui};
 use crate::monitor::Monitor;
 use crate::state::{RightTab, Studio};
 use crate::{
-    agent_actions, agent_panel, board, checks, flow_canvas, inspector, runs_panel, theme, timeline,
-    widgets,
+    agent_actions, agent_panel, board, checks, flow_canvas, icons, inspector, kit, projects,
+    runs_panel, theme, timeline, widgets,
 };
 
 pub struct StudioApp {
@@ -50,83 +50,160 @@ impl eframe::App for StudioApp {
             studio.select_card(&created);
         }
         studio.settings.show(&ctx, &studio.root.clone());
+        studio.git.show(&ctx, &studio.root.clone());
+        if let Some(request) = studio.new_project.show(&ctx) {
+            studio.handle(request);
+        }
+        if !self.studio.has_project() {
+            top_bar(ui, &mut self.studio);
+            let centre = egui::Frame::new().fill(theme::BG_BASE);
+            let request = egui::CentralPanel::default()
+                .frame(centre)
+                .show(ui, |ui| projects::welcome(ui, &mut self.studio.new_project))
+                .inner;
+            if let Some(request) = request {
+                self.studio.handle(request);
+            }
+            return;
+        }
         top_bar(ui, &mut self.studio);
         left_board(ui, &mut self.studio);
         right_panel(ui, &mut self.studio, &ctx);
         bottom_trace(ui, &mut self.studio);
-        egui::CentralPanel::default().show(ui, |ui| centre_flow(ui, &mut self.studio));
+        let centre = egui::Frame::new().fill(theme::BG_BASE);
+        egui::CentralPanel::default()
+            .frame(centre)
+            .show(ui, |ui| centre_flow(ui, &mut self.studio));
     }
 }
 
 fn top_bar(ui: &mut Ui, studio: &mut Studio) {
-    egui::Panel::top("top").show(ui, |ui| {
+    let frame = egui::Frame::new()
+        .fill(theme::BG_PANEL)
+        .inner_margin(egui::Margin::symmetric(14, 8))
+        .stroke(egui::Stroke::new(1.0, theme::BORDER));
+    egui::Panel::top("top").frame(frame).show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("rlab studio").strong().size(16.0));
-            ui.separator();
-            let folder = studio
-                .root
-                .canonicalize()
-                .ok()
-                .and_then(|path| {
-                    path.file_name()
-                        .map(|name| name.to_string_lossy().into_owned())
-                })
-                .unwrap_or_else(|| studio.root.display().to_string());
-            ui.label(RichText::new(folder).monospace().color(theme::TEXT_DIM))
-                .on_hover_text(studio.root.display().to_string());
-            if ui
-                .button("⟳ Reload")
-                .on_hover_text("Re-read the project files (F5)")
-                .clicked()
-            {
-                studio.reload();
-            }
-            if ui.button("⚙ Settings").clicked() {
-                studio.settings.open = true;
-            }
-            ui.separator();
-            widgets::gpu_strip(ui, studio);
-            ui.separator();
-            legend(ui);
-            let checking = studio.checks.running_count();
-            if checking > 0 {
-                ui.separator();
-                ui.add(egui::Spinner::new().size(12.0));
-                ui.label(RichText::new(format!("checker reviewing {checking}")).color(theme::TEAL));
-            }
+            brand(ui);
+            ui.add_space(6.0);
+            breadcrumb(ui, studio);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if kit::icon_button(ui, icons::GEAR, "Settings").clicked() {
+                    studio.settings.open = true;
+                }
+                if kit::icon_button(ui, icons::REFRESH, "Reload project files (F5)").clicked() {
+                    studio.reload();
+                }
+                if let Some((branch, changes)) = studio.git_summary.clone() {
+                    let label = if changes == 0 {
+                        branch
+                    } else {
+                        format!("{branch} · {changes}")
+                    };
+                    let color = if changes == 0 {
+                        theme::TEXT_SECONDARY
+                    } else {
+                        theme::WARNING
+                    };
+                    if kit::pill(ui, icons::GIT_BRANCH, &label, color)
+                        .interact(egui::Sense::click())
+                        .on_hover_text("Open Git: changes, diff, commit, push and pull")
+                        .clicked()
+                    {
+                        studio.git.open = true;
+                    }
+                }
+                ui.add_space(4.0);
+                widgets::gpu_strip(ui, studio);
+                let checking = studio.checks.running_count();
+                if checking > 0 {
+                    kit::pill(
+                        ui,
+                        icons::SEAL_CHECK,
+                        &format!("Checker reviewing {checking}"),
+                        theme::CYAN,
+                    );
+                }
+                let waiting = studio
+                    .live
+                    .values()
+                    .filter(|live| !live.pending.is_empty())
+                    .count();
+                if waiting > 0 {
+                    kit::pill(
+                        ui,
+                        icons::WARNING,
+                        &format!("{waiting} waiting for you"),
+                        theme::WARNING,
+                    );
+                }
+            });
         });
         if let Some(error) = &studio.error {
-            ui.label(RichText::new(error).color(theme::RED));
+            ui.label(RichText::new(format!("{}  {error}", icons::WARNING)).color(theme::DANGER));
         }
     });
 }
 
-fn legend(ui: &mut Ui) {
-    use rlab_core::flow::NodeState;
-    for state in [
-        NodeState::Done,
-        NodeState::Active,
-        NodeState::NeedsYou,
-        NodeState::Failed,
-        NodeState::Stale,
-        NodeState::Pending,
-    ] {
-        ui.label(RichText::new("⏺").color(theme::node_color(state)));
-        ui.label(RichText::new(theme::node_state_name(state)).small());
+fn brand(ui: &mut Ui) {
+    kit::icon_chip(ui, icons::SPARKLE, theme::ACCENT, 24.0);
+    ui.label(
+        RichText::new("rlab")
+            .font(theme::semibold(15.0))
+            .color(theme::TEXT_PRIMARY),
+    );
+}
+
+fn breadcrumb(ui: &mut Ui, studio: &mut Studio) {
+    let folder = studio
+        .root
+        .canonicalize()
+        .ok()
+        .and_then(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .unwrap_or_else(|| studio.root.display().to_string());
+    ui.label(kit::muted("/"));
+    let label = if studio.has_project() {
+        folder
+    } else {
+        "Open a project".to_string()
+    };
+    if let Some(request) = projects::menu(ui, &label, &mut studio.new_project) {
+        studio.handle(request);
+    }
+    let card = studio
+        .view
+        .as_ref()
+        .and_then(|view| studio.project.as_ref()?.card(&view.card_id));
+    if let Some(card) = card {
+        ui.label(kit::muted("/"));
+        ui.label(
+            RichText::new(&card.meta.title)
+                .font(theme::medium(13.0))
+                .color(theme::TEXT_PRIMARY),
+        );
     }
 }
 
 fn left_board(ui: &mut Ui, studio: &mut Studio) {
     egui::Panel::left("board")
         .resizable(true)
-        .default_size(270.0)
+        .default_size(280.0)
+        .frame(side_frame())
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Board").strong());
-                if ui.button("+ New card").clicked() {
-                    studio.new_card.open = true;
-                }
+                ui.label(
+                    RichText::new(format!("{}  Board", icons::KANBAN)).font(theme::semibold(14.0)),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if kit::button(ui, icons::PLUS, "New").clicked() {
+                        studio.new_card.open = true;
+                    }
+                });
             });
+            ui.add_space(4.0);
             let Some(project) = &studio.project else {
                 ui.weak("No project loaded.");
                 return;
@@ -150,24 +227,29 @@ fn left_board(ui: &mut Ui, studio: &mut Studio) {
 fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
     egui::Panel::right("inspector")
         .resizable(true)
-        .default_size(430.0)
+        .default_size(440.0)
+        .frame(side_frame())
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                let needs_you = studio
-                    .live
-                    .values()
-                    .filter(|live| !live.pending.is_empty())
-                    .count();
-                let agent_label = if needs_you > 0 {
-                    format!("Agent ({needs_you} waiting)")
-                } else {
-                    "Agent".to_string()
-                };
-                ui.selectable_value(&mut studio.right_tab, RightTab::Agent, agent_label);
-                ui.selectable_value(&mut studio.right_tab, RightTab::Step, "Step");
-                ui.selectable_value(&mut studio.right_tab, RightTab::Runs, "Runs");
-            });
-            ui.separator();
+            let needs_you = studio
+                .live
+                .values()
+                .filter(|live| !live.pending.is_empty())
+                .count();
+            let agent_label = if needs_you > 0 {
+                format!("Agent · {needs_you}")
+            } else {
+                "Agent".to_string()
+            };
+            kit::tab_bar(
+                ui,
+                &mut studio.right_tab,
+                &[
+                    (RightTab::Agent, icons::ROBOT, agent_label.as_str()),
+                    (RightTab::Step, icons::LIST_CHECKS, "Step"),
+                    (RightTab::Runs, icons::CHART, "Runs"),
+                ],
+            );
+            ui.add_space(8.0);
             let Some(card_id) = studio.view.as_ref().map(|view| view.card_id.clone()) else {
                 ui.weak("Select a card.");
                 return;
@@ -233,24 +315,33 @@ fn step_inspector(ui: &mut Ui, studio: &Studio, card_id: &str) {
 }
 
 fn bottom_trace(ui: &mut Ui, studio: &mut Studio) {
+    let frame = egui::Frame::new()
+        .fill(theme::BG_PANEL)
+        .inner_margin(egui::Margin::symmetric(14, 10))
+        .stroke(egui::Stroke::new(1.0, theme::BORDER));
     egui::Panel::bottom("trace")
         .resizable(true)
-        .default_size(250.0)
+        .default_size(240.0)
+        .frame(frame)
         .show(ui, |ui| {
             let Some(view) = &studio.view else {
                 return;
             };
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Trace").strong());
                 ui.label(
-                    RichText::new(format!("research/traces/{}.jsonl", view.card_id))
-                        .monospace()
-                        .small()
-                        .color(theme::TEXT_DIM),
+                    RichText::new(format!("{}  Trace", icons::GRAPH)).font(theme::semibold(14.0)),
                 );
+                ui.label(kit::mono(format!("research/traces/{}.jsonl", view.card_id)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if let Some(step) = &studio.selection.step {
+                        ui.label(kit::muted(format!("filtered to step {step}")).size(11.5));
+                    }
+                    ui.label(kit::muted(format!("{} events", view.trace.len())).size(11.5));
+                });
             });
+            ui.add_space(4.0);
             let clicked = timeline::show(ui, &view.trace, &studio.selection);
-            ui.separator();
+            ui.add_space(6.0);
             let logged = event_log(ui, studio);
             if let Some(index) = clicked.or(logged) {
                 studio.select_event(index);
@@ -259,36 +350,37 @@ fn bottom_trace(ui: &mut Ui, studio: &mut Studio) {
 }
 
 /// The trace as a list, filtered to the selected step when one is selected.
+/// The trace as a list, filtered to the selected step when one is selected.
 fn event_log(ui: &mut Ui, studio: &Studio) -> Option<usize> {
     let view = studio.view.as_ref()?;
     let mut clicked = None;
     egui::ScrollArea::vertical()
         .id_salt("event-log")
+        .auto_shrink([false, false])
         .show(ui, |ui| {
             for (index, event) in view.trace.iter().enumerate() {
-                if studio
+                let filtered_out = studio
                     .selection
                     .step
                     .as_deref()
-                    .is_some_and(|step| step != event.step)
-                {
+                    .is_some_and(|step| step != event.step);
+                if filtered_out {
                     continue;
                 }
                 let selected = studio.selection.event == Some(index);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("⏺").color(theme::event_color(&event.kind)));
-                    ui.label(
-                        RichText::new(theme::clock(event.ts_ms))
-                            .monospace()
-                            .small()
-                            .color(theme::TEXT_DIM),
+                    let color = theme::event_color(&event.kind);
+                    ui.label(RichText::new(theme::event_icon(&event.kind)).color(color));
+                    ui.label(kit::mono(theme::clock(event.ts_ms)).color(theme::TEXT_MUTED));
+                    ui.add_sized(
+                        [96.0, 18.0],
+                        egui::Label::new(kit::mono(&event.step)).truncate(),
                     );
-                    ui.label(
-                        RichText::new(format!("{:<12}", event.step))
-                            .monospace()
-                            .small(),
-                    );
-                    if ui.selectable_label(selected, event.label()).clicked() {
+                    let text = RichText::new(event.label()).color(theme::TEXT_PRIMARY);
+                    if ui
+                        .add(egui::Button::selectable(selected, text).frame_when_inactive(false))
+                        .clicked()
+                    {
                         clicked = Some(index);
                     }
                 });
@@ -299,7 +391,7 @@ fn event_log(ui: &mut Ui, studio: &Studio) -> Option<usize> {
 
 fn centre_flow(ui: &mut Ui, studio: &mut Studio) {
     let Some(view) = &studio.view else {
-        ui.weak("Select a card on the board to see its flow.");
+        empty_state(ui);
         return;
     };
     let waiting = studio
@@ -337,4 +429,25 @@ fn nodes_with_waiting(
         node.state = NodeState::NeedsYou;
     }
     nodes
+}
+
+/// Side panels: panel background, a border on the inside edge, comfortable padding.
+fn side_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme::BG_PANEL)
+        .inner_margin(egui::Margin::same(12))
+        .stroke(egui::Stroke::new(1.0, theme::BORDER))
+}
+
+fn empty_state(ui: &mut Ui) {
+    ui.centered_and_justified(|ui| {
+        ui.label(
+            RichText::new(format!(
+                "{}\n\nSelect a card on the board, or create one with New.",
+                icons::FLOW
+            ))
+            .size(15.0)
+            .color(theme::TEXT_MUTED),
+        );
+    });
 }

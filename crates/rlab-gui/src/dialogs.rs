@@ -80,6 +80,7 @@ impl NewCard {
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Tab {
     #[default]
+    Agent,
     Project,
     Targets,
     Rules,
@@ -97,6 +98,7 @@ pub struct Settings {
     pack: String,
     pack_text: String,
     message: Option<(String, bool)>,
+    agent: crate::agent_settings::AgentTab,
 }
 
 fn read(path: &Path) -> String {
@@ -126,12 +128,18 @@ impl Settings {
             .default_size([720.0, 560.0])
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.tab, Tab::Agent, "Agent");
                     ui.selectable_value(&mut self.tab, Tab::Project, "Project (rlab.toml)");
                     ui.selectable_value(&mut self.tab, Tab::Targets, "Compute targets");
                     ui.selectable_value(&mut self.tab, Tab::Rules, "Rules");
                 });
                 ui.separator();
                 match self.tab {
+                    Tab::Agent => {
+                        egui::ScrollArea::vertical()
+                            .id_salt("agent-settings")
+                            .show(ui, |ui| self.agent.show(ui));
+                    }
                     Tab::Project => self.toml_editor(ui, root.join("research/rlab.toml"), true),
                     Tab::Targets => match rlab_core::runs::targets::targets_path() {
                         Some(path) => self.toml_editor(ui, path, false),
