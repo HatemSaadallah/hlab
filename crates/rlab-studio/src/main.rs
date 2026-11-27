@@ -40,6 +40,9 @@ use settings::SettingsPanel;
 
 gpui_kit::actions!(rlab_studio, [IncreaseFont, DecreaseFont, ResetFont]);
 
+/// Characters of the workflow summary shown before "More".
+const SUMMARY_PREVIEW: usize = 120;
+
 /// Desktop application id; the installed `.desktop` file is named after it.
 const APP_ID: &str = "rlab";
 
@@ -195,13 +198,17 @@ impl Studio {
         );
         if let Some(workflow) = &self.workspace.workflow {
             let open = self.panels.summary_open;
-            let summary = div()
-                .text_xs()
-                .text_color(subtle)
-                .child(workflow.proposal.summary.clone());
+            let full = workflow.proposal.summary.clone();
+            let shown = if open || full.chars().count() <= SUMMARY_PREVIEW {
+                full
+            } else {
+                let mut short: String = full.chars().take(SUMMARY_PREVIEW).collect();
+                short.push('…');
+                short
+            };
             board = board
                 .child(div().text_sm().child(workflow.proposal.title.clone()))
-                .child(if open { summary } else { summary.line_clamp(2) })
+                .child(div().text_xs().text_color(subtle).child(shown))
                 .child(
                     div()
                         .id("summary-toggle")
