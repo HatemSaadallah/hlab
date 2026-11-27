@@ -1,0 +1,17 @@
+//! The studio's state and behaviour, independent of any UI toolkit: the open
+//! project and selection, agent sessions, the checker, and the run monitor.
+//!
+//! A frontend owns a [`workspace::Workspace`], calls [`workspace::Workspace::tick`]
+//! every frame, and draws what it holds. Background threads call the [`Waker`] the
+//! frontend supplied to ask for a redraw.
+
+pub mod agents;
+pub mod checks;
+pub mod monitor;
+pub mod projects;
+pub mod workspace;
+
+use std::sync::Arc;
+
+/// Asks the frontend to redraw; called from background threads.
+pub type Waker = Arc<dyn Fn() + Send + Sync>;

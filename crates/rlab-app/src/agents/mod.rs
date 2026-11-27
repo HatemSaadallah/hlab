@@ -1,0 +1,318 @@
+//! Agent sessions for cards: starting, queueing within the session limit, the
+//! researcher's commands, and feeding session events into the trace.
+
+pub mod api_key;
+pub mod live;
+pub mod summaries;
+
+use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
+
+use rlab_core::agent::Backend;
+use rlab_core::project::Project;
+use rlab_core::project::card::Status;
+
+use crate::Waker;
+use live::{LiveSession, SessionChoice};
+
+const KICKOFF: &str = "Begin work on this card from its current step.";
+const CONTINUE: &str = "Continue where you left off.";
+/// Margin after the reported reset time before resuming.
+const SNOOZE_MARGIN_SECS: u64 = 60;
+
+/// Models offered in pickers. `default` lets Claude Code choose.
+pub const MODELS: [&str; 4] = ["default", "opus", "sonnet", "haiku"];
+pub const EFFORTS: [&str; 6] = ["default", "low", "medium", "high", "xhigh", "max"];
+
+/// Something the researcher asked the card's agent to do.
+pub enum AgentCommand {
+    Start,
+    /// Start with the researcher's own first instruction.
+    StartWith(String),
+    /// Start agents for every unfinished child card of a sweep.
+    StartSweep,
+    Stop,
+    Interrupt,
+    Send(String),
+    /// Answer the oldest pending request; `answer` is set for `ask_user` questions.
+    Resolve {
+        allow: bool,
+        answer: Option<String>,
+    },
+    SwitchModel(String),
+    SwitchEffort(String),
+    UseApi {
+        key: String,
+        key_command: String,
+    },
+    Snooze,
+    CancelSnooze,
+}
+
+/// What agent operations need from the workspace.
+pub struct AgentContext<'a> {
+    pub root: &'a Path,
+    pub project: Option<&'a Project>,
+    pub waker: &'a Waker,
+}
+
+impl AgentContext<'_> {
+    fn wake(&self) -> impl Fn() + Send + 'static {
+        let waker = self.waker.clone();
+        move || waker()
+    }
+
+    fn step_of(&self, card_id: &str) -> Option<(PathBuf, String)> {
+        let project = self.project?;
+        let card = project.card(card_id)?;
+        Some((project.trace_path(card_id), card.meta.step.clone()))
+    }
+}
+
+#[derive(Default)]
+pub struct Agents {
+    pub live: HashMap<String, LiveSession>,
+    /// Cards waiting for a free agent slot (`[agents] max_sessions`).
+    pub queue: VecDeque<String>,
+    /// First instructions for cards whose agent is about to start.
+    pub first_prompts: HashMap<String, String>,
+    /// A model chosen in the panel for new sessions, overriding the project setting.
+    pub panel_model: Option<String>,
+}
+
+fn explicit(choice: &str) -> Option<String> {
+    (choice != MODELS[0] && !choice.is_empty()).then(|| choice.to_string())
+}
+
+impl Agents {
+    pub fn running_count(&self) -> usize {
+        self.live.values().filter(|live| live.running()).count()
+    }
+
+    pub fn waiting_count(&self) -> usize {
+        self.live
+            .values()
+            .filter(|live| !live.pending.is_empty())
+            .count()
+    }
+
+    pub fn limit_reached(&self) -> bool {
+        self.live
+            .values()
+            .any(|live| live.limit_hit && live.snooze_until.is_none())
+    }
+
+    pub fn is_queued(&self, card_id: &str) -> bool {
+        self.queue.iter().any(|queued| queued == card_id)
+    }
+
+    /// Carry out a command for a card. Errors that concern the whole workspace are returned.
+    pub fn apply(
+        &mut self,
+        ctx: &AgentContext,
+        card_id: &str,
+        command: AgentCommand,
+    ) -> Option<String> {
+        match command {
+            AgentCommand::Start => return self.request_start(ctx, card_id),
+            AgentCommand::StartWith(prompt) => {
+                if self.live.get(card_id).is_some_and(LiveSession::running) {
+                    return None;
+                }
+                self.first_prompts.insert(card_id.to_string(), prompt);
+                return self.request_start(ctx, card_id);
+            }
+            AgentCommand::StartSweep => return self.start_sweep_children(ctx, card_id),
+            other => self.apply_to_session(ctx, card_id, other),
+        }
+        None
+    }
+
+    fn apply_to_session(&mut self, ctx: &AgentContext, card_id: &str, command: AgentCommand) {
+        let step = ctx.step_of(card_id);
+        let Some(live) = self.live.get_mut(card_id) else {
+            return;
+        };
+        match command {
+            AgentCommand::Stop => live.stop(),
+            AgentCommand::Interrupt => live.interrupt(),
+            AgentCommand::Send(text) => live.send(&text),
+            AgentCommand::Resolve { allow, answer } => {
+                if let Some((trace_path, step)) = step {
+                    live.resolve(allow, answer, &trace_path, &step);
+                }
+            }
+            AgentCommand::SwitchModel(model) => {
+                live.config.model = explicit(&model);
+                restart_and_continue(live, ctx);
+            }
+            AgentCommand::SwitchEffort(effort) => {
+                live.config.effort = explicit(&effort);
+                restart_and_continue(live, ctx);
+            }
+            AgentCommand::UseApi { key, key_command } => use_api(live, &key, &key_command, ctx),
+            AgentCommand::Snooze => {
+                let resets_at = live.usage.map_or(0, |usage| usage.resets_at);
+                live.snooze(resets_at + SNOOZE_MARGIN_SECS);
+            }
+            AgentCommand::CancelSnooze => live.snooze_until = None,
+            AgentCommand::Start | AgentCommand::StartWith(_) | AgentCommand::StartSweep => {}
+        }
+    }
+
+    fn session_limit(root: &Path) -> usize {
+        rlab_core::project::settings::load(root).map_or(2, |settings| settings.max_sessions)
+    }
+
+    /// Start the card's agent now if a slot is free, otherwise queue it.
+    pub fn request_start(&mut self, ctx: &AgentContext, card_id: &str) -> Option<String> {
+        if self.live.get(card_id).is_some_and(LiveSession::running) || self.is_queued(card_id) {
+            return None;
+        }
+        if self.running_count() >= Self::session_limit(ctx.root) {
+            self.queue.push_back(card_id.to_string());
+            return None;
+        }
+        self.start(ctx, card_id)
+    }
+
+    /// Start queued agents as slots free up.
+    pub fn drain_queue(&mut self, ctx: &AgentContext) -> Option<String> {
+        let limit = Self::session_limit(ctx.root);
+        let mut error = None;
+        while self.running_count() < limit {
+            let Some(card_id) = self.queue.pop_front() else {
+                break;
+            };
+            error = self.start(ctx, &card_id).or(error);
+        }
+        error
+    }
+
+    fn start_sweep_children(&mut self, ctx: &AgentContext, sweep_id: &str) -> Option<String> {
+        let children: Vec<String> = ctx
+            .project
+            .map(|project| {
+                project
+                    .cards
+                    .iter()
+                    .filter(|card| {
+                        card.meta.parent.as_deref() == Some(sweep_id)
+                            && card.meta.status != Status::Done
+                    })
+                    .map(|card| card.meta.id.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut error = None;
+        for child in children {
+            if !self.live.get(&child).is_some_and(LiveSession::running) {
+                error = self.request_start(ctx, &child).or(error);
+            }
+        }
+        error
+    }
+
+    fn start(&mut self, ctx: &AgentContext, card_id: &str) -> Option<String> {
+        if let Some(live) = self.live.get_mut(card_id) {
+            if let Err(err) = live.restart(ctx.wake()) {
+                live.notice(&err, true);
+            } else if let Some(prompt) = self.first_prompts.remove(card_id) {
+                live.send(&prompt);
+            }
+            return None;
+        }
+        let project = ctx.project?;
+        let card = project.card(card_id)?;
+        let playbook = match project.playbook(card) {
+            Ok(playbook) => playbook,
+            Err(err) => return Some(err.to_string()),
+        };
+        let shared = rlab_core::project::settings::load(ctx.root).unwrap_or_default();
+        let personal = rlab_core::project::settings::load_prefs();
+        let choice = SessionChoice::from_settings(&shared, &personal, self.panel_model.as_deref());
+        let mut live = match LiveSession::start(ctx.root, card, &playbook, choice, ctx.wake()) {
+            Ok(live) => live,
+            Err(err) => return Some(err),
+        };
+        if live.config.resume {
+            match project.trace(card_id) {
+                Ok(trace) => live.replay(&trace),
+                Err(err) => live.notice(&format!("Could not read the trace: {err}"), true),
+            }
+        }
+        match self.first_prompts.remove(card_id) {
+            Some(prompt) => live.send(&format!(
+                "{prompt}\n\n(Work on this card from its current step, following the playbook.)"
+            )),
+            None if !live.config.resume => live.send(KICKOFF),
+            None => {}
+        }
+        self.live.insert(card_id.to_string(), live);
+        None
+    }
+
+    /// Tell a card's agent that one of its runs ended.
+    pub fn run_finished(&mut self, card_id: &str, run: &str, code: i32) {
+        let Some(live) = self.live.get_mut(card_id) else {
+            return;
+        };
+        if !live.running() {
+            live.notice(
+                &format!("Run {run} finished with exit code {code}."),
+                code != 0,
+            );
+            return;
+        }
+        live.send(&format!(
+            "Run {run} finished with exit code {code}. Read its log (`rlab logs {card_id} {run}`) and \
+             metrics (`rlab metrics summary {card_id} {run}`), then continue with the current step."
+        ));
+    }
+
+    /// Feed every session's events into the chat and trace. Returns true if files changed.
+    pub fn pump(&mut self, ctx: &AgentContext) -> bool {
+        let mut changed = false;
+        for (card_id, live) in &mut self.live {
+            let Some((trace_path, step)) = ctx.step_of(card_id) else {
+                continue;
+            };
+            changed |= live.pump(ctx.root, &trace_path, &step);
+            live.tick(ctx.wake());
+        }
+        changed
+    }
+
+    pub fn stop_all(&mut self) {
+        self.live.clear();
+        self.queue.clear();
+    }
+}
+
+fn restart_and_continue(live: &mut LiveSession, ctx: &AgentContext) {
+    let was_blocked = live.limit_hit;
+    match live.restart(ctx.wake()) {
+        Ok(()) if was_blocked => live.send(CONTINUE),
+        Ok(()) => {}
+        Err(err) => live.notice(&err, true),
+    }
+}
+
+fn use_api(live: &mut LiveSession, key: &str, key_command: &str, ctx: &AgentContext) {
+    let helper = if key_command.is_empty() {
+        match api_key::save(key) {
+            Ok(helper) => helper,
+            Err(err) => {
+                live.notice(&format!("Could not save the API key: {err}"), true);
+                return;
+            }
+        }
+    } else {
+        key_command.to_string()
+    };
+    live.config.backend = Backend::Api {
+        key_command: helper,
+    };
+    live.notice("Switched this session to API billing.", false);
+    restart_and_continue(live, ctx);
+}

@@ -6415,6 +6415,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rlab-app"
+version = "0.1.0"
+dependencies = [
+ "rlab-core",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "rlab-cli"
 version = "0.1.0"
 dependencies = [
@@ -6457,8 +6466,12 @@ dependencies = [
 name = "rlab-studio"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
  "gpui-kit",
+ "rlab-app",
  "rlab-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

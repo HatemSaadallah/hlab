@@ -1,0 +1,309 @@
+//! Shared project state and background work for studio frontends.
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use rlab_core::checker::verdict::CheckRecord;
+use rlab_core::project::Project;
+use rlab_core::project::card::Status;
+use rlab_core::project::flow::{self, FlowNode, NodeState};
+use rlab_core::project::playbook::Playbook;
+use rlab_core::project::trace::TraceEvent;
+
+use crate::Waker;
+use crate::agents::{AgentCommand, AgentContext, Agents};
+use crate::checks::Checks;
+use crate::monitor::Monitor;
+use crate::projects::{self, Request};
+
+/// The selected card, with everything needed to draw its flow.
+pub struct CardView {
+    pub card_id: String,
+    pub playbook: Playbook,
+    pub trace: Vec<TraceEvent>,
+    pub nodes: Vec<FlowNode>,
+}
+
+/// Steps done out of total, and the state of the current step, for board rows.
+#[derive(Clone, Copy)]
+pub struct Progress {
+    pub done: usize,
+    pub total: usize,
+    pub current: NodeState,
+}
+
+#[derive(Default)]
+pub struct Selection {
+    pub card: Option<String>,
+    pub step: Option<String>,
+    pub event: Option<usize>,
+}
+
+pub struct Workspace {
+    pub root: PathBuf,
+    pub project: Option<Project>,
+    pub progress: HashMap<String, Progress>,
+    pub view: Option<CardView>,
+    pub selection: Selection,
+    pub error: Option<String>,
+    pub agents: Agents,
+    pub checks: Checks,
+    pub monitor: Option<Monitor>,
+    waker: Waker,
+}
+
+impl Workspace {
+    pub fn open(root: &Path, waker: Waker) -> Self {
+        let mut workspace = Self {
+            root: root.to_owned(),
+            project: None,
+            progress: HashMap::new(),
+            view: None,
+            selection: Selection::default(),
+            error: None,
+            agents: Agents::default(),
+            checks: Checks::default(),
+            monitor: None,
+            waker,
+        };
+        workspace.reload();
+        workspace
+    }
+
+    pub fn reload(&mut self) {
+        if !self.has_project() {
+            self.project = None;
+            self.progress.clear();
+            self.selection = Selection::default();
+            self.view = None;
+            self.error = None;
+            return;
+        }
+        match Project::load(&self.root) {
+            Ok(project) => {
+                let (progress, problems) = card_progress(&project);
+                self.progress = progress;
+                self.error = (!problems.is_empty()).then(|| problems.join("\n"));
+                let selected = self
+                    .selection
+                    .card
+                    .as_ref()
+                    .and_then(|id| project.card(id))
+                    .or_else(|| project.cards.first())
+                    .map(|card| card.meta.id.clone());
+                self.project = Some(project);
+                if let Some(id) = selected {
+                    self.select_card(&id);
+                } else {
+                    self.view = None;
+                    self.selection = Selection::default();
+                }
+            }
+            Err(err) => {
+                self.error = Some(err.to_string());
+                self.project = None;
+                self.progress.clear();
+                self.selection = Selection::default();
+                self.view = None;
+            }
+        }
+    }
+
+    pub fn has_project(&self) -> bool {
+        projects::is_project(&self.root)
+    }
+
+    pub fn handle(&mut self, request: Request) {
+        let root = match request {
+            Request::Open(root) => root,
+            Request::Create(root) => {
+                let global = rlab_core::project::rules::global_dir();
+                let created = std::fs::create_dir_all(&root)
+                    .map_err(|err| err.to_string())
+                    .and_then(|()| {
+                        rlab_core::project::scaffold::init(&root, global.as_deref())
+                            .map_err(|err| err.to_string())
+                    });
+                if let Err(err) = created {
+                    self.error = Some(err);
+                    return;
+                }
+                root
+            }
+        };
+        let next = Self::open(&root, self.waker.clone());
+        if next.project.is_none() || !next.has_project() {
+            self.error = next
+                .error
+                .or_else(|| Some(format!("No research project in {}", root.display())));
+            return;
+        }
+        *self = next;
+        if let Err(err) = projects::remember(&root) {
+            self.error = Some(err);
+        }
+    }
+
+    pub fn command(&mut self, card_id: &str, command: AgentCommand) {
+        let ctx = AgentContext {
+            root: &self.root,
+            project: self.project.as_ref(),
+            waker: &self.waker,
+        };
+        if let Some(error) = self.agents.apply(&ctx, card_id, command) {
+            self.error = Some(error);
+        }
+    }
+
+    pub fn start_check(&mut self, card_id: &str) {
+        self.checks.start(&self.root, card_id, &self.waker);
+    }
+
+    pub fn tick(&mut self) {
+        if !self.has_project() {
+            return;
+        }
+        let monitor = self
+            .monitor
+            .get_or_insert_with(|| Monitor::start(self.root.clone(), self.waker.clone()));
+        let finished = monitor.drain();
+        let mut changed = !finished.is_empty();
+        for (card, run, code) in finished {
+            self.agents.run_finished(&card, &run, code);
+        }
+        let ctx = AgentContext {
+            root: &self.root,
+            project: self.project.as_ref(),
+            waker: &self.waker,
+        };
+        changed |= self.agents.pump(&ctx);
+        if let Some(error) = self.agents.drain_queue(&ctx) {
+            self.error = Some(error);
+        }
+        let records = self.checks.finished();
+        changed |= !records.is_empty();
+        for (card, record) in records {
+            tell_agent(self, &card, &record);
+        }
+        if changed {
+            self.reload();
+        }
+        let waiting = self
+            .project
+            .iter()
+            .flat_map(|project| &project.cards)
+            .filter(|card| card.meta.status == Status::Check)
+            .map(|card| card.meta.id.clone())
+            .collect::<Vec<_>>();
+        self.checks.auto_start(&self.root, &waiting, &self.waker);
+    }
+
+    pub fn select_card(&mut self, card_id: &str) {
+        let changed = self.selection.card.as_deref() != Some(card_id);
+        self.selection.card = Some(card_id.to_string());
+        if changed {
+            self.selection.step = None;
+            self.selection.event = None;
+        }
+        self.view = None;
+        let Some(project) = &self.project else {
+            return;
+        };
+        match build_view(project, card_id) {
+            Ok(view) => {
+                self.selection.event = self
+                    .selection
+                    .event
+                    .filter(|index| *index < view.trace.len());
+                self.selection.step = self
+                    .selection
+                    .step
+                    .take()
+                    .filter(|step| view.nodes.iter().any(|node| &node.step_id == step));
+                self.view = Some(view);
+            }
+            Err(err) => self.error = Some(err.to_string()),
+        }
+    }
+
+    pub fn select_event(&mut self, index: usize) {
+        if let Some(event) = self.view.as_ref().and_then(|view| view.trace.get(index)) {
+            self.selection.event = Some(index);
+            self.selection.step = Some(event.step.clone());
+        }
+    }
+}
+
+fn build_view(project: &Project, card_id: &str) -> rlab_core::Result<CardView> {
+    let Some(card) = project.card(card_id) else {
+        return Err(rlab_core::Error::UnknownCard(card_id.to_string()));
+    };
+    let playbook = project.playbook(card)?;
+    let trace = project.trace(card_id)?;
+    let nodes = flow::build(&playbook, card, &trace);
+    Ok(CardView {
+        card_id: card_id.to_string(),
+        playbook,
+        trace,
+        nodes,
+    })
+}
+
+/// Progress for every card, plus a message for each card whose playbook or trace
+/// could not be read.
+fn card_progress(project: &Project) -> (HashMap<String, Progress>, Vec<String>) {
+    let mut progress = HashMap::new();
+    let mut problems = Vec::new();
+    for card in &project.cards {
+        let loaded = project
+            .playbook(card)
+            .and_then(|playbook| Ok((playbook, project.trace(&card.meta.id)?)));
+        let (playbook, trace) = match loaded {
+            Ok(pair) => pair,
+            Err(err) => {
+                problems.push(format!("{}: {err}", card.meta.id));
+                continue;
+            }
+        };
+        let nodes = flow::build(&playbook, card, &trace);
+        let done = nodes.iter().filter(|n| n.state == NodeState::Done).count();
+        let current = nodes
+            .iter()
+            .find(|n| n.state != NodeState::Done)
+            .map_or(NodeState::Done, |n| n.state);
+        progress.insert(
+            card.meta.id.clone(),
+            Progress {
+                done,
+                total: nodes.len(),
+                current,
+            },
+        );
+    }
+    (progress, problems)
+}
+const MAX_AUTO_ROUNDS: u32 = 3;
+fn tell_agent(studio: &mut Workspace, card_id: &str, record: &CheckRecord) {
+    let Some(live) = studio.agents.live.get_mut(card_id) else {
+        return;
+    };
+    let report = format!("research/checks/{card_id}/{:03}.md", record.number);
+    if record.passed {
+        live.notice(
+            &format!("Checker passed the card ({report}). It is done."),
+            false,
+        );
+        return;
+    }
+    if !live.running() || record.number > MAX_AUTO_ROUNDS {
+        live.notice(
+            &format!("Checker failed the card ({report}). Decide how to proceed."),
+            true,
+        );
+        return;
+    }
+    live.send(&format!(
+        "The checker failed this card (verdict {:03}). Read {report}, fix every blocker and major \
+         finding, then complete the `lint` step again so it goes back for review.",
+        record.number
+    ));
+}
