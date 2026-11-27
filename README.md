@@ -99,10 +99,39 @@ rubric = "research/checkers/strict.md"   # optional extra instructions
 
 ## Layout
 
-- `crates/rlab-core`: project format, cards, playbooks, traces, gates, agent driver, checker
-- `crates/rlab-cli`: the `rlab` command, and `rlab mcp` (the agent's `ask_user`, `complete_step`, `report_blocked` tools)
-- `crates/rlab-gui`: the studio (egui)
-- `crates/egui_term`: vendored terminal widget (MIT, from Harzu/egui_term)
+```
+crates/
+  rlab-core/src/        the library everything else uses
+    project/            Project, cards, playbooks, traces, flows, scaffold, settings, rules
+    workflow/           completing steps and their gates; claims; the code gate
+    agent/              Claude Code in stream-json mode: protocol, sessions, prompt, subagents
+    checker/            the independent checker (Checker trait: Codex, Claude, command)
+    runs/               runs and targets (Runner trait: local, SSH, Slurm), metrics, budgets, GPU, VRAM
+    data/               Hugging Face and Kaggle (HubClient trait), the table loader, data checks
+    deck/               presentation briefs, slide parsing and rendering
+    git.rs  error.rs
+  rlab-cli/src/         the `rlab` command and `rlab mcp` (the agent's tools)
+  rlab-gui/src/         the studio (egui)
+    ui/                 design system: theme, icons, components, prompt box, ToolWindow trait
+    workspace/          top bar, project switcher, board, new card
+    flow/               flow canvas, trace timeline, step inspector
+    agent/              agent panel, live sessions, questions, usage limits
+    review/  runs/  data/  git/  deck/  settings/
+  egui_term/            vendored terminal widget (MIT, from Harzu/egui_term)
+assets/                 playbooks, rule packs, project template, prompts, fonts, deck renderer
+docs/design.md          the studio's design system
+```
+
+## In the studio
+
+- **Projects:** create or open from the project menu or the welcome screen; recent projects are remembered.
+- **Prompt box:** type what the agent should do; it starts the card's agent if needed.
+- **Settings:** agent model, effort and permissions, compute targets and rule packs, saved in the project (`research/rlab.toml`, `research/targets.toml`) and committed with **Commit settings** so they sync. API keys stay personal in `~/.config/rlab`.
+- **Claude sign-in** and **usage limits**: sign in from Settings → Agent; when the limit is reached, choose snooze, another model, or an API key.
+- **Git:** changes, diffs, staging, commit, push and pull. Commits never credit an AI co-author (sessions disable it, the studio strips it, and new projects get a commit-msg hook).
+- **Data & models:** a table viewer with column statistics, Hugging Face and Kaggle search and pull, and a provenance record in `research/data.toml`.
+- **Playbooks:** edit every step of every playbook for the project.
+- **Decks:** a Deck card turns results into PPTX, PDF or HTML slides to a brief.
 
 ## Build
 

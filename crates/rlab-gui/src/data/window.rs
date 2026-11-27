@@ -13,6 +13,7 @@ use crate::data::view::{hub_sign_in, human_size, pulled, rows_table, stats_strip
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use crate::ui::window::ToolWindow;
 
 const PAGE: usize = 100;
 
@@ -44,44 +45,6 @@ pub struct DataWindow {
 }
 
 impl DataWindow {
-    pub fn show(&mut self, ctx: &egui::Context, root: &Path) {
-        if !self.open {
-            return;
-        }
-        self.collect(root);
-        let mut open = self.open;
-        egui::Window::new(format!("{}  Data & models", icons::DATABASE))
-            .open(&mut open)
-            .default_size([1040.0, 660.0])
-            .show(ctx, |ui| {
-                kit::tab_bar(
-                    ui,
-                    &mut self.tab,
-                    &[
-                        (Tab::Browse, icons::TABLE, "Browse"),
-                        (Tab::HuggingFace, icons::HUGGING, "Hugging Face"),
-                        (Tab::Kaggle, icons::DATABASE, "Kaggle"),
-                        (Tab::Pulled, icons::LIST_CHECKS, "Pulled"),
-                    ],
-                );
-                ui.add_space(8.0);
-                if let Some((text, error)) = &self.notice {
-                    ui.label(RichText::new(text).color(if *error {
-                        theme::DANGER
-                    } else {
-                        theme::SUCCESS
-                    }));
-                }
-                match self.tab {
-                    Tab::Browse => self.browse(ui, root),
-                    Tab::HuggingFace => self.hub(ui, root, false),
-                    Tab::Kaggle => self.hub(ui, root, true),
-                    Tab::Pulled => pulled(ui, root),
-                }
-            });
-        self.open = open;
-    }
-
     fn browse(&mut self, ui: &mut Ui, root: &Path) {
         let files = table::data_files(root);
         ui.horizontal_top(|ui| {
@@ -321,6 +284,51 @@ impl DataWindow {
                 Ok(text) => (text, false),
                 Err(err) => (err, true),
             });
+        }
+    }
+}
+
+impl ToolWindow for DataWindow {
+    fn title(&self) -> String {
+        format!("{}  Data & models", icons::DATABASE)
+    }
+
+    fn default_size(&self) -> [f32; 2] {
+        [1040.0, 660.0]
+    }
+
+    fn open_flag(&mut self) -> &mut bool {
+        &mut self.open
+    }
+
+    fn prepare(&mut self, root: &Path) {
+        self.collect(root);
+    }
+
+    fn body(&mut self, ui: &mut Ui, root: &Path) {
+        kit::tab_bar(
+            ui,
+            &mut self.tab,
+            &[
+                (Tab::Browse, icons::TABLE, "Browse"),
+                (Tab::HuggingFace, icons::HUGGING, "Hugging Face"),
+                (Tab::Kaggle, icons::DATABASE, "Kaggle"),
+                (Tab::Pulled, icons::LIST_CHECKS, "Pulled"),
+            ],
+        );
+        ui.add_space(8.0);
+        if let Some((text, error)) = &self.notice {
+            ui.label(RichText::new(text).color(if *error {
+                theme::DANGER
+            } else {
+                theme::SUCCESS
+            }));
+        }
+        match self.tab {
+            Tab::Browse => self.browse(ui, root),
+            Tab::HuggingFace => self.hub(ui, root, false),
+            Tab::Kaggle => self.hub(ui, root, true),
+            Tab::Pulled => pulled(ui, root),
         }
     }
 }

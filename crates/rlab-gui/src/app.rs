@@ -3,19 +3,20 @@
 
 use egui::{RichText, Ui};
 
-use crate::agent::actions as agent_actions;
+use crate::agent;
+use crate::agent::actions;
 use crate::agent::limit_modal;
-use crate::agent::panel as agent_panel;
-use crate::flow::canvas as flow_canvas;
+use crate::flow::canvas;
 use crate::flow::inspector;
 use crate::flow::timeline;
 use crate::review::checks;
+use crate::runs;
 use crate::runs::monitor::Monitor;
-use crate::runs::panel as runs_panel;
 use crate::state::{RightTab, Studio};
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use crate::ui::window::ToolWindow;
 use crate::workspace::board;
 use crate::workspace::projects;
 use crate::workspace::top_bar;
@@ -39,15 +40,15 @@ impl eframe::App for StudioApp {
             .get_or_insert_with(|| Monitor::start(studio.root.clone(), ctx.clone()));
         let finished_runs = monitor.drain();
         for (card, run, code) in &finished_runs {
-            agent_actions::run_finished(studio, card, run, *code);
+            actions::run_finished(studio, card, run, *code);
         }
-        let agent_changed = agent_actions::pump_all(studio, &ctx);
+        let agent_changed = actions::pump_all(studio, &ctx);
         let files_changed =
             checks::update(studio, &ctx) || agent_changed || !finished_runs.is_empty();
         if files_changed || ui.input(|input| input.key_pressed(egui::Key::F5)) {
             studio.reload();
         }
-        agent_actions::drain_queue(studio, &ctx);
+        actions::drain_queue(studio, &ctx);
         let sweeps: Vec<String> = studio
             .project
             .iter()
@@ -63,7 +64,7 @@ impl eframe::App for StudioApp {
                 if let Some(prompt) = created.prompt {
                     studio.first_prompts.insert(created.card_id.clone(), prompt);
                 }
-                agent_actions::request_start(studio, &created.card_id, &ctx);
+                actions::request_start(studio, &created.card_id, &ctx);
             } else if let Some(prompt) = created.prompt {
                 studio.agent.first_prompt = prompt;
             }
@@ -177,7 +178,7 @@ fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
                         return;
                     };
                     let queued = studio.start_queue.contains(&card_id);
-                    let action = agent_panel::show(
+                    let action = agent::panel::show(
                         ui,
                         studio.live.get_mut(&card_id),
                         &mut studio.agent,
@@ -185,7 +186,7 @@ fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
                         queued,
                     );
                     if let Some(action) = action {
-                        agent_actions::apply(studio, &card_id, action, ctx);
+                        actions::apply(studio, &card_id, action, ctx);
                     }
                 }
                 RightTab::Step => {
@@ -207,7 +208,7 @@ fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
                         egui::ScrollArea::vertical()
                             .id_salt("runs-tab")
                             .show(ui, |ui| {
-                                runs_panel::show(ui, &studio.root, &card, &mut studio.runs_view);
+                                runs::panel::show(ui, &studio.root, &card, &mut studio.runs_view);
                             });
                     }
                 }
@@ -319,9 +320,7 @@ fn centre_flow(ui: &mut Ui, studio: &mut Studio) {
     let selected = studio.selection.step.as_deref();
     let clicked = egui::ScrollArea::vertical()
         .id_salt("flow")
-        .show(ui, |ui| {
-            flow_canvas::show(ui, &view.playbook, &nodes, selected)
-        })
+        .show(ui, |ui| canvas::show(ui, &view.playbook, &nodes, selected))
         .inner;
     if let Some(step) = clicked {
         studio.right_tab = RightTab::Step;

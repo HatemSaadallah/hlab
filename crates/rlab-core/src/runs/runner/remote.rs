@@ -1,0 +1,262 @@
+//! Runs on another machine over SSH, or as Slurm jobs submitted through a login node.
+//! Code goes over with rsync; logs, metrics and the exit code come back the same way.
+//! rlab uses the system `ssh` and `rsync`, so keys stay with OpenSSH.
+
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use super::{Runner, relative_dir, wrapped};
+use crate::error::{Error, Result};
+use crate::runs::record::{RunRecord, RunState};
+use crate::runs::targets::{self, Target};
+
+/// Folders never copied to a remote target.
+const SYNC_EXCLUDES: [&str; 5] = [
+    ".venv",
+    "artifacts",
+    ".git",
+    "research/.rlab",
+    "__pycache__",
+];
+
+/// A run on a machine reached over SSH.
+pub struct SshRunner {
+    host: String,
+    workdir: String,
+    env_setup: Option<String>,
+}
+
+/// A run submitted to Slurm; syncing and fetching work as for [`SshRunner`].
+pub struct SlurmRunner {
+    remote: SshRunner,
+    target: Target,
+}
+
+impl SshRunner {
+    pub fn new(name: &str, target: Target) -> Result<SshRunner> {
+        Ok(SshRunner {
+            host: target.host(name)?.to_string(),
+            workdir: target.workdir(name)?.trim_end_matches('/').to_string(),
+            env_setup: target.env_setup.clone(),
+        })
+    }
+
+    /// The project's folder on the remote machine.
+    fn project_dir(&self, root: &Path) -> String {
+        format!(
+            "{}/{}",
+            self.workdir,
+            crate::project::scaffold::package_name(root)
+        )
+    }
+
+    fn setup_prefix(&self) -> String {
+        self.env_setup
+            .as_deref()
+            .map(|setup| format!("{setup}; "))
+            .unwrap_or_default()
+    }
+
+    /// Copy the project (without environments, artifacts and git) to the remote machine.
+    fn push(&self, root: &Path) -> Result<String> {
+        let project = self.project_dir(root);
+        ssh(&self.host, &format!("mkdir -p {project}"))?;
+        let mut args = vec!["-az".to_string()];
+        args.extend(
+            SYNC_EXCLUDES
+                .iter()
+                .map(|exclude| format!("--exclude={exclude}")),
+        );
+        args.push(format!("{}/", root.display()));
+        args.push(format!("{}:{project}/", self.host));
+        rsync(&args)?;
+        Ok(project)
+    }
+
+    /// Bring a run's folder (log, metrics, exit code) back into the project.
+    fn fetch(&self, root: &Path, run: &RunRecord) -> Result<()> {
+        let Some(remote) = &run.remote_dir else {
+            return Ok(());
+        };
+        let local = run.dir(root);
+        rsync(&[
+            "-az".to_string(),
+            format!("{}:{remote}/", self.host),
+            format!("{}/", local.display()),
+        ])
+    }
+}
+
+impl Runner for SshRunner {
+    fn launch(&self, root: &Path, run: &mut RunRecord) -> Result<()> {
+        let project = self.push(root)?;
+        let dir = relative_dir(run);
+        let script = wrapped(run, &dir).replace('\'', "'\\''");
+        let command = format!(
+            "cd {project} && mkdir -p {dir} && {}nohup bash -c '{script}' > /dev/null 2>&1 &",
+            self.setup_prefix()
+        );
+        ssh(&self.host, &command)?;
+        run.remote_dir = Some(format!("{project}/{dir}"));
+        Ok(())
+    }
+
+    fn refresh(&self, root: &Path, run: &RunRecord) -> Result<RunState> {
+        self.fetch(root, run)?;
+        Ok(run.local_state(root))
+    }
+
+    fn cancel(&self, _root: &Path, run: &RunRecord) -> Result<()> {
+        let pattern = format!("RLAB_CARD={} RLAB_RUN={} ", run.card, run.run);
+        ssh(&self.host, &format!("pkill -f '{pattern}'")).map(|_| ())
+    }
+}
+
+impl SlurmRunner {
+    pub fn new(name: &str, target: Target) -> Result<SlurmRunner> {
+        Ok(SlurmRunner {
+            remote: SshRunner::new(name, target.clone())?,
+            target,
+        })
+    }
+
+    /// The batch script: `#SBATCH` options from the target, then the wrapped run.
+    fn batch_script(&self, project: &str, run: &RunRecord, dir: &str) -> String {
+        let job = format!("{}-{}", run.card, run.run);
+        let header = targets::sbatch_header(&self.target, &job, &format!("{dir}/slurm.txt"));
+        format!(
+            "{header}\ncd {project}\n{}\n{}\n",
+            self.remote.setup_prefix(),
+            wrapped(run, dir)
+        )
+    }
+}
+
+impl Runner for SlurmRunner {
+    fn launch(&self, root: &Path, run: &mut RunRecord) -> Result<()> {
+        let project = self.remote.project_dir(root);
+        let dir = relative_dir(run);
+        let script_path = run.dir(root).join("job.sbatch");
+        let script = self.batch_script(&project, run, &dir);
+        std::fs::write(&script_path, script).map_err(|source| Error::Io {
+            path: script_path.clone(),
+            source,
+        })?;
+        self.remote.push(root)?;
+        let submitted = ssh(
+            &self.remote.host,
+            &format!("cd {project} && sbatch --parsable {dir}/job.sbatch"),
+        )?;
+        run.job_id = Some(
+            submitted
+                .trim()
+                .split(';')
+                .next()
+                .unwrap_or_default()
+                .to_string(),
+        );
+        run.remote_dir = Some(format!("{project}/{dir}"));
+        Ok(())
+    }
+
+    /// A job that left the queue without writing an exit code was killed or never started.
+    fn refresh(&self, root: &Path, run: &RunRecord) -> Result<RunState> {
+        let state = self.remote.refresh(root, run)?;
+        let (RunState::Running, Some(job)) = (state, &run.job_id) else {
+            return Ok(state);
+        };
+        let queued = ssh(&self.remote.host, &format!("squeue -h -j {job} -o %T"))?;
+        Ok(if queued.trim().is_empty() {
+            RunState::Finished(-1)
+        } else {
+            RunState::Running
+        })
+    }
+
+    fn cancel(&self, _root: &Path, run: &RunRecord) -> Result<()> {
+        let Some(job) = &run.job_id else {
+            return Err(Error::Config(format!("{} has no Slurm job id", run.run)));
+        };
+        ssh(&self.remote.host, &format!("scancel {job}")).map(|_| ())
+    }
+}
+
+pub fn ssh(host: &str, command: &str) -> Result<String> {
+    let output = Command::new("ssh")
+        .args(["-o", "BatchMode=yes", host, command])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|source| Error::Io {
+            path: "ssh".into(),
+            source,
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(Error::Config(format!(
+            "ssh {host} failed: {}",
+            stderr.trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+fn rsync(args: &[String]) -> Result<()> {
+    let status = Command::new("rsync")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()
+        .map_err(|source| Error::Io {
+            path: "rsync".into(),
+            source,
+        })?;
+    if !status.success() {
+        return Err(Error::Config(format!("rsync exited with {status}")));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runs::record::RunKind;
+    use crate::runs::targets::TargetKind;
+
+    #[test]
+    fn slurm_batch_script_has_options_setup_and_the_run() {
+        let target = Target {
+            kind: TargetKind::Slurm,
+            host: Some("login".into()),
+            workdir: Some("/work/me".into()),
+            env_setup: Some("module load cuda".into()),
+            gres: Some("gpu:1".into()),
+            ..Target::default()
+        };
+        let runner = SlurmRunner::new("hpc", target).unwrap();
+        let run = RunRecord {
+            run: "r1".into(),
+            card: "e1".into(),
+            kind: RunKind::Full,
+            target: "hpc".into(),
+            started_ms: 0,
+            job_id: None,
+            remote_dir: None,
+            environment: serde_json::Value::Null,
+            config_hash: None,
+        };
+        let script = runner.batch_script("/work/me/proj", &run, "research/experiments/e1/runs/r1");
+        assert!(script.starts_with("#!/bin/bash"));
+        assert!(script.contains("#SBATCH --gres=gpu:1"));
+        assert!(script.contains("module load cuda"));
+        assert!(script.contains("RLAB_RUN=r1"));
+    }
+
+    #[test]
+    fn ssh_target_without_host_is_refused() {
+        let target = Target {
+            kind: TargetKind::Ssh,
+            ..Target::default()
+        };
+        assert!(SshRunner::new("box", target).is_err());
+    }
+}

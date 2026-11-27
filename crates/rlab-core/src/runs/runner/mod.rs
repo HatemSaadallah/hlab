@@ -1,0 +1,172 @@
+//! Starting runs and following them, on any target.
+//!
+//! A run executes the card's `run.sh` with these variables set:
+//! `RLAB_CARD`, `RLAB_RUN`, `RLAB_RUN_DIR`, `RLAB_METRICS` (where to write metrics) and,
+//! for smoke runs, `RLAB_SMOKE=1` (the script should stop after a few steps).
+//! The run writes its exit code to `exit_code` in the run folder when it ends.
+//!
+//! Each kind of target is a [`Runner`]: [`LocalRunner`], [`SshRunner`] and
+//! [`SlurmRunner`]. [`start`], [`refresh`] and [`cancel`] pick the right one.
+
+mod local;
+mod remote;
+
+use std::path::Path;
+
+pub use local::LocalRunner;
+pub use remote::{SlurmRunner, SshRunner, ssh};
+
+use super::env::capture;
+use super::record::{self, RunKind, RunRecord, RunState};
+use super::targets::{self, TargetKind};
+use crate::error::{Error, Result};
+
+/// Somewhere runs execute.
+pub trait Runner {
+    /// Start `run` detached. Remote runners record where it runs (`remote_dir`, `job_id`).
+    fn launch(&self, root: &Path, run: &mut RunRecord) -> Result<()>;
+
+    /// Bring the run's files back if it runs elsewhere, and report its state.
+    fn refresh(&self, root: &Path, run: &RunRecord) -> Result<RunState>;
+
+    /// Stop the run.
+    fn cancel(&self, root: &Path, run: &RunRecord) -> Result<()>;
+}
+
+/// The runner for a named target (`local`, or one from targets.toml).
+pub fn runner_for(root: &Path, target_name: &str) -> Result<Box<dyn Runner>> {
+    let target = targets::find(root, target_name)?;
+    Ok(match target.kind {
+        TargetKind::Local => Box::new(LocalRunner),
+        TargetKind::Ssh => Box::new(SshRunner::new(target_name, target)?),
+        TargetKind::Slurm => Box::new(SlurmRunner::new(target_name, target)?),
+    })
+}
+
+pub fn run_script(card_id: &str) -> String {
+    format!("research/experiments/{card_id}/run.sh")
+}
+
+pub fn start(root: &Path, card_id: &str, target_name: &str, kind: RunKind) -> Result<RunRecord> {
+    if !root.join(run_script(card_id)).exists() {
+        return Err(Error::Config(format!(
+            "{} does not exist",
+            run_script(card_id)
+        )));
+    }
+    let runner = runner_for(root, target_name)?;
+    super::budget::check(root, card_id)?;
+    let mut run = RunRecord {
+        run: record::next_id(root, card_id)?,
+        card: card_id.to_string(),
+        kind,
+        target: target_name.to_string(),
+        started_ms: record::now_ms(),
+        job_id: None,
+        remote_dir: None,
+        environment: capture(root),
+        config_hash: config_hash(root, card_id),
+    };
+    run.save(root)?;
+    runner.launch(root, &mut run)?;
+    run.save(root)?;
+    Ok(run)
+}
+
+pub fn refresh(root: &Path, run: &RunRecord) -> Result<RunState> {
+    runner_for(root, &run.target)?.refresh(root, run)
+}
+
+pub fn cancel(root: &Path, run: &RunRecord) -> Result<()> {
+    runner_for(root, &run.target)?.cancel(root, run)
+}
+
+/// One hash over the card's config and run script, so repeats of a run can be found.
+pub fn config_hash(root: &Path, card_id: &str) -> Option<String> {
+    let dir = root.join("research/experiments").join(card_id);
+    let parts: Vec<String> = ["config.yaml", "run.sh"]
+        .iter()
+        .filter_map(|name| crate::workflow::hash_file(&dir.join(name)).ok())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(":"))
+}
+
+/// The shell command that runs the script and records its exit code.
+/// `dir` is the run folder relative to the project root on the machine running it.
+fn wrapped(run: &RunRecord, dir: &str) -> String {
+    let smoke = if run.kind == RunKind::Smoke {
+        "RLAB_SMOKE=1 "
+    } else {
+        ""
+    };
+    format!(
+        "export RLAB_CARD={card} RLAB_RUN={id} RLAB_RUN_DIR=\"$PWD/{dir}\" RLAB_METRICS=\"$PWD/{dir}/metrics.jsonl\"; \
+         {smoke}bash {script} > {dir}/log.txt 2>&1; echo $? > {dir}/exit_code",
+        card = run.card,
+        id = run.run,
+        script = run_script(&run.card),
+    )
+}
+
+/// The run folder relative to the project root.
+fn relative_dir(run: &RunRecord) -> String {
+    format!("research/experiments/{}/runs/{}", run.card, run.run)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(root: &Path, relative: &str, text: &str) {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn wait_for_finish(root: &Path, run: &RunRecord) -> RunState {
+        for _ in 0..100 {
+            if let RunState::Finished(code) = run.local_state(root) {
+                return RunState::Finished(code);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        RunState::Running
+    }
+
+    #[test]
+    fn local_run_writes_log_metrics_and_exit_code() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = "echo started\necho '{\"step\": 1, \"loss\": 0.5}' >> \"$RLAB_METRICS\"\necho \"smoke=$RLAB_SMOKE\"\n";
+        write(dir.path(), &run_script("e0001"), script);
+        let run = start(dir.path(), "e0001", targets::LOCAL, RunKind::Smoke).unwrap();
+        assert_eq!(run.run, "r1");
+        assert_eq!(wait_for_finish(dir.path(), &run), RunState::Finished(0));
+        let log = std::fs::read_to_string(run.dir(dir.path()).join("log.txt")).unwrap();
+        assert!(log.contains("smoke=1"));
+        let metrics = std::fs::read_to_string(run.dir(dir.path()).join("metrics.jsonl")).unwrap();
+        assert!(metrics.contains("\"loss\": 0.5"));
+    }
+
+    #[test]
+    fn failing_script_records_its_exit_code() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), &run_script("e0001"), "exit 3\n");
+        let run = start(dir.path(), "e0001", targets::LOCAL, RunKind::Full).unwrap();
+        assert_eq!(wait_for_finish(dir.path(), &run), RunState::Finished(3));
+        let second = start(dir.path(), "e0001", targets::LOCAL, RunKind::Full).unwrap();
+        assert_eq!(second.run, "r2");
+    }
+
+    #[test]
+    fn missing_run_script_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(start(dir.path(), "e0001", targets::LOCAL, RunKind::Full).is_err());
+    }
+
+    #[test]
+    fn local_target_gets_the_local_runner() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(runner_for(dir.path(), targets::LOCAL).is_ok());
+        assert!(runner_for(dir.path(), "nowhere").is_err());
+    }
+}

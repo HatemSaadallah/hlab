@@ -10,6 +10,7 @@ use rlab_core::project::playbook::{self, Playbook, Step, StepKind};
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use crate::ui::window::ToolWindow;
 
 const KINDS: [StepKind; 5] = [
     StepKind::Work,
@@ -76,27 +77,6 @@ pub struct PlaybookEditor {
 }
 
 impl PlaybookEditor {
-    pub fn show(&mut self, ctx: &egui::Context, root: &Path) {
-        if !self.open {
-            return;
-        }
-        let mut open = self.open;
-        egui::Window::new(format!("{}  Playbooks", icons::SLIDERS))
-            .open(&mut open)
-            .default_size([980.0, 680.0])
-            .show(ctx, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(190.0);
-                        self.list(ui, root);
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| self.form(ui, root));
-                });
-            });
-        self.open = open;
-    }
-
     fn list(&mut self, ui: &mut Ui, root: &Path) {
         kit::section_label(ui, "Playbooks");
         let research = root.join("research");
@@ -374,4 +354,29 @@ fn step_details(ui: &mut Ui, index: usize, edit: &mut EditStep) {
                 }
             });
     });
+}
+
+impl ToolWindow for PlaybookEditor {
+    fn title(&self) -> String {
+        format!("{}  Playbooks", icons::SLIDERS)
+    }
+
+    fn default_size(&self) -> [f32; 2] {
+        [980.0, 680.0]
+    }
+
+    fn open_flag(&mut self) -> &mut bool {
+        &mut self.open
+    }
+
+    fn body(&mut self, ui: &mut Ui, root: &Path) {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(190.0);
+                self.list(ui, root);
+            });
+            ui.separator();
+            ui.vertical(|ui| self.form(ui, root));
+        });
+    }
 }

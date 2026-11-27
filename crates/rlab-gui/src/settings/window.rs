@@ -6,6 +6,7 @@ use egui::{RichText, Ui};
 use rlab_core::project::rules;
 
 use crate::ui::theme;
+use crate::ui::window::ToolWindow;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum Tab {
@@ -40,57 +41,6 @@ impl Settings {
         self.project_toml = read(&root.join("research/rlab.toml"));
         self.targets_toml = read(&rlab_core::runs::targets::project_targets_path(root));
         self.loaded = true;
-    }
-
-    pub fn show(&mut self, ctx: &egui::Context, root: &Path) {
-        if !self.open {
-            self.loaded = false;
-            return;
-        }
-        if !self.loaded {
-            self.load(root);
-        }
-        let mut open = self.open;
-        egui::Window::new("Settings")
-            .open(&mut open)
-            .default_size([720.0, 560.0])
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.tab, Tab::Agent, "Agent");
-                    ui.selectable_value(&mut self.tab, Tab::Project, "Project (rlab.toml)");
-                    ui.selectable_value(&mut self.tab, Tab::Targets, "Compute targets");
-                    ui.selectable_value(&mut self.tab, Tab::Rules, "Rules");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let commit = crate::ui::kit::button(ui, crate::ui::icons::GIT_COMMIT, "Commit settings")
-                            .on_hover_text("Commit the project's shared settings so they sync");
-                        if commit.clicked() {
-                            self.message = Some(commit_settings(root));
-                        }
-                    });
-                });
-                ui.separator();
-                match self.tab {
-                    Tab::Agent => {
-                        egui::ScrollArea::vertical()
-                            .id_salt("agent-settings")
-                            .show(ui, |ui| self.agent.show(ui, root));
-                    }
-                    Tab::Project => self.toml_editor(ui, root.join("research/rlab.toml"), true),
-                    Tab::Targets => {
-                        ui.label(crate::ui::kit::muted("Shared with the project. Your personal targets in ~/.config/rlab/targets.toml are also available; the project wins on a name clash.").size(11.5));
-                        self.toml_editor(ui, rlab_core::runs::targets::project_targets_path(root), false);
-                    }
-                    Tab::Rules => self.rules(ui, root),
-                }
-                if let Some((text, error)) = &self.message {
-                    ui.label(RichText::new(text).color(if *error {
-                        theme::RED
-                    } else {
-                        theme::GREEN
-                    }));
-                }
-            });
-        self.open = open;
     }
 
     fn toml_editor(&mut self, ui: &mut Ui, path: PathBuf, project: bool) {
@@ -194,5 +144,67 @@ fn commit_settings(root: &Path) -> (String, bool) {
             false,
         ),
         Err(err) => (err.to_string(), true),
+    }
+}
+
+impl ToolWindow for Settings {
+    fn title(&self) -> String {
+        format!("{}  Settings", crate::ui::icons::GEAR)
+    }
+
+    fn default_size(&self) -> [f32; 2] {
+        [760.0, 640.0]
+    }
+
+    fn open_flag(&mut self) -> &mut bool {
+        &mut self.open
+    }
+
+    fn prepare(&mut self, root: &Path) {
+        if !self.loaded {
+            self.load(root);
+        }
+    }
+
+    fn closed(&mut self) {
+        self.loaded = false;
+    }
+
+    fn body(&mut self, ui: &mut Ui, root: &Path) {
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.tab, Tab::Agent, "Agent");
+            ui.selectable_value(&mut self.tab, Tab::Project, "Project (rlab.toml)");
+            ui.selectable_value(&mut self.tab, Tab::Targets, "Compute targets");
+            ui.selectable_value(&mut self.tab, Tab::Rules, "Rules");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let commit =
+                    crate::ui::kit::button(ui, crate::ui::icons::GIT_COMMIT, "Commit settings")
+                        .on_hover_text("Commit the project's shared settings so they sync");
+                if commit.clicked() {
+                    self.message = Some(commit_settings(root));
+                }
+            });
+        });
+        ui.separator();
+        match self.tab {
+            Tab::Agent => {
+                egui::ScrollArea::vertical()
+                    .id_salt("agent-settings")
+                    .show(ui, |ui| self.agent.show(ui, root));
+            }
+            Tab::Project => self.toml_editor(ui, root.join("research/rlab.toml"), true),
+            Tab::Targets => {
+                ui.label(crate::ui::kit::muted("Shared with the project. Your personal targets in ~/.config/rlab/targets.toml are also available; the project wins on a name clash.").size(11.5));
+                self.toml_editor(
+                    ui,
+                    rlab_core::runs::targets::project_targets_path(root),
+                    false,
+                );
+            }
+            Tab::Rules => self.rules(ui, root),
+        }
+        if let Some((text, error)) = &self.message {
+            ui.label(RichText::new(text).color(if *error { theme::RED } else { theme::GREEN }));
+        }
     }
 }

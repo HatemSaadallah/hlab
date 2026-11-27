@@ -37,84 +37,117 @@ impl CheckFiles {
     }
 }
 
-pub fn run(
-    name: &str,
-    config: &CheckerConfig,
-    root: &Path,
-    card_id: &str,
-    files: &CheckFiles,
-) -> Result<Verdict> {
-    let failed = |reason: String| Error::Checker {
-        name: name.to_string(),
-        reason,
-    };
-    let prompt = std::fs::read_to_string(&files.prompt).map_err(|err| failed(err.to_string()))?;
-    let answer_path = files.dir.join(format!("{name}.answer.json"));
-    let mut command = match config.backend {
-        Backend::Codex => codex(config, root, files, &answer_path, &prompt),
-        Backend::Claude => claude(config, root, files, &prompt),
-        Backend::Command => custom(config, root, card_id, files)
-            .ok_or_else(|| failed("`command` is empty".into()))?,
-    };
-    let timeout = Duration::from_secs(config.timeout_min * 60);
-    let stdout = run_with_timeout(&mut command, timeout).map_err(failed)?;
-    let answer = match config.backend {
-        Backend::Codex => std::fs::read_to_string(&answer_path)
-            .map_err(|err| failed(format!("no answer file: {err}")))?,
-        Backend::Claude => claude_answer(&stdout).map_err(failed)?,
-        Backend::Command => stdout,
-    };
-    serde_json::from_str(answer.trim())
-        .map_err(|err| failed(format!("verdict is not valid JSON: {err}")))
+/// What one review needs: who is reviewing, where, and the prompt and schema files.
+pub struct Job<'a> {
+    pub name: &'a str,
+    pub root: &'a Path,
+    pub card_id: &'a str,
+    pub files: &'a CheckFiles,
+    pub prompt: String,
 }
 
-fn codex(
-    config: &CheckerConfig,
-    root: &Path,
-    files: &CheckFiles,
-    answer: &Path,
-    prompt: &str,
-) -> Command {
-    let mut command = Command::new("codex");
-    command
-        .arg("exec")
-        .args([
-            "--sandbox",
-            "read-only",
-            "--skip-git-repo-check",
-            "--ephemeral",
-        ])
-        .arg("-C")
-        .arg(root)
-        .arg("--output-schema")
-        .arg(&files.schema)
-        .arg("-o")
-        .arg(answer);
-    if let Some(model) = &config.model {
-        command.args(["-m", model]);
+impl Job<'_> {
+    /// Where a backend that writes its answer to a file puts it.
+    pub fn answer_path(&self) -> std::path::PathBuf {
+        self.files.dir.join(format!("{}.answer.json", self.name))
     }
-    command.arg(prompt);
-    command
 }
 
-fn claude(config: &CheckerConfig, root: &Path, files: &CheckFiles, prompt: &str) -> Command {
-    let schema = std::fs::read_to_string(&files.schema).unwrap_or_default();
-    let mut command = Command::new("claude");
-    command
-        .current_dir(root)
-        .args([
-            "-p",
-            "--output-format",
-            "json",
-            "--allowed-tools",
-            "Read,Grep,Glob",
-        ])
-        .args(["--permission-prompts", "none", "--json-schema", &schema]);
-    if let Some(model) = &config.model {
-        command.args(["--model", model]);
+/// One kind of reviewer. A backend builds the command that reviews the card read-only,
+/// and turns what the command produced into verdict JSON.
+pub trait Checker {
+    fn command(&self, job: &Job) -> std::result::Result<Command, String>;
+    fn answer(&self, job: &Job, stdout: String) -> std::result::Result<String, String>;
+}
+
+/// Codex in a read-only sandbox, with its answer held to the verdict schema.
+pub struct CodexChecker {
+    pub model: Option<String>,
+}
+
+/// Claude Code in print mode with read-only tools.
+pub struct ClaudeChecker {
+    pub model: Option<String>,
+}
+
+/// Any program that prints verdict JSON; it gets the prompt and schema paths in its
+/// environment (`RLAB_CHECK_PROMPT`, `RLAB_CHECK_SCHEMA`).
+pub struct CommandChecker {
+    pub command: Vec<String>,
+}
+
+impl Checker for CodexChecker {
+    fn command(&self, job: &Job) -> std::result::Result<Command, String> {
+        let mut command = Command::new("codex");
+        command
+            .arg("exec")
+            .args([
+                "--sandbox",
+                "read-only",
+                "--skip-git-repo-check",
+                "--ephemeral",
+            ])
+            .arg("-C")
+            .arg(job.root)
+            .arg("--output-schema")
+            .arg(&job.files.schema)
+            .arg("-o")
+            .arg(job.answer_path());
+        if let Some(model) = &self.model {
+            command.args(["-m", model]);
+        }
+        command.arg(&job.prompt);
+        Ok(command)
     }
-    command.arg(prompt);
-    command
+
+    fn answer(&self, job: &Job, _stdout: String) -> std::result::Result<String, String> {
+        std::fs::read_to_string(job.answer_path()).map_err(|err| format!("no answer file: {err}"))
+    }
+}
+
+impl Checker for ClaudeChecker {
+    fn command(&self, job: &Job) -> std::result::Result<Command, String> {
+        let schema = std::fs::read_to_string(&job.files.schema).map_err(|err| err.to_string())?;
+        let mut command = Command::new("claude");
+        command
+            .current_dir(job.root)
+            .args([
+                "-p",
+                "--output-format",
+                "json",
+                "--allowed-tools",
+                "Read,Grep,Glob",
+            ])
+            .args(["--permission-prompts", "none", "--json-schema", &schema]);
+        if let Some(model) = &self.model {
+            command.args(["--model", model]);
+        }
+        command.arg(&job.prompt);
+        Ok(command)
+    }
+
+    fn answer(&self, _job: &Job, stdout: String) -> std::result::Result<String, String> {
+        claude_answer(&stdout)
+    }
+}
+
+impl Checker for CommandChecker {
+    fn command(&self, job: &Job) -> std::result::Result<Command, String> {
+        let (program, args) = self.command.split_first().ok_or("`command` is empty")?;
+        let mut command = Command::new(program);
+        command
+            .args(args)
+            .current_dir(job.root)
+            .env("RLAB_PROJECT", job.root)
+            .env("RLAB_CARD", job.card_id)
+            .env("RLAB_CHECK_PROMPT", &job.files.prompt)
+            .env("RLAB_CHECK_SCHEMA", &job.files.schema);
+        Ok(command)
+    }
+
+    fn answer(&self, _job: &Job, stdout: String) -> std::result::Result<String, String> {
+        Ok(stdout)
+    }
 }
 
 /// Claude Code prints one JSON result; the verdict is its structured output, or its text.
@@ -136,22 +169,49 @@ fn claude_answer(stdout: &str) -> std::result::Result<String, String> {
         .ok_or_else(|| "no result in output".to_string())
 }
 
-fn custom(
+/// The reviewer a checker's settings describe.
+pub fn checker_for(config: &CheckerConfig) -> Box<dyn Checker> {
+    match config.backend {
+        Backend::Codex => Box::new(CodexChecker {
+            model: config.model.clone(),
+        }),
+        Backend::Claude => Box::new(ClaudeChecker {
+            model: config.model.clone(),
+        }),
+        Backend::Command => Box::new(CommandChecker {
+            command: config.command.clone(),
+        }),
+    }
+}
+
+/// Run one checker to a verdict. A checker that cannot run, times out or answers
+/// with something that is not a verdict is an error, never a failed review.
+pub fn run(
+    name: &str,
     config: &CheckerConfig,
     root: &Path,
     card_id: &str,
     files: &CheckFiles,
-) -> Option<Command> {
-    let (program, args) = config.command.split_first()?;
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .current_dir(root)
-        .env("RLAB_PROJECT", root)
-        .env("RLAB_CARD", card_id)
-        .env("RLAB_CHECK_PROMPT", &files.prompt)
-        .env("RLAB_CHECK_SCHEMA", &files.schema);
-    Some(command)
+) -> Result<Verdict> {
+    let failed = |reason: String| Error::Checker {
+        name: name.to_string(),
+        reason,
+    };
+    let prompt = std::fs::read_to_string(&files.prompt).map_err(|err| failed(err.to_string()))?;
+    let job = Job {
+        name,
+        root,
+        card_id,
+        files,
+        prompt,
+    };
+    let checker = checker_for(config);
+    let mut command = checker.command(&job).map_err(failed)?;
+    let timeout = Duration::from_secs(config.timeout_min * 60);
+    let stdout = run_with_timeout(&mut command, timeout).map_err(failed)?;
+    let answer = checker.answer(&job, stdout).map_err(failed)?;
+    serde_json::from_str(answer.trim())
+        .map_err(|err| failed(format!("verdict is not valid JSON: {err}")))
 }
 
 /// Run to completion with stdin closed (Codex waits on stdin otherwise) and return

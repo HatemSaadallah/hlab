@@ -11,8 +11,10 @@ use std::process::{Command, Stdio};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod hubs;
 mod search;
 
+pub use hubs::{HubClient, HuggingFace, Kaggle, Provenance, client_for};
 pub use search::{search_hf, search_kaggle};
 
 use crate::error::{Error, Result};
@@ -173,7 +175,9 @@ fn license_from_tags(item: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Download into `data/<name>` (datasets) or `models/<name>` (models) and record it.
+/// Whether each hub's own sign-in is set up. Neither token is read by rlab.
+/// Download into `data/<name>` (datasets) or `models/<name>` (models) through the
+/// source's hub, and record what was pulled.
 pub fn pull(root: &Path, source: &SourceRef, asset: Asset) -> Result<Pulled> {
     let folder = match asset {
         Asset::Dataset => "data",
@@ -181,108 +185,25 @@ pub fn pull(root: &Path, source: &SourceRef, asset: Asset) -> Result<Pulled> {
     };
     let relative = format!("{folder}/{}", source.local_name());
     let dest = root.join(&relative);
-    std::fs::create_dir_all(&dest).map_err(|source| Error::Io {
+    std::fs::create_dir_all(&dest).map_err(|io| Error::Io {
         path: dest.clone(),
-        source,
+        source: io,
     })?;
-    let dest_text = dest.display().to_string();
-    let (revision, license) = match source.hub {
-        Hub::HuggingFace => {
-            let repo_type = match asset {
-                Asset::Dataset => "dataset",
-                Asset::Model => "model",
-            };
-            let args = [
-                "--from",
-                "huggingface_hub",
-                "hf",
-                "download",
-                &source.repo,
-                "--repo-type",
-                repo_type,
-                "--local-dir",
-                &dest_text,
-            ];
-            run("uvx", &args, root)?;
-            let info = http_json(&format!(
-                "https://huggingface.co/api/{}/{}",
-                hf_kind(asset),
-                source.repo
-            ))?;
-            (
-                info["sha"].as_str().map(str::to_string),
-                license_from_tags(&info),
-            )
-        }
-        Hub::Kaggle => {
-            if asset == Asset::Model {
-                return Err(Error::Config(
-                    "Kaggle pulls are datasets; use hf: for models".to_string(),
-                ));
-            }
-            run(
-                "uvx",
-                &[
-                    "kaggle",
-                    "datasets",
-                    "download",
-                    "-d",
-                    &source.repo,
-                    "-p",
-                    &dest_text,
-                    "--unzip",
-                ],
-                root,
-            )?;
-            (None, kaggle_license(root, &source.repo))
-        }
-    };
-    let prefix = match source.hub {
-        Hub::HuggingFace => "hf",
-        Hub::Kaggle => "kaggle",
-    };
+    let client = client_for(source.hub);
+    let provenance = client.download(root, &source.repo, asset, &dest)?;
     let entry = Pulled {
         name: source.local_name(),
-        source: format!("{prefix}:{}", source.repo),
+        source: format!("{}:{}", client.prefix(), source.repo),
         asset,
         path: relative,
-        revision,
-        license,
+        revision: provenance.revision,
+        license: provenance.license,
         pulled_at_ms: crate::runs::record::now_ms(),
     };
     register(root, entry.clone())?;
     Ok(entry)
 }
 
-/// The licence named in Kaggle's metadata for a dataset, if it can be fetched.
-fn kaggle_license(root: &Path, repo: &str) -> Option<String> {
-    let dir = tempfile_dir(root)?;
-    run(
-        "uvx",
-        &[
-            "kaggle",
-            "datasets",
-            "metadata",
-            repo,
-            "-p",
-            &dir.display().to_string(),
-        ],
-        root,
-    )
-    .ok()?;
-    let text = std::fs::read_to_string(dir.join("dataset-metadata.json")).ok()?;
-    let _ = std::fs::remove_dir_all(&dir);
-    let metadata: Value = serde_json::from_str(&text).ok()?;
-    metadata["licenses"][0]["name"].as_str().map(str::to_string)
-}
-
-fn tempfile_dir(root: &Path) -> Option<PathBuf> {
-    let dir = root.join("research/.rlab/kaggle-metadata");
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
-}
-
-/// Whether each hub's own sign-in is set up. Neither token is read by rlab.
 pub fn hf_signed_in() -> Option<String> {
     let output = run(
         "uvx",

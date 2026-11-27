@@ -3,7 +3,7 @@
 
 use egui::{RichText, Ui};
 
-use crate::agent::actions as agent_actions;
+use crate::agent::actions;
 use crate::agent::live::unix_now;
 use crate::agent::panel::{Action, MODELS};
 use crate::state::Studio;
@@ -48,7 +48,7 @@ pub fn show(studio: &mut Studio, ctx: &egui::Context) {
             action = choices(ui, studio, resets_at > 0);
         });
     if let Some(action) = action {
-        agent_actions::apply(studio, &card_id, action, ctx);
+        actions::apply(studio, &card_id, action, ctx);
     }
     if !open && let Some(live) = studio.live.get_mut(&card_id) {
         live.limit_dismissed = true;

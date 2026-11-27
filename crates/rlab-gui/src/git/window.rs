@@ -10,6 +10,7 @@ use rlab_core::git::{self, Commit, FileChange, Status};
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use crate::ui::window::ToolWindow;
 
 const DIFF_LINES: usize = 3000;
 
@@ -57,22 +58,6 @@ impl GitWindow {
             .iter()
             .find(|change| change.path == path)
             .cloned()
-    }
-
-    pub fn show(&mut self, ctx: &egui::Context, root: &Path) {
-        if !self.open {
-            return;
-        }
-        if self.status.is_none() {
-            self.refresh(root);
-        }
-        self.collect_remote(root);
-        let mut open = self.open;
-        egui::Window::new(format!("{}  Git", icons::GIT_BRANCH))
-            .open(&mut open)
-            .default_size([980.0, 620.0])
-            .show(ctx, |ui| self.contents(ui, root));
-        self.open = open;
     }
 
     fn contents(&mut self, ui: &mut Ui, root: &Path) {
@@ -346,5 +331,30 @@ fn diff_line(line: &str) -> RichText {
         text.color(theme::ACCENT)
     } else {
         text.color(theme::TEXT_SECONDARY)
+    }
+}
+
+impl ToolWindow for GitWindow {
+    fn title(&self) -> String {
+        format!("{}  Git", icons::GIT_BRANCH)
+    }
+
+    fn default_size(&self) -> [f32; 2] {
+        [980.0, 620.0]
+    }
+
+    fn open_flag(&mut self) -> &mut bool {
+        &mut self.open
+    }
+
+    fn prepare(&mut self, root: &Path) {
+        if self.status.is_none() {
+            self.refresh(root);
+        }
+        self.collect_remote(root);
+    }
+
+    fn body(&mut self, ui: &mut Ui, root: &Path) {
+        self.contents(ui, root);
     }
 }
