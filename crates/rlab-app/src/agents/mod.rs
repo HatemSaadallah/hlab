@@ -22,6 +22,9 @@ const CONTINUE: &str = "Continue where you left off.";
 /// Margin after the reported reset time before resuming.
 const SNOOZE_MARGIN_SECS: u64 = 60;
 
+/// The agent id of the project lead, the agent behind the project chat.
+pub const LEAD_ID: &str = "lead";
+
 /// Something the researcher asked the card's agent to do.
 #[derive(Clone)]
 pub enum AgentCommand {

@@ -14,6 +14,7 @@ mod limit;
 mod menus;
 mod pickers;
 mod plan_review;
+mod question_popup;
 mod settings;
 mod tray;
 
@@ -52,6 +53,7 @@ struct Studio {
     graph_view: graph::GraphView,
     git: git_view::GitPanel,
     log_view: decision_log_view::DecisionLogView,
+    question: question_popup::QuestionPopup,
     menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
     /// Keeps menu actions routed to the studio when no input has focus.
     focus: FocusHandle,
@@ -139,6 +141,7 @@ impl Studio {
             graph_view: graph::GraphView::default(),
             git: git_view::GitPanel::new(window, cx),
             log_view: decision_log_view::DecisionLogView::default(),
+            question: question_popup::QuestionPopup::new(window, cx),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
             tray_icon: None,
@@ -559,6 +562,10 @@ impl Render for Studio {
                             }),
                         )),
                 );
+        }
+        // An agent's question pops up over everything, whichever card is selected.
+        if let Some(popup) = self.question_popup(cx) {
+            layout = layout.child(popup);
         }
         layout
     }
