@@ -110,11 +110,8 @@ impl Studio {
             cx.notify();
         }))
         .on_action(cx.listener(|studio, _: &OpenDecisionLog, _, cx| {
-            let log = rlab_core::project::decisions::path(&studio.workspace.root);
-            match rlab_core::project::decisions::ensure(&studio.workspace.root) {
-                Ok(()) => cx.open_with_system(&log),
-                Err(err) => studio.workspace.error = Some(err.to_string()),
-            }
+            studio.inspector.show_decision_log();
+            studio.log_view.invalidate();
             cx.notify();
         }))
         .on_action(cx.listener(|studio, _: &AbandonWorkflow, _, cx| {

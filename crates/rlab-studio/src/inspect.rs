@@ -26,12 +26,20 @@ enum Tab {
     Runs,
     Review,
     Git,
+    DecisionLog,
 }
 
 #[derive(Default)]
 pub struct Inspector {
     tab: Tab,
     runs: Option<RunSnapshot>,
+}
+
+impl Inspector {
+    /// Switch to the Decision log tab (Workflow > Open Decision Log).
+    pub fn show_decision_log(&mut self) {
+        self.tab = Tab::DecisionLog;
+    }
 }
 
 struct RunSnapshot {
@@ -127,6 +135,7 @@ impl Studio {
             (Tab::Runs, "Runs"),
             (Tab::Review, "Review"),
             (Tab::Git, "Git"),
+            (Tab::DecisionLog, "Decision log"),
         ] {
             let button = Button::new(title).label(title);
             let button = if tab == self.inspector.tab {
@@ -138,6 +147,9 @@ impl Studio {
                 studio.inspector.tab = tab;
                 if tab == Tab::Git {
                     studio.refresh_git();
+                }
+                if tab == Tab::DecisionLog {
+                    studio.log_view.invalidate();
                 }
                 cx.notify();
             })));
@@ -156,6 +168,9 @@ impl Studio {
         if self.inspector.tab == Tab::Git {
             return panel.child(content.child(self.git_tab(cx)));
         }
+        if self.inspector.tab == Tab::DecisionLog {
+            return panel.child(content.child(self.decision_log_tab(cx)));
+        }
         let Some(card) = self.workspace.selection.card.clone() else {
             return panel.child(content.child("Select a research card."));
         };
@@ -168,7 +183,7 @@ impl Studio {
                     content = content.children(snapshot.rows.clone());
                 }
             }
-            Tab::Playbook | Tab::Git => unreachable!(),
+            Tab::Playbook | Tab::Git | Tab::DecisionLog => unreachable!(),
         }
         panel.child(content)
     }

@@ -6,6 +6,7 @@ mod agent;
 mod appearance;
 mod chat;
 mod create;
+mod decision_log_view;
 mod git_view;
 mod graph;
 mod inspect;
@@ -50,6 +51,7 @@ struct Studio {
     review: plan_review::PlanReview,
     graph_view: graph::GraphView,
     git: git_view::GitPanel,
+    log_view: decision_log_view::DecisionLogView,
     menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
     /// Keeps menu actions routed to the studio when no input has focus.
     focus: FocusHandle,
@@ -136,6 +138,7 @@ impl Studio {
             review: plan_review::PlanReview::new(window, cx),
             graph_view: graph::GraphView::default(),
             git: git_view::GitPanel::new(window, cx),
+            log_view: decision_log_view::DecisionLogView::default(),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
             tray_icon: None,
