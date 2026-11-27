@@ -1,0 +1,200 @@
+use super::*;
+
+fn call(arguments: Value) -> Value {
+    let request = json!({
+        "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+        "params": { "name": ASK_TOOL, "arguments": arguments }
+    });
+    handle(&Context::default(), &request).unwrap()["result"].clone()
+}
+
+#[test]
+fn answer_filled_by_the_studio_is_returned() {
+    let result = call(json!({ "question": "Red or blue?", "answer": "blue" }));
+    assert_eq!(result["isError"], false);
+    assert!(
+        result["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .ends_with("blue")
+    );
+}
+
+#[test]
+fn missing_answer_is_a_tool_error() {
+    let result = call(json!({ "question": "Red or blue?" }));
+    assert_eq!(result["isError"], true);
+}
+
+#[test]
+fn notifications_get_no_reply() {
+    let note = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+    assert!(handle(&Context::default(), &note).is_none());
+}
+
+#[test]
+fn tools_list_offers_ask_user() {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+    let reply = handle(&Context::default(), &request).unwrap();
+    assert_eq!(reply["result"]["tools"][0]["name"], ASK_TOOL);
+    assert_eq!(reply["result"]["tools"][1]["name"], COMPLETE_TOOL);
+    assert_eq!(reply["result"]["tools"][3]["name"], PROPOSE_TOOL);
+}
+
+#[test]
+fn workflow_proposal_schema_requires_explicit_substep_dependencies() {
+    let schema = propose_tool_definition();
+    let phases = &schema["inputSchema"]["properties"]["phases"]["items"];
+    let substeps = &phases["properties"]["substeps"]["items"];
+
+    assert_eq!(schema["inputSchema"]["required"][2], "phases");
+    assert_eq!(substeps["properties"]["depends_on"]["type"], "array");
+    assert!(
+        substeps["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|value| value == "depends_on")
+    );
+}
+
+#[test]
+fn only_the_lead_is_offered_the_lead_tools() {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+    let names = |card: &str| -> Vec<String> {
+        let context = Context {
+            card: Some(card.to_string()),
+            ..Context::default()
+        };
+        handle(&context, &request).unwrap()["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert!(names(rlab_core::agent::LEAD_ID).contains(&"workflow_status".to_string()));
+    assert!(!names("e0001-task").contains(&"workflow_status".to_string()));
+}
+
+#[test]
+fn codex_host_omits_dynamic_tools_from_mcp_list() {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+    let names = |card: &str| -> Vec<String> {
+        let context = Context {
+            card: Some(card.to_string()),
+            host: Some(AgentBackend::Codex),
+            ..Context::default()
+        };
+        handle(&context, &request).unwrap()["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let worker_tools = names("e0001-task");
+    assert!(!worker_tools.contains(&ASK_TOOL.to_string()));
+    assert!(worker_tools.contains(&COMPLETE_TOOL.to_string()));
+    assert!(worker_tools.contains(&PROPOSE_TOOL.to_string()));
+    assert!(worker_tools.contains(&DECISION_TOOL.to_string()));
+
+    let lead_tools = names(rlab_core::agent::LEAD_ID);
+    assert!(!lead_tools.contains(&ASK_TOOL.to_string()));
+    assert!(!lead_tools.contains(&"message_substep".to_string()));
+    assert!(!lead_tools.contains(&"start_substep".to_string()));
+    assert!(!lead_tools.contains(&"stop_substep".to_string()));
+    assert!(lead_tools.contains(&"workflow_status".to_string()));
+    assert!(lead_tools.contains(&"substep_details".to_string()));
+    assert!(lead_tools.contains(&"commit_and_push".to_string()));
+}
+
+fn agy_lead_tools(studio_socket: Option<PathBuf>) -> Vec<Value> {
+    let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+    let context = Context {
+        card: Some(rlab_core::agent::LEAD_ID.to_string()),
+        host: Some(AgentBackend::Agy),
+        studio_socket,
+        ..Context::default()
+    };
+    handle(&context, &request).unwrap()["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn names(tools: &[Value]) -> Vec<&str> {
+    tools
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect()
+}
+
+#[test]
+fn agy_host_with_a_bridge_offers_studio_tools_without_studio_fields() {
+    let tools = agy_lead_tools(Some(PathBuf::from("/tmp/studio.sock")));
+    let offered = names(&tools);
+    for name in [
+        ASK_TOOL,
+        "message_substep",
+        "start_substep",
+        "stop_substep",
+        COMPLETE_TOOL,
+    ] {
+        assert!(offered.contains(&name), "{name} in {offered:?}");
+    }
+    for tool in &tools {
+        let properties = &tool["inputSchema"]["properties"];
+        assert!(properties.get("answer").is_none() && properties.get("result").is_none());
+        assert!(tool.get("type").is_none());
+    }
+}
+
+#[test]
+fn agy_host_without_a_bridge_leaves_studio_tools_out() {
+    let tools = agy_lead_tools(None);
+    let offered = names(&tools);
+    assert!(!offered.contains(&ASK_TOOL));
+    assert!(!offered.contains(&"start_substep"));
+    assert!(offered.contains(&COMPLETE_TOOL));
+    assert!(offered.contains(&"workflow_status"));
+}
+
+#[test]
+fn host_names_parse_to_backends() {
+    assert_eq!(parse_host(Some("agy".into())), Some(AgentBackend::Agy));
+    assert_eq!(parse_host(Some("codex".into())), Some(AgentBackend::Codex));
+    assert_eq!(parse_host(Some("gemini".into())), None);
+    assert_eq!(parse_host(None), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn ask_user_through_the_bridge_returns_the_studio_answer() {
+    use rlab_core::agent::agy::bridge::{BridgeEvent, StudioBridge};
+
+    let studio = StudioBridge::listen(|event| {
+        if let BridgeEvent::Call { request, call } = event {
+            let mut input = request.arguments;
+            input["answer"] = json!("blue");
+            call.answer(&BridgeReply::Allowed { input }).unwrap();
+        }
+    })
+    .unwrap();
+    let context = Context {
+        card: Some("e0001-task".to_string()),
+        host: Some(AgentBackend::Agy),
+        studio_socket: Some(studio.socket().to_path_buf()),
+        ..Context::default()
+    };
+    let request = json!({
+        "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+        "params": { "name": ASK_TOOL, "arguments": { "question": "Red or blue?" } }
+    });
+    let result = handle(&context, &request).unwrap()["result"].clone();
+    assert_eq!(result["isError"], false);
+    assert_eq!(
+        result["content"][0]["text"],
+        "The researcher answered: blue"
+    );
+}
