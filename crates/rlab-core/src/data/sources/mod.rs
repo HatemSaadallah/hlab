@@ -110,14 +110,9 @@ pub fn registry_path(root: &Path) -> PathBuf {
 
 pub fn registered(root: &Path) -> Result<Vec<Pulled>> {
     let path = registry_path(root);
-    match std::fs::read_to_string(&path) {
-        Ok(text) => {
-            let registry: Registry =
-                toml::from_str(&text).map_err(|err| Error::from(err).in_file(&path))?;
-            Ok(registry.pulled)
-        }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(source) => Err(Error::Io { path, source }),
+    match crate::util::fs::read_toml::<Registry>(&path)? {
+        Some(registry) => Ok(registry.pulled),
+        None => Ok(Vec::new()),
     }
 }
 
@@ -128,7 +123,7 @@ fn register(root: &Path, entry: Pulled) -> Result<()> {
     let text = toml::to_string_pretty(&Registry { pulled })
         .map_err(|err| Error::Config(err.to_string()))?;
     let path = registry_path(root);
-    std::fs::write(&path, text).map_err(|source| Error::Io { path, source })
+    crate::util::fs::write_atomic(&path, text)
 }
 
 fn run(program: &str, args: &[&str], dir: &Path) -> Result<String> {
@@ -137,10 +132,7 @@ fn run(program: &str, args: &[&str], dir: &Path) -> Result<String> {
         .current_dir(dir)
         .stdin(Stdio::null())
         .output()
-        .map_err(|source| Error::Io {
-            path: PathBuf::from(program),
-            source,
-        })?;
+        .map_err(Error::io(&PathBuf::from(program)))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let tail: Vec<&str> = stderr.lines().rev().take(4).collect();

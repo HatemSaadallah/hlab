@@ -5,13 +5,12 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use super::proposal::{Proposal, Substep};
 use crate::error::{Error, Result};
-use crate::fsutil;
 use crate::project::Project;
 use crate::project::card::Status;
+use crate::util::{fs, hash};
 
 /// A proposal and the revision it was saved as. Approval names the revision the
 /// researcher reviewed, so a newer proposal is never approved by accident.
@@ -43,15 +42,6 @@ pub fn manifest_path(root: &Path) -> PathBuf {
     root.join("research/workflow.json")
 }
 
-fn revision_of(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    digest
-        .iter()
-        .take(8)
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 /// Save a validated proposal as the planner's draft. Returns its revision.
 pub fn save_draft(root: &Path, planner_id: &str, proposal: &Proposal) -> Result<String> {
     proposal.validate()?;
@@ -60,13 +50,13 @@ pub fn save_draft(root: &Path, planner_id: &str, proposal: &Proposal) -> Result<
         path: path.clone(),
         source,
     })?;
-    fsutil::write_atomic(&path, &bytes)?;
-    Ok(revision_of(&bytes))
+    fs::write_atomic(&path, &bytes)?;
+    Ok(hash::revision(&bytes))
 }
 
 pub fn load_draft(root: &Path, planner_id: &str) -> Result<Option<Draft>> {
     let path = draft_path(root, planner_id);
-    let Some(text) = fsutil::read_optional(&path)? else {
+    let Some(text) = fs::read_optional(&path)? else {
         return Ok(None);
     };
     let proposal: Proposal = serde_json::from_str(&text).map_err(|source| Error::Json {
@@ -76,22 +66,22 @@ pub fn load_draft(root: &Path, planner_id: &str) -> Result<Option<Draft>> {
     proposal.validate().map_err(|err| err.in_file(&path))?;
     Ok(Some(Draft {
         proposal,
-        revision: revision_of(text.as_bytes()),
+        revision: hash::revision(text.as_bytes()),
     }))
 }
 
 pub fn remove_draft(root: &Path, planner_id: &str) -> Result<()> {
-    fsutil::remove_if_present(&draft_path(root, planner_id))
+    fs::remove_if_present(&draft_path(root, planner_id))
 }
 
 pub fn save_manifest(root: &Path, manifest: &WorkflowManifest) -> Result<()> {
     manifest.validate()?;
-    fsutil::write_json(&manifest_path(root), manifest)
+    fs::write_json(&manifest_path(root), manifest)
 }
 
 pub fn load_manifest(root: &Path) -> Result<Option<WorkflowManifest>> {
     let path = manifest_path(root);
-    let Some(manifest) = fsutil::read_json::<WorkflowManifest>(&path)? else {
+    let Some(manifest) = fs::read_json::<WorkflowManifest>(&path)? else {
         return Ok(None);
     };
     manifest.validate().map_err(|err| err.in_file(&path))?;

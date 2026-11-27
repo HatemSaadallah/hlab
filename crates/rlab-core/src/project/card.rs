@@ -211,10 +211,7 @@ impl Card {
     }
 
     pub fn load(path: &Path) -> Result<Card> {
-        let text = std::fs::read_to_string(path).map_err(|source| Error::Io {
-            path: path.to_path_buf(),
-            source,
-        })?;
+        let text = std::fs::read_to_string(path).map_err(Error::io(&path))?;
         Card::parse(&text).map_err(|err| err.in_file(path))
     }
 }

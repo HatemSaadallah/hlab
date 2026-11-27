@@ -917,7 +917,7 @@ impl SettingsPanel {
             ));
             return false;
         }
-        match fs::write(path, text) {
+        match rlab_core::util::fs::write_atomic(path, text) {
             Ok(()) => {
                 self.message = Some((format!("Saved {}.", path.display()), false));
                 true

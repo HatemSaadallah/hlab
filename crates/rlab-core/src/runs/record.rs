@@ -58,14 +58,11 @@ impl RunRecord {
 
     pub fn save(&self, root: &Path) -> Result<()> {
         let dir = self.dir(root);
-        std::fs::create_dir_all(&dir).map_err(|source| Error::Io {
-            path: dir.clone(),
-            source,
-        })?;
+        std::fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
         let path = dir.join("run.json");
         let text = serde_json::to_string_pretty(self)
             .map_err(|source| Error::Trace { line: 0, source })?;
-        std::fs::write(&path, text).map_err(|source| Error::Io { path, source })
+        crate::util::fs::write_atomic(&path, text)
     }
 
     /// The state as far as the local copy of the run folder knows.

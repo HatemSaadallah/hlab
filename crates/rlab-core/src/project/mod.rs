@@ -75,10 +75,7 @@ fn markdown_files(dir: &Path) -> Result<Vec<PathBuf>> {
     };
     let mut paths = Vec::new();
     for entry in entries {
-        let entry = entry.map_err(|source| Error::Io {
-            path: dir.to_path_buf(),
-            source,
-        })?;
+        let entry = entry.map_err(Error::io(&dir))?;
         let path = entry.path();
         if path.extension().is_some_and(|ext| ext == "md") {
             paths.push(path);

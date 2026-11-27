@@ -97,10 +97,8 @@ impl Preferences {
 
     fn save(&self) -> io::Result<()> {
         let path = Self::path()?;
-        fs::create_dir_all(path.parent().expect("settings directory"))?;
-        let temp = path.with_extension(format!("{}.tmp", std::process::id()));
-        fs::write(&temp, serde_json::to_vec_pretty(self)?)?;
-        fs::rename(temp, path)
+        let bytes = serde_json::to_vec_pretty(self)?;
+        rlab_core::util::fs::write_atomic(&path, bytes).map_err(io::Error::other)
     }
 
     fn palette(&self) -> Palette {

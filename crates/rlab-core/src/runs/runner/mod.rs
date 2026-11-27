@@ -86,7 +86,7 @@ pub fn config_hash(root: &Path, card_id: &str) -> Option<String> {
     let dir = root.join("research/experiments").join(card_id);
     let parts: Vec<String> = ["config.yaml", "run.sh"]
         .iter()
-        .filter_map(|name| crate::workflow::hash_file(&dir.join(name)).ok())
+        .filter_map(|name| crate::util::hash::file_sha256(&dir.join(name)).ok())
         .collect();
     (!parts.is_empty()).then(|| parts.join(":"))
 }

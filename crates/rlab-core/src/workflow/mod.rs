@@ -9,8 +9,6 @@ pub mod code_gate;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use sha2::{Digest, Sha256};
-
 use crate::error::{Error, Result};
 use crate::project::Project;
 use crate::project::card::{Card, GateState, Status};
@@ -264,7 +262,7 @@ fn freeze(
     }
     let text =
         serde_json::to_string_pretty(&hashes).map_err(|source| Error::Trace { line: 0, source })?;
-    write_file(lock_path, &text)?;
+    crate::util::fs::write_text(lock_path, &text)?;
     Ok(Vec::new())
 }
 
@@ -287,25 +285,7 @@ fn verify_frozen(root: &Path, lock_path: &Path) -> Result<Vec<String>> {
     Ok(reasons)
 }
 
-pub fn hash_file(path: &Path) -> Result<String> {
-    let bytes = std::fs::read(path).map_err(|source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let digest = Sha256::digest(&bytes);
-    Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
-}
-
-fn write_file(path: &Path, text: &str) -> Result<()> {
-    let io_error = |source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    };
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io_error)?;
-    }
-    std::fs::write(path, text).map_err(io_error)
-}
+use crate::util::hash::file_sha256 as hash_file;
 
 fn record_gate_failure(
     project: &Project,
@@ -377,7 +357,7 @@ fn save_card(project: &Project, card: &Card) -> Result<()> {
         .research_dir()
         .join("cards")
         .join(format!("{}.md", card.meta.id));
-    write_file(&path, &card.render()?)
+    crate::util::fs::write_text(&path, &card.render()?)
 }
 
 /// The agent reports that the card cannot go on as planned (missing data, impossible

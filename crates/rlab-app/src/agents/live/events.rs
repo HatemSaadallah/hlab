@@ -157,7 +157,7 @@ impl LiveSession {
             .unwrap_or(path)
             .display()
             .to_string();
-        match rlab_core::workflow::hash_file(path) {
+        match rlab_core::util::hash::file_sha256(path) {
             Ok(sha256) => self.record(
                 trace_path,
                 step,

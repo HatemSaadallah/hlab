@@ -53,14 +53,9 @@ struct File {
 
 pub fn load(root: &Path) -> Result<AgentSettings> {
     let path = root.join("research/rlab.toml");
-    match std::fs::read_to_string(&path) {
-        Ok(text) => {
-            let file: File =
-                toml::from_str(&text).map_err(|err| Error::from(err).in_file(&path))?;
-            Ok(file.agents)
-        }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(AgentSettings::default()),
-        Err(source) => Err(Error::Io { path, source }),
+    match crate::util::fs::read_toml::<File>(&path)? {
+        Some(file) => Ok(file.agents),
+        None => Ok(AgentSettings::default()),
     }
 }
 
@@ -73,10 +68,8 @@ pub fn validate_toml(text: &str) -> std::result::Result<(), String> {
 
 pub fn project_name(root: &Path) -> Result<Option<String>> {
     let path = root.join("research/rlab.toml");
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => return Err(Error::Io { path, source }),
+    let Some(text) = crate::util::fs::read_optional(&path)? else {
+        return Ok(None);
     };
     let document: toml::Value =
         toml::from_str(&text).map_err(|err| Error::from(err).in_file(&path))?;
@@ -174,25 +167,18 @@ pub fn load_prefs() -> AgentPrefs {
 pub fn save_prefs(prefs: &AgentPrefs) -> Result<()> {
     let path = prefs_path().ok_or_else(|| Error::Config("HOME is not set".to_string()))?;
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| Error::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
+        std::fs::create_dir_all(parent).map_err(Error::io(&parent))?;
     }
     let text =
         serde_json::to_string_pretty(prefs).map_err(|source| Error::Trace { line: 0, source })?;
-    std::fs::write(&path, text).map_err(|source| Error::Io { path, source })
+    crate::util::fs::write_atomic(&path, text)
 }
 
 /// Write the `[agents]` table of `research/rlab.toml`, keeping every other line and
 /// comment in the file as it is. These settings are shared with the project.
 pub fn save_agents(root: &Path, agents: &AgentSettings) -> Result<()> {
     let path = root.join("research/rlab.toml");
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(source) => return Err(Error::Io { path, source }),
-    };
+    let text = crate::util::fs::read_optional(&path)?.unwrap_or_default();
     let mut document: toml_edit::DocumentMut = text
         .parse()
         .map_err(|err: toml_edit::TomlError| Error::Config(format!("{}: {err}", path.display())))?;
@@ -205,7 +191,7 @@ pub fn save_agents(root: &Path, agents: &AgentSettings) -> Result<()> {
     table["effort"] = toml_edit::value(agents.effort.as_str());
     table["permission_mode"] = toml_edit::value(agents.permission_mode.as_str());
     table["use_api_key"] = toml_edit::value(agents.use_api_key);
-    std::fs::write(&path, document.to_string()).map_err(|source| Error::Io { path, source })
+    crate::util::fs::write_atomic(&path, document.to_string())
 }
 
 #[cfg(test)]

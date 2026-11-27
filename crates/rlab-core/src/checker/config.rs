@@ -102,11 +102,8 @@ pub struct ProjectChecks {
 impl ProjectChecks {
     pub fn load(root: &Path) -> Result<ProjectChecks> {
         let path = root.join("research").join("rlab.toml");
-        let mut checks = match std::fs::read_to_string(&path) {
-            Ok(text) => toml::from_str(&text).map_err(|err| Error::from(err).in_file(&path))?,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => ProjectChecks::default(),
-            Err(source) => return Err(Error::Io { path, source }),
-        };
+        let mut checks =
+            crate::util::fs::read_toml(&path)?.unwrap_or_else(|| ProjectChecks::default());
         if checks.checkers.is_empty() {
             checks
                 .checkers

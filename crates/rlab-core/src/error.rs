@@ -43,6 +43,12 @@ pub enum Error {
 }
 
 impl Error {
+    /// For `map_err`: an I/O error about `path`.
+    pub fn io(path: impl AsRef<std::path::Path>) -> impl FnOnce(std::io::Error) -> Error {
+        let path = path.as_ref().to_path_buf();
+        move |source| Error::Io { path, source }
+    }
+
     /// Attach the file the error came from.
     pub fn in_file(self, path: &std::path::Path) -> Error {
         Error::InFile {

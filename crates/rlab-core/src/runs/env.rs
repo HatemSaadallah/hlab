@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::workflow::hash_file;
+use crate::util::hash::file_sha256 as hash_file;
 
 fn output(program: &str, args: &[&str], dir: &Path) -> Option<String> {
     let out = Command::new(program)

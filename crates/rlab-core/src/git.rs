@@ -61,10 +61,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String> {
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .output()
-        .map_err(|source| Error::Io {
-            path: PathBuf::from("git"),
-            source,
-        })?;
+        .map_err(Error::io(&PathBuf::from("git")))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(Error::Config(format!(
@@ -205,14 +202,11 @@ pub fn install_commit_hook(root: &Path) -> Result<bool> {
     if hook.exists() {
         return Ok(false);
     }
-    let io_error = |source| Error::Io {
-        path: hook.clone(),
-        source,
-    };
-    std::fs::create_dir_all(&hooks).map_err(io_error)?;
-    std::fs::write(&hook, COMMIT_MSG_HOOK).map_err(io_error)?;
+    crate::util::fs::create_dir_all(&hooks)?;
+    crate::util::fs::write_atomic(&hook, COMMIT_MSG_HOOK)?;
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).map_err(io_error)?;
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))
+        .map_err(Error::io(&hook))?;
     Ok(true)
 }
 

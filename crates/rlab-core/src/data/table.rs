@@ -72,10 +72,7 @@ pub fn load(path: &Path) -> Result<Table> {
 }
 
 fn read(path: &Path) -> Result<String> {
-    std::fs::read_to_string(path).map_err(|source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    })
+    std::fs::read_to_string(path).map_err(Error::io(&path))
 }
 
 fn load_delimited(path: &Path, delimiter: u8) -> Result<Table> {
@@ -173,10 +170,7 @@ fn load_parquet(path: &Path) -> Result<Table> {
         .arg(path)
         .stdin(Stdio::null())
         .output()
-        .map_err(|source| Error::Io {
-            path: "uv".into(),
-            source,
-        })?;
+        .map_err(Error::io("uv"))?;
     if !output.status.success() {
         return Err(Error::Config(format!(
             "reading parquet failed: {}",

@@ -8,6 +8,7 @@ use crate::project::card::{Card, CardMeta, Kind, Status};
 use crate::project::playbook::Playbook;
 use crate::project::rules;
 use crate::project::trace::{self, TraceEvent, TraceKind};
+use crate::util::text::slug;
 
 const PYPROJECT: &str = include_str!("../../../../assets/template/pyproject.toml");
 const CONFIG_PY: &str = include_str!("../../../../assets/template/config.py");
@@ -57,7 +58,7 @@ pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
     let mut created = Vec::new();
     for dir in RESEARCH_DIRS {
         let path = root.join("research").join(dir);
-        std::fs::create_dir_all(&path).map_err(|source| Error::Io { path, source })?;
+        std::fs::create_dir_all(&path).map_err(Error::io(&path))?;
     }
     let files: [(String, String); 8] = [
         (
@@ -80,7 +81,7 @@ pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
     ];
     for (relative, text) in files {
         let path = root.join(&relative);
-        if write_new(&path, &text)? {
+        if crate::util::fs::create_new(&path, &text)? {
             created.push(path);
         }
     }
@@ -99,36 +100,6 @@ pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
         crate::git::commit_everything(root, "Set up rlab research project")?;
     }
     Ok(created)
-}
-
-/// Write a file only if it does not exist. Returns whether it was written.
-fn write_new(path: &Path, text: &str) -> Result<bool> {
-    if path.exists() {
-        return Ok(false);
-    }
-    let io_error = |source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    };
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io_error)?;
-    }
-    std::fs::write(path, text).map_err(io_error)?;
-    Ok(true)
-}
-
-pub fn slug(title: &str) -> String {
-    let words: Vec<String> = title
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .take(5)
-        .map(str::to_ascii_lowercase)
-        .collect();
-    if words.is_empty() {
-        "card".to_string()
-    } else {
-        words.join("-")
-    }
 }
 
 /// Create a card of `kind` on the first step of its playbook.
@@ -163,7 +134,7 @@ pub fn new_card(root: &Path, kind: Kind, title: &str, parent: Option<&str>) -> R
         .research_dir()
         .join("cards")
         .join(format!("{id}.md"));
-    write_new(&path, &card.render()?)?;
+    crate::util::fs::create_new(&path, &card.render()?)?;
     trace::append(
         &project.trace_path(&id),
         &TraceEvent::now(&id, &first.id, TraceKind::StepEntered),
@@ -190,12 +161,6 @@ mod tests {
     fn package_names_are_valid_python_identifiers() {
         assert_eq!(package_name(Path::new("/x/My Project-2")), "my_project_2");
         assert_eq!(package_name(Path::new("/x/2024-study")), "r_2024_study");
-    }
-
-    #[test]
-    fn slug_keeps_the_first_words() {
-        assert_eq!(slug("QLoRA on a 1B model, for SQL!"), "qlora-on-a-1b-model");
-        assert_eq!(slug("???"), "card");
     }
 
     #[test]

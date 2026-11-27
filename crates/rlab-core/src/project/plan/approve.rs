@@ -11,14 +11,15 @@ use super::planning::{ensure_no_active_workflow, is_planner, planner_playbook_id
 use super::proposal::Proposal;
 use super::store::{self, WorkflowManifest};
 use crate::error::{Error, Result};
-use crate::fsutil;
 use crate::project::Project;
-use crate::project::scaffold::{next_card_number, slug};
+use crate::project::scaffold::next_card_number;
 use crate::project::trace::{self, TraceEvent, TraceKind};
+use crate::util::fs;
+use crate::util::text::slug;
 
 /// Approve the planner's draft, if it is still the `reviewed_revision` the researcher saw.
 pub fn approve(root: &Path, planner_id: &str, reviewed_revision: &str) -> Result<WorkflowManifest> {
-    let _lock = fsutil::ProjectLock::acquire(root)?;
+    let _lock = crate::util::lock::ProjectLock::acquire(root)?;
     let project = Project::load(root)?;
     ensure_no_active_workflow(root, &project)?;
     let planner = project
@@ -163,7 +164,7 @@ struct Transaction {
 
 impl Transaction {
     fn create(&mut self, path: &Path, text: &str) -> Result<()> {
-        if !fsutil::create_new(path, text)? {
+        if !fs::create_new(path, text)? {
             return Err(Error::Config(format!("{} already exists", path.display())));
         }
         self.created.push(path.to_path_buf());
@@ -172,12 +173,12 @@ impl Transaction {
 
     fn replace(&mut self, path: &Path, bytes: &[u8]) -> Result<()> {
         self.remember(path)?;
-        fsutil::write_atomic(path, bytes)
+        fs::write_atomic(path, bytes)
     }
 
     fn remove(&mut self, path: &Path) -> Result<()> {
         self.remember(path)?;
-        fsutil::remove_if_present(path)
+        fs::remove_if_present(path)
     }
 
     fn remember(&mut self, path: &Path) -> Result<()> {
@@ -201,15 +202,15 @@ impl Transaction {
         let mut leftovers = Vec::new();
         for (path, before) in self.previous.into_iter().rev() {
             let undone = match before {
-                Some(bytes) => fsutil::write_atomic(&path, &bytes),
-                None => fsutil::remove_if_present(&path),
+                Some(bytes) => fs::write_atomic(&path, &bytes),
+                None => fs::remove_if_present(&path),
             };
             if undone.is_err() {
                 leftovers.push(path);
             }
         }
         for path in self.created.into_iter().rev() {
-            if fsutil::remove_if_present(&path).is_err() {
+            if fs::remove_if_present(&path).is_err() {
                 leftovers.push(path);
             }
         }

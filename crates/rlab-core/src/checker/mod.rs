@@ -17,7 +17,7 @@ use crate::project::Project;
 use crate::project::card::{Card, GateState, Status};
 use crate::project::playbook::Playbook;
 use crate::project::trace::{self, TraceEvent, TraceKind};
-use crate::workflow::hash_file;
+use crate::util::hash::file_sha256 as hash_file;
 
 use config::ProjectChecks;
 use verdict::{CheckRecord, CheckerResult};
@@ -75,7 +75,7 @@ pub fn latest_record(root: &Path, card_id: &str) -> Result<Option<CheckRecord>> 
         return Ok(None);
     }
     let path = checks_dir(root, card_id).join(format!("{number:03}.json"));
-    let text = std::fs::read_to_string(&path).map_err(|source| Error::Io { path, source })?;
+    let text = std::fs::read_to_string(&path).map_err(Error::io(&path))?;
     serde_json::from_str(&text)
         .map(Some)
         .map_err(|source| Error::Trace { line: 0, source })
@@ -217,17 +217,12 @@ fn rubric_text(root: &Path, checks: &ProjectChecks) -> String {
 
 fn save_record(root: &Path, record: &CheckRecord) -> Result<()> {
     let dir = checks_dir(root, &record.card);
-    let io_error = |path: &Path| {
-        let path = path.to_path_buf();
-        move |source| Error::Io { path, source }
-    };
-    std::fs::create_dir_all(&dir).map_err(io_error(&dir))?;
     let json_path = dir.join(format!("{:03}.json", record.number));
     let text =
         serde_json::to_string_pretty(record).map_err(|source| Error::Trace { line: 0, source })?;
-    std::fs::write(&json_path, text).map_err(io_error(&json_path))?;
+    crate::util::fs::write_atomic(&json_path, text)?;
     let md_path = dir.join(format!("{:03}.md", record.number));
-    std::fs::write(&md_path, record.markdown()).map_err(io_error(&md_path))
+    crate::util::fs::write_atomic(&md_path, record.markdown())
 }
 
 /// Pass: the card is done and bound to the files reviewed. Fail: it goes back to the
@@ -257,7 +252,7 @@ fn apply_to_card(
         .research_dir()
         .join("cards")
         .join(format!("{}.md", card.meta.id));
-    std::fs::write(&path, card.render()?).map_err(|source| Error::Io { path, source })?;
+    crate::util::fs::write_atomic(&path, card.render()?)?;
     let event = TraceKind::Verdict {
         number: record.number,
         passed: record.passed,
@@ -277,9 +272,5 @@ pub fn bound_hash(reviewed: &BTreeMap<String, String>) -> String {
         hasher.update(path.as_bytes());
         hasher.update(hash.as_bytes());
     }
-    hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::util::hash::hex(&hasher.finalize())
 }

@@ -138,10 +138,7 @@ impl Runner for SlurmRunner {
         let dir = relative_dir(run);
         let script_path = run.dir(root).join("job.sbatch");
         let script = self.batch_script(&project, run, &dir);
-        std::fs::write(&script_path, script).map_err(|source| Error::Io {
-            path: script_path.clone(),
-            source,
-        })?;
+        crate::util::fs::write_atomic(&script_path, script)?;
         self.remote.push(root)?;
         let submitted = ssh(
             &self.remote.host,
@@ -186,10 +183,7 @@ pub fn ssh(host: &str, command: &str) -> Result<String> {
         .args(["-o", "BatchMode=yes", host, command])
         .stdin(Stdio::null())
         .output()
-        .map_err(|source| Error::Io {
-            path: "ssh".into(),
-            source,
-        })?;
+        .map_err(Error::io("ssh"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(Error::Config(format!(
@@ -206,10 +200,7 @@ fn rsync(args: &[String]) -> Result<()> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .status()
-        .map_err(|source| Error::Io {
-            path: "rsync".into(),
-            source,
-        })?;
+        .map_err(Error::io("rsync"))?;
     if !status.success() {
         return Err(Error::Config(format!("rsync exited with {status}")));
     }

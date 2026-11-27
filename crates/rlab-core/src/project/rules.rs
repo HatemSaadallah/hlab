@@ -83,21 +83,14 @@ pub fn global_dir() -> Option<PathBuf> {
     Some(config.join("rlab").join("rules"))
 }
 
-fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
-    move |source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
 /// Create the global rules folder with the bundled packs and the personal pack.
 /// Existing files are never overwritten: they are the researcher's.
 pub fn ensure_global(dir: &Path, personal_rules: Option<&Path>) -> Result<()> {
-    std::fs::create_dir_all(dir).map_err(io_error(dir))?;
+    std::fs::create_dir_all(dir).map_err(Error::io(dir))?;
     for (name, text) in BUNDLED {
         let path = dir.join(format!("{name}.md"));
         if !path.exists() {
-            std::fs::write(&path, text).map_err(io_error(&path))?;
+            crate::util::fs::write_atomic(&path, text)?;
         }
     }
     let mine = dir.join(format!("{MY_RULES}.md"));
@@ -107,7 +100,7 @@ pub fn ensure_global(dir: &Path, personal_rules: Option<&Path>) -> Result<()> {
             .map(|text| personal_sections(&text))
             .filter(|text| !text.trim().is_empty())
             .unwrap_or_else(|| "## My rules\n- Add your own rules here.\n".to_string());
-        std::fs::write(&mine, text).map_err(io_error(&mine))?;
+        crate::util::fs::write_atomic(&mine, text)?;
     }
     Ok(())
 }
@@ -131,14 +124,9 @@ pub fn personal_sections(text: &str) -> String {
 
 pub fn project_packs(root: &Path) -> Result<Vec<String>> {
     let path = root.join("research").join("rlab.toml");
-    match std::fs::read_to_string(&path) {
-        Ok(text) => {
-            let config: RulesConfig =
-                toml::from_str(&text).map_err(|err| Error::from(err).in_file(&path))?;
-            Ok(config.rules.packs)
-        }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(default_packs()),
-        Err(source) => Err(Error::Io { path, source }),
+    match crate::util::fs::read_toml::<RulesConfig>(&path)? {
+        Some(config) => Ok(config.rules.packs),
+        None => Ok(default_packs()),
     }
 }
 
@@ -147,7 +135,7 @@ pub fn pack_text(global: Option<&Path>, name: &str) -> Result<String> {
     if let Some(dir) = global {
         let path = dir.join(format!("{name}.md"));
         if path.exists() {
-            return std::fs::read_to_string(&path).map_err(|source| Error::Io { path, source });
+            return std::fs::read_to_string(&path).map_err(Error::io(&path));
         }
     }
     let bundled = BUNDLED.iter().find(|(bundled, _)| *bundled == name);
@@ -224,9 +212,9 @@ fn write_block(path: &Path, header: &str, block: &str) -> Result<()> {
         None => format!("{header}\n{block}\n"),
     };
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io_error(parent))?;
+        std::fs::create_dir_all(parent).map_err(Error::io(parent))?;
     }
-    std::fs::write(path, text).map_err(io_error(path))
+    crate::util::fs::write_atomic(path, text)
 }
 
 #[cfg(test)]

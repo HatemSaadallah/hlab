@@ -154,11 +154,11 @@ impl Playbook {
             return Err(Error::Config(problems.join("; ")));
         }
         let text = toml::to_string_pretty(self).map_err(|err| Error::Config(err.to_string()))?;
-        crate::fsutil::write_atomic(&generated_path(research_dir, &self.id), text.as_bytes())
+        crate::util::fs::write_atomic(&generated_path(research_dir, &self.id), text.as_bytes())
     }
 
     pub fn remove_generated(research_dir: &Path, id: &str) -> Result<()> {
-        crate::fsutil::remove_if_present(&generated_path(research_dir, id))
+        crate::util::fs::remove_if_present(&generated_path(research_dir, id))
     }
 
     pub fn step_index(&self, step_id: &str) -> Option<usize> {
@@ -210,22 +210,15 @@ impl Playbook {
         let path = override_path(research_dir, &self.id);
         let text = toml::to_string_pretty(self).map_err(|err| Error::Config(err.to_string()))?;
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| Error::Io {
-                path: parent.to_path_buf(),
-                source,
-            })?;
+            std::fs::create_dir_all(parent).map_err(Error::io(&parent))?;
         }
-        std::fs::write(&path, text).map_err(|source| Error::Io { path, source })
+        crate::util::fs::write_atomic(&path, text)
     }
 
     /// Go back to the bundled playbook by removing the project's override.
     pub fn reset_override(research_dir: &Path, id: &str) -> Result<()> {
         let path = override_path(research_dir, id);
-        match std::fs::remove_file(&path) {
-            Ok(()) => Ok(()),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(source) => Err(Error::Io { path, source }),
-        }
+        crate::util::fs::remove_if_present(&path)
     }
 
     pub fn has_override(research_dir: &Path, id: &str) -> bool {

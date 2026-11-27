@@ -8,10 +8,7 @@ use sha2::{Digest, Sha256};
 use crate::error::{Error, Result};
 
 fn line_hashes(path: &Path) -> Result<HashSet<[u8; 32]>> {
-    let text = std::fs::read_to_string(path).map_err(|source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let text = std::fs::read_to_string(path).map_err(Error::io(&path))?;
     Ok(text
         .lines()
         .map(str::trim)

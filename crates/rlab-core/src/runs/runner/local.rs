@@ -19,10 +19,7 @@ impl Runner for LocalRunner {
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .map_err(|source| Error::Io {
-                path: "setsid".into(),
-                source,
-            })?;
+            .map_err(Error::io("setsid"))?;
         if !status.success() {
             return Err(Error::Config(format!(
                 "could not start the run: setsid exited with {status}"
@@ -41,10 +38,7 @@ impl Runner for LocalRunner {
         let status = Command::new("pkill")
             .args(["-f", &pattern])
             .status()
-            .map_err(|source| Error::Io {
-                path: "pkill".into(),
-                source,
-            })?;
+            .map_err(Error::io("pkill"))?;
         if !status.success() {
             return Err(Error::Config(format!(
                 "no running process found for {}",
@@ -52,6 +46,6 @@ impl Runner for LocalRunner {
             )));
         }
         let exit = run.dir(root).join("exit_code");
-        std::fs::write(&exit, "130\n").map_err(|source| Error::Io { path: exit, source })
+        crate::util::fs::write_atomic(&exit, "130\n")
     }
 }

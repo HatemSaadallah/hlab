@@ -21,18 +21,14 @@ pub struct CheckFiles {
 
 impl CheckFiles {
     pub fn write(dir: &Path, prompt: &str) -> Result<CheckFiles> {
-        let io_error = |path: &Path| {
-            let path = path.to_path_buf();
-            move |source| Error::Io { path, source }
-        };
-        std::fs::create_dir_all(dir).map_err(io_error(dir))?;
+        crate::util::fs::create_dir_all(dir)?;
         let files = CheckFiles {
             dir: dir.to_path_buf(),
             prompt: dir.join("prompt.md"),
             schema: dir.join("verdict.schema.json"),
         };
-        std::fs::write(&files.prompt, prompt).map_err(io_error(&files.prompt))?;
-        std::fs::write(&files.schema, schema().to_string()).map_err(io_error(&files.schema))?;
+        crate::util::fs::write_atomic(&files.prompt, prompt)?;
+        crate::util::fs::write_atomic(&files.schema, schema().to_string())?;
         Ok(files)
     }
 }

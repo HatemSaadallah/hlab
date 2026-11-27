@@ -41,14 +41,9 @@ fn default_code() -> Vec<String> {
 
 pub fn commands(root: &Path) -> Result<Vec<String>> {
     let path = root.join("research/rlab.toml");
-    match std::fs::read_to_string(&path) {
-        Ok(text) => {
-            let file: GatesFile =
-                toml::from_str(&text).map_err(|err| Error::from(err).in_file(&path))?;
-            Ok(file.gates.code)
-        }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(default_code()),
-        Err(source) => Err(Error::Io { path, source }),
+    match crate::util::fs::read_toml::<GatesFile>(&path)? {
+        Some(file) => Ok(file.gates.code),
+        None => Ok(default_code()),
     }
 }
 
@@ -65,10 +60,7 @@ pub fn run(root: &Path) -> Result<Vec<String>> {
             .current_dir(root)
             .stdin(Stdio::null())
             .output()
-            .map_err(|source| Error::Io {
-                path: "sh".into(),
-                source,
-            })?;
+            .map_err(Error::io("sh"))?;
         if output.status.success() {
             continue;
         }

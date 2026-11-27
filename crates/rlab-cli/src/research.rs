@@ -148,7 +148,7 @@ pub fn aggregate(root: &Path, sweep: &str, metric: &str, agg: Agg) -> Outcome {
 pub fn data_hash(paths: &[PathBuf]) -> Outcome {
     let mut lines = Vec::new();
     for (path, rows) in rlab_core::data::checks::row_counts(paths).map_err(text)? {
-        let hash = rlab_core::workflow::hash_file(&path).map_err(text)?;
+        let hash = rlab_core::util::hash::file_sha256(&path).map_err(text)?;
         lines.push(format!(
             "{}  sha256 {hash}  {rows} distinct rows",
             path.display()

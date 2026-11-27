@@ -102,24 +102,15 @@ pub fn deck_dir(root: &Path, card_id: &str) -> PathBuf {
 
 pub fn load_brief(root: &Path, card_id: &str) -> Result<Option<Brief>> {
     let path = deck_dir(root, card_id).join("brief.toml");
-    match std::fs::read_to_string(&path) {
-        Ok(text) => toml::from_str(&text)
-            .map(Some)
-            .map_err(|err| Error::from(err).in_file(&path)),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(Error::Io { path, source }),
-    }
+    crate::util::fs::read_toml(&path)
 }
 
 pub fn save_brief(root: &Path, card_id: &str, brief: &Brief) -> Result<()> {
     let dir = deck_dir(root, card_id);
-    std::fs::create_dir_all(&dir).map_err(|source| Error::Io {
-        path: dir.clone(),
-        source,
-    })?;
+    std::fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
     let text = toml::to_string_pretty(brief).map_err(|err| Error::Config(err.to_string()))?;
     let path = dir.join("brief.toml");
-    std::fs::write(&path, text).map_err(|source| Error::Io { path, source })
+    crate::util::fs::write_atomic(&path, text)
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]

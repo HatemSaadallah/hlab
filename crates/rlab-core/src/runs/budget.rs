@@ -83,7 +83,7 @@ pub fn set(root: &Path, card_id: &str, hours: f64) -> Result<()> {
         .research_dir()
         .join("cards")
         .join(format!("{card_id}.md"));
-    std::fs::write(&path, card.render()?).map_err(|source| Error::Io { path, source })
+    crate::util::fs::write_atomic(&path, card.render()?)
 }
 
 #[cfg(test)]

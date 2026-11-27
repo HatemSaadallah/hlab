@@ -5,12 +5,13 @@ use std::path::Path;
 use super::proposal::Proposal;
 use super::store;
 use crate::error::{Error, Result};
-use crate::fsutil;
 use crate::project::Project;
 use crate::project::card::{Card, CardMeta, Kind, Status};
 use crate::project::playbook::{Playbook, Step, StepKind};
-use crate::project::scaffold::{next_card_number, slug};
+use crate::project::scaffold::next_card_number;
 use crate::project::trace::{self, TraceEvent, TraceKind};
+use crate::util::fs;
+use crate::util::text::{first_line_title, slug};
 
 const PLANNER_PREFIX: &str = "draft-";
 pub const PLANNING_STEP: &str = "planning";
@@ -39,7 +40,7 @@ pub fn start_planning(root: &Path, prompt: &str) -> Result<Card> {
             "write what you want to research before planning".to_string(),
         ));
     }
-    let _lock = fsutil::ProjectLock::acquire(root)?;
+    let _lock = crate::util::lock::ProjectLock::acquire(root)?;
     let project = Project::load(root)?;
     ensure_no_active_workflow(root, &project)?;
     if let Some(planner) = active_planner(&project) {
@@ -49,7 +50,7 @@ pub fn start_planning(root: &Path, prompt: &str) -> Result<Card> {
         )));
     }
     let kind = Kind::Feature;
-    let title = prompt_title(prompt);
+    let title = first_line_title(prompt, 80, "New research plan");
     let id = format!(
         "{}{:04}-{}",
         kind.id_prefix(),
@@ -63,7 +64,7 @@ pub fn start_planning(root: &Path, prompt: &str) -> Result<Card> {
         .research_dir()
         .join("cards")
         .join(format!("{id}.md"));
-    if !fsutil::create_new(&path, &card.render()?)? {
+    if !fs::create_new(&path, &card.render()?)? {
         Playbook::remove_generated(&project.research_dir(), &playbook.id)?;
         return Err(Error::Config(format!("a card named `{id}` already exists")));
     }
@@ -76,7 +77,7 @@ pub fn start_planning(root: &Path, prompt: &str) -> Result<Card> {
 
 /// Save the planner's proposal as its draft. Returns the draft's revision.
 pub fn propose(root: &Path, planner_id: &str, proposal: &Proposal) -> Result<String> {
-    let _lock = fsutil::ProjectLock::acquire(root)?;
+    let _lock = crate::util::lock::ProjectLock::acquire(root)?;
     let project = Project::load(root)?;
     let card = project
         .card(planner_id)
@@ -103,7 +104,7 @@ pub fn ensure_no_active_workflow(root: &Path, project: &Project) -> Result<()> {
 /// Stop the current workflow: every substep that has not passed is marked abandoned,
 /// so a new workflow can be planned. Nothing is deleted.
 pub fn abandon_workflow(root: &Path) -> Result<usize> {
-    let _lock = fsutil::ProjectLock::acquire(root)?;
+    let _lock = crate::util::lock::ProjectLock::acquire(root)?;
     let project = Project::load(root)?;
     let Some(manifest) = store::load_manifest(root)? else {
         return Ok(0);
@@ -122,7 +123,7 @@ pub fn abandon_workflow(root: &Path) -> Result<usize> {
             .research_dir()
             .join("cards")
             .join(format!("{task_id}.md"));
-        fsutil::write_atomic(&path, card.render()?.as_bytes())?;
+        fs::write_atomic(&path, card.render()?.as_bytes())?;
         abandoned += 1;
     }
     Ok(abandoned)
@@ -130,7 +131,7 @@ pub fn abandon_workflow(root: &Path) -> Result<usize> {
 
 /// Discard a planner and its draft without approving anything. Its trace is kept.
 pub fn discard_planner(root: &Path, planner_id: &str) -> Result<()> {
-    let _lock = fsutil::ProjectLock::acquire(root)?;
+    let _lock = crate::util::lock::ProjectLock::acquire(root)?;
     let project = Project::load(root)?;
     let card = project
         .card(planner_id)
@@ -144,7 +145,7 @@ pub fn discard_planner(root: &Path, planner_id: &str) -> Result<()> {
         .research_dir()
         .join("cards")
         .join(format!("{planner_id}.md"));
-    fsutil::write_atomic(&path, card.render()?.as_bytes())?;
+    fs::write_atomic(&path, card.render()?.as_bytes())?;
     store::remove_draft(root, planner_id)
 }
 
@@ -207,21 +208,6 @@ fn planner_playbook(planner_id: &str) -> Playbook {
     }
 }
 
-/// A short title from the first line of the prompt.
-pub fn prompt_title(prompt: &str) -> String {
-    let first_line = prompt
-        .lines()
-        .find(|line| !line.trim().is_empty())
-        .unwrap_or("New research plan")
-        .trim();
-    let mut chars = first_line.chars();
-    let mut title: String = chars.by_ref().take(80).collect();
-    if chars.next().is_some() {
-        title.push('…');
-    }
-    title
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,11 +234,5 @@ mod tests {
     fn empty_prompts_are_refused() {
         let dir = tempfile::tempdir().unwrap();
         assert!(start_planning(dir.path(), "   ").is_err());
-    }
-
-    #[test]
-    fn long_first_lines_are_shortened() {
-        let title = prompt_title(&"x".repeat(200));
-        assert_eq!(title.chars().count(), 81);
     }
 }

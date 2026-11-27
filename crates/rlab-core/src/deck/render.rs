@@ -45,10 +45,7 @@ pub fn render(
     }
     if wants(Format::Html) {
         let html = dir.join("deck.html");
-        std::fs::write(&html, render_html(&slides, &brief)).map_err(|source| Error::Io {
-            path: html.clone(),
-            source,
-        })?;
+        crate::util::fs::write_atomic(&html, render_html(&slides, &brief))?;
         written.push(html);
     }
     Ok(Ok(written))
@@ -62,20 +59,11 @@ fn render_pptx(dir: &Path, slides: &[Slide], brief: &Brief, out: &Path) -> Resul
         "slides": slides,
     });
     let work = dir.join(".render");
-    std::fs::create_dir_all(&work).map_err(|source| Error::Io {
-        path: work.clone(),
-        source,
-    })?;
+    std::fs::create_dir_all(&work).map_err(Error::io(&work))?;
     let json = work.join("slides.json");
     let script = work.join("render_pptx.py");
-    std::fs::write(&json, payload.to_string()).map_err(|source| Error::Io {
-        path: json.clone(),
-        source,
-    })?;
-    std::fs::write(&script, RENDER_PPTX).map_err(|source| Error::Io {
-        path: script.clone(),
-        source,
-    })?;
+    crate::util::fs::write_atomic(&json, payload.to_string())?;
+    crate::util::fs::write_atomic(&script, RENDER_PPTX)?;
     let output = Command::new("uv")
         .args([
             "run",
@@ -90,10 +78,7 @@ fn render_pptx(dir: &Path, slides: &[Slide], brief: &Brief, out: &Path) -> Resul
         .arg(out)
         .stdin(Stdio::null())
         .output()
-        .map_err(|source| Error::Io {
-            path: "uv".into(),
-            source,
-        })?;
+        .map_err(Error::io("uv"))?;
     if !output.status.success() {
         return Err(Error::Config(format!(
             "building the PPTX failed: {}",
@@ -110,10 +95,7 @@ fn pdf_from_pptx(dir: &Path, pptx: &Path) -> Result<PathBuf> {
         .arg(pptx)
         .stdin(Stdio::null())
         .output()
-        .map_err(|source| Error::Io {
-            path: "soffice (LibreOffice)".into(),
-            source,
-        })?;
+        .map_err(Error::io("soffice (LibreOffice)"))?;
     let pdf = dir.join("deck.pdf");
     if !output.status.success() || !pdf.exists() {
         return Err(Error::Config(format!(
