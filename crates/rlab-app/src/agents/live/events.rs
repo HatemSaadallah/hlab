@@ -2,8 +2,9 @@
 
 use std::path::Path;
 
-use rlab_core::agent::{AgentEvent, LimitStatus, PermissionRequest};
+use rlab_core::agent::{AgentEvent, LimitStatus, PermissionRequest, registry};
 use rlab_core::project::trace::{Role, TraceEvent, TraceKind};
+use rlab_core::types::AgentBackend;
 
 use super::{BLOCKED_TOOL, COMPLETE_TOOL, ChatItem, LiveSession, PROPOSE_TOOL};
 use crate::agents::summaries::{first_line, tool_summary};
@@ -17,8 +18,25 @@ impl LiveSession {
         step: &str,
     ) -> bool {
         match event {
-            AgentEvent::Init { model, .. } => {
-                self.notice(&format!("Connected · model {model}"), false);
+            AgentEvent::Init {
+                session_id, model, ..
+            } => {
+                if self.config.agent_backend == AgentBackend::Codex && !session_id.is_empty() {
+                    self.config.codex_thread_id = Some(session_id.clone());
+                    self.config.session_id = session_id.clone();
+                    if let Err(err) =
+                        registry::save_codex_thread(&self.config.project, &self.card_id, &session_id)
+                    {
+                        self.notice(&format!("Could not save Codex thread id: {err}"), true);
+                    }
+                }
+                self.notice(
+                    &format!(
+                        "Connected ({}) · model {model}",
+                        self.config.agent_backend.label()
+                    ),
+                    false,
+                );
                 self.running_model = Some(model);
             }
             AgentEvent::Text { uuid, text } => {

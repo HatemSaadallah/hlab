@@ -12,7 +12,7 @@ use rlab_core::project::card::Card;
 use rlab_core::project::plan;
 use rlab_core::project::playbook::Playbook;
 use rlab_core::project::trace::{self, TraceEvent, TraceKind};
-use rlab_core::types::{Billing, Effort, Model, PermissionMode};
+use rlab_core::types::{AgentBackend, Billing, Effort, Model, PermissionMode};
 use serde_json::Value;
 
 pub const ASK_TOOL: &str = rlab_core::agent::session::ASK_USER_TOOL;
@@ -93,8 +93,10 @@ pub fn rlab_binary() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("rlab"))
 }
 
-/// How a new session runs: model, effort, permissions and billing.
+/// How a new session runs: backend, model, effort, permissions and billing.
 pub struct SessionChoice {
+    pub agent_backend: AgentBackend,
+    pub codex_model: Option<String>,
     pub model: Model,
     pub effort: Effort,
     pub permission_mode: PermissionMode,
@@ -103,11 +105,12 @@ pub struct SessionChoice {
 }
 
 impl SessionChoice {
-    /// From the project's shared `[agents]` settings, the personal API key command, and
-    /// a model chosen in the panel, if any.
+    /// From the project's shared `[agents]` settings, the personal API key command, the
+    /// target card/substep id, and a model chosen in the panel, if any.
     pub fn from_settings(
         shared: &rlab_core::project::settings::AgentSettings,
         personal: &rlab_core::project::settings::AgentPrefs,
+        card_id: &str,
         model_override: Option<Model>,
     ) -> SessionChoice {
         let backend = if shared.use_api_key && !personal.api_key_command.is_empty() {
@@ -118,6 +121,8 @@ impl SessionChoice {
             Billing::Subscription
         };
         SessionChoice {
+            agent_backend: shared.backend_for(card_id),
+            codex_model: shared.codex_model.clone(),
             model: model_override
                 .filter(|model| *model != Model::Default)
                 .unwrap_or_else(|| shared.model.clone()),
@@ -127,6 +132,38 @@ impl SessionChoice {
             mcp_servers: personal.mcp_servers.clone(),
         }
     }
+}
+
+/// A concise handoff prompt sent when a session switches from one agent backend to the other.
+pub fn handoff_message(
+    from: AgentBackend,
+    card_id: &str,
+    step: Option<&str>,
+    limit_reached: bool,
+) -> String {
+    let reason = if limit_reached {
+        format!("{} reached its usage limit", from.label())
+    } else {
+        format!("the researcher switched this work away from {}", from.label())
+    };
+    if card_id == rlab_core::agent::LEAD_ID {
+        return format!(
+            "You are taking over the project lead chat because {reason}. \
+             Call `workflow_status` and read `research/decision-log.md` if needed, \
+             then continue helping the researcher where {prev} left off.",
+            prev = from.label()
+        );
+    }
+    let step_note = step
+        .map(|s| format!(" on step `{s}`"))
+        .unwrap_or_default();
+    format!(
+        "You are taking over card `{card_id}`{step_note} because {reason}. \
+         Check the existing workspace files and recent events in \
+         `research/traces/{card_id}.jsonl`, then continue where {prev} left off \
+         without redoing completed work.",
+        prev = from.label()
+    )
 }
 
 impl LiveSession {
@@ -165,14 +202,25 @@ impl LiveSession {
         choice: SessionChoice,
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
-        let (session_id, resume) =
-            registry::session_for(root, agent_id).map_err(|err| err.to_string())?;
+        let (session_id, codex_thread_id, resume) = match choice.agent_backend {
+            AgentBackend::Claude => {
+                let (id, existed) =
+                    registry::session_for(root, agent_id).map_err(|err| err.to_string())?;
+                (id, None, existed)
+            }
+            AgentBackend::Codex => {
+                let thread =
+                    registry::codex_thread(root, agent_id).map_err(|err| err.to_string())?;
+                let existed = thread.is_some();
+                (thread.clone().unwrap_or_default(), thread, existed)
+            }
+        };
         let config = SessionConfig {
-            agent_backend: rlab_core::types::AgentBackend::Claude,
+            agent_backend: choice.agent_backend,
             claude: PathBuf::from("claude"),
             codex: PathBuf::from("codex"),
-            codex_model: None,
-            codex_thread_id: None,
+            codex_model: choice.codex_model,
+            codex_thread_id,
             rlab: rlab_binary(),
             project: root.to_path_buf(),
             card_id: agent_id.to_string(),
@@ -186,18 +234,19 @@ impl LiveSession {
             system_prompt,
         };
         let session = AgentSession::spawn(&config, wake)
-            .map_err(|err| format!("cannot start claude: {err}"))?;
+            .map_err(|err| format!("cannot start {}: {err}", choice.agent_backend.as_str()))?;
+        let label = choice.agent_backend.label();
         let note = if resume {
-            "Resumed this card's session."
+            format!("Resumed this card's {label} session.")
         } else {
-            "Started a new session for this card."
+            format!("Started a new {label} session for this card.")
         };
         Ok(LiveSession {
             card_id: agent_id.to_string(),
             config,
             session: Some(session),
             chat: vec![ChatItem::Notice {
-                text: note.to_string(),
+                text: note,
                 error: false,
             }],
             pending: VecDeque::new(),
@@ -213,6 +262,10 @@ impl LiveSession {
         })
     }
 
+    pub fn backend(&self) -> AgentBackend {
+        self.config.agent_backend
+    }
+
     pub fn running(&self) -> bool {
         self.session.is_some()
     }
@@ -224,15 +277,69 @@ impl LiveSession {
     /// Restart the process on the same conversation, e.g. with another model or backend.
     pub fn restart(&mut self, wake: impl Fn() + Send + 'static) -> Result<(), String> {
         self.session = None;
-        self.config.resume = true;
+        match self.config.agent_backend {
+            AgentBackend::Claude => self.config.resume = true,
+            AgentBackend::Codex => {
+                self.config.codex_thread_id =
+                    registry::codex_thread(&self.config.project, &self.card_id)
+                        .map_err(|err| err.to_string())?;
+                self.config.resume = self.config.codex_thread_id.is_some();
+            }
+        }
         self.pending.clear();
         self.busy_since = None;
         self.limit_hit = false;
         self.snooze_until = None;
-        let session = AgentSession::spawn(&self.config, wake)
-            .map_err(|err| format!("cannot restart claude: {err}"))?;
+        let session = AgentSession::spawn(&self.config, wake).map_err(|err| {
+            format!("cannot restart {}: {err}", self.config.agent_backend.as_str())
+        })?;
         self.session = Some(session);
         self.notice("Session restarted.", false);
+        Ok(())
+    }
+
+    /// Switch this session to `target` (Claude or Codex), resuming that backend's own
+    /// conversation if one exists and optionally delivering a handoff prompt.
+    pub fn switch_backend(
+        &mut self,
+        target: AgentBackend,
+        handoff: Option<&str>,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<(), String> {
+        self.session = None;
+        self.config.agent_backend = target;
+        match target {
+            AgentBackend::Claude => {
+                let (id, existed) = registry::session_for(&self.config.project, &self.card_id)
+                    .map_err(|err| err.to_string())?;
+                self.config.session_id = id;
+                self.config.resume = existed;
+            }
+            AgentBackend::Codex => {
+                let thread = registry::codex_thread(&self.config.project, &self.card_id)
+                    .map_err(|err| err.to_string())?;
+                self.config.resume = thread.is_some();
+                self.config.session_id = thread.clone().unwrap_or_default();
+                self.config.codex_thread_id = thread;
+            }
+        }
+        self.pending.clear();
+        self.busy_since = None;
+        self.running_model = None;
+        self.usage = None;
+        self.limit_hit = false;
+        self.limit_dismissed = false;
+        self.snooze_until = None;
+        let session = AgentSession::spawn(&self.config, wake)
+            .map_err(|err| format!("cannot start {}: {err}", target.as_str()))?;
+        self.session = Some(session);
+        self.notice(&format!("Switched this session to {}.", target.label()), false);
+        if let Some(message) = handoff {
+            self.send_automatic(
+                message,
+                &format!("Handed off to {}.", target.label()),
+            );
+        }
         Ok(())
     }
 
@@ -425,5 +532,46 @@ mod tests {
         let prompt = prompt_with_attachments("", &[PathBuf::from("/tmp/image.png")]);
         assert!(prompt.starts_with("Please inspect the attached files."));
         assert!(prompt.contains("/tmp/image.png"));
+    }
+
+    #[test]
+    fn session_choice_honours_project_backend_and_substep_override() {
+        let mut shared = rlab_core::project::settings::AgentSettings {
+            runs_on: rlab_core::types::AgentBackend::Claude,
+            codex_model: Some("gpt-6.1-sol".into()),
+            ..Default::default()
+        };
+        shared.substeps.insert(
+            "e0002-train".into(),
+            rlab_core::types::AgentBackend::Codex,
+        );
+        let personal = rlab_core::project::settings::AgentPrefs::default();
+
+        let default_choice = SessionChoice::from_settings(&shared, &personal, "e0001-data", None);
+        assert_eq!(
+            default_choice.agent_backend,
+            rlab_core::types::AgentBackend::Claude
+        );
+        let override_choice =
+            SessionChoice::from_settings(&shared, &personal, "e0002-train", None);
+        assert_eq!(
+            override_choice.agent_backend,
+            rlab_core::types::AgentBackend::Codex
+        );
+        assert_eq!(override_choice.codex_model.as_deref(), Some("gpt-6.1-sol"));
+    }
+
+    #[test]
+    fn handoff_message_names_previous_backend_and_current_step() {
+        let msg = handoff_message(
+            rlab_core::types::AgentBackend::Claude,
+            "e0001-data",
+            Some("implement"),
+            true,
+        );
+        assert!(msg.contains("Claude"));
+        assert!(msg.contains("usage limit"));
+        assert!(msg.contains("e0001-data"));
+        assert!(msg.contains("implement"));
     }
 }

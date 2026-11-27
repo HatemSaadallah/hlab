@@ -13,10 +13,8 @@ use std::path::{Path, PathBuf};
 use rlab_core::project::Project;
 
 use crate::Waker;
-use live::{LiveSession, SessionChoice};
-use rlab_core::types::Billing;
-use rlab_core::types::Status;
-use rlab_core::types::{Effort, Model};
+use live::{LiveSession, SessionChoice, handoff_message};
+use rlab_core::types::{AgentBackend, Billing, Effort, Model, Status};
 
 const KICKOFF: &str = "Begin work on this card from its current step.";
 const CONTINUE: &str = "Continue where you left off.";
@@ -43,6 +41,10 @@ pub enum AgentCommand {
     },
     SwitchModel(Model),
     SwitchEffort(Effort),
+    /// Switch this card's session to Claude or Codex.
+    SwitchBackend(AgentBackend),
+    /// Continue this card (and any other paused/limit-hit sessions) on the other backend.
+    ContinueWith(AgentBackend),
     UseApi {
         key: String,
         key_command: String,
@@ -135,6 +137,9 @@ impl Agents {
                 return self.request_start(ctx, card_id);
             }
             AgentCommand::StartSweep => return self.start_sweep_children(ctx, card_id),
+            AgentCommand::ContinueWith(target) => {
+                return self.continue_with_backend(ctx, card_id, target);
+            }
             other => self.apply_to_session(ctx, card_id, other),
         }
         None
@@ -162,28 +167,90 @@ impl Agents {
                 live.config.effort = effort;
                 restart_and_continue(live, ctx);
             }
+            AgentCommand::SwitchBackend(target) => {
+                let from = live.backend();
+                if from == target {
+                    return;
+                }
+                let limit_reached = live.limit_hit || live.snooze_until.is_some();
+                let step_name = step.as_ref().map(|(_, s)| s.as_str());
+                let handoff = handoff_message(from, card_id, step_name, limit_reached);
+                if let Err(err) = live.switch_backend(target, Some(&handoff), ctx.wake()) {
+                    live.notice(&err, true);
+                }
+            }
             AgentCommand::UseApi { key, key_command } => use_api(live, &key, &key_command, ctx),
             AgentCommand::Snooze => {
                 let resets_at = live.usage.map_or(0, |usage| usage.resets_at);
                 live.snooze(resets_at + SNOOZE_MARGIN_SECS);
             }
             AgentCommand::CancelSnooze => live.snooze_until = None,
-            AgentCommand::Start | AgentCommand::StartWith(_) | AgentCommand::StartSweep => {}
+            AgentCommand::Start
+            | AgentCommand::StartWith(_)
+            | AgentCommand::StartSweep
+            | AgentCommand::ContinueWith(_) => {}
         }
     }
 
     /// Model, permissions and billing for a new session. A settings file rlab cannot read
     /// stops the start: falling back to the defaults would silently ignore the
     /// researcher's choices (e.g. the permission mode).
-    fn session_choice(&self, ctx: &AgentContext) -> Result<SessionChoice, String> {
+    fn session_choice(&self, ctx: &AgentContext, card_id: &str) -> Result<SessionChoice, String> {
         let shared = rlab_core::project::settings::load(ctx.root)
             .map_err(|err| format!("Cannot start the agent: {err}"))?;
         let personal = rlab_core::project::settings::load_prefs();
         Ok(SessionChoice::from_settings(
             &shared,
             &personal,
+            card_id,
             self.panel_model.clone(),
         ))
+    }
+
+    /// Switch `trigger_card` and every other paused/limit-hit session to `target` with a
+    /// handoff prompt, recording the switch in the project's decision log.
+    pub fn continue_with_backend(
+        &mut self,
+        ctx: &AgentContext,
+        trigger_card: &str,
+        target: AgentBackend,
+    ) -> Option<String> {
+        let targets: Vec<String> = self
+            .live
+            .iter()
+            .filter(|(id, live)| {
+                live.backend() != target
+                    && (id.as_str() == trigger_card
+                        || live.limit_hit
+                        || live.snooze_until.is_some())
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut switched = 0usize;
+        let mut first_error = None;
+        for card_id in targets {
+            let step_name = ctx.step_of(&card_id).map(|(_, s)| s);
+            if let Some(live) = self.live.get_mut(&card_id) {
+                let from = live.backend();
+                let handoff = handoff_message(from, &card_id, step_name.as_deref(), true);
+                match live.switch_backend(target, Some(&handoff), ctx.wake()) {
+                    Ok(()) => switched += 1,
+                    Err(err) => {
+                        live.notice(&err, true);
+                        first_error = first_error.or(Some(err));
+                    }
+                }
+            }
+        }
+        if switched > 0 {
+            let from = target.other().label();
+            let to = target.label();
+            let what = format!(
+                "Continued {switched} paused session(s) on {to} after {from} reached its usage limit"
+            );
+            let _ = rlab_core::project::decisions::by_researcher(ctx.root, None, &what);
+        }
+        first_error
     }
 
     fn session_limit(root: &Path) -> usize {
@@ -249,7 +316,7 @@ impl Agents {
             return None;
         }
         if card_id == LEAD_ID {
-            return match self.session_choice(ctx) {
+            return match self.session_choice(ctx, LEAD_ID) {
                 Ok(choice) => self.start_lead(ctx, choice),
                 Err(err) => Some(err),
             };
@@ -260,7 +327,7 @@ impl Agents {
             Ok(playbook) => playbook,
             Err(err) => return Some(err.to_string()),
         };
-        let choice = match self.session_choice(ctx) {
+        let choice = match self.session_choice(ctx, card_id) {
             Ok(choice) => choice,
             Err(err) => return Some(err),
         };

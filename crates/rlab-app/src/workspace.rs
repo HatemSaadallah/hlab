@@ -210,6 +210,32 @@ impl Workspace {
         }
     }
 
+    /// Save a per-substep backend override (clearing it when it matches the project
+    /// default) and switch any live session for `card_id` to `backend`.
+    pub fn set_substep_backend(
+        &mut self,
+        card_id: &str,
+        backend: rlab_core::types::AgentBackend,
+    ) {
+        let project_default = rlab_core::project::settings::load(&self.root)
+            .map(|settings| settings.runs_on)
+            .unwrap_or_default();
+        let override_value = (backend != project_default).then_some(backend);
+        if let Err(err) = rlab_core::project::settings::save_substep_backend(
+            &self.root,
+            card_id,
+            override_value,
+        ) {
+            self.error = Some(err.to_string());
+            return;
+        }
+        if let Some(live) = self.agents.live.get(card_id)
+            && live.backend() != backend
+        {
+            self.command(card_id, AgentCommand::SwitchBackend(backend));
+        }
+    }
+
     pub fn create_plan(&mut self, prompt: &str) -> bool {
         match plan::start_planning(&self.root, prompt) {
             Ok(card) => {
