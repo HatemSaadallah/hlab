@@ -67,7 +67,10 @@ pub struct ClaudeChecker {
     pub model: Option<String>,
 }
 
-/// Antigravity CLI (`agy`) in print mode with JSON schema and sandbox.
+/// Antigravity CLI (`agy`) in print mode with JSON schema and sandbox. Print mode cannot
+/// answer permission prompts, so prompts are skipped, but deny rules still apply under
+/// `--dangerously-skip-permissions`: [`AGY_CHECKER_SETTINGS`] blocks every write, shell
+/// command and MCP call, leaving the checker only able to read what it judges.
 pub struct AgyChecker {
     pub model: Option<String>,
 }
@@ -133,6 +136,10 @@ impl Checker for ClaudeChecker {
     }
 }
 
+/// Session-only `agy` settings that make the checker read-only.
+pub const AGY_CHECKER_SETTINGS: &str =
+    r#"{"permissions":{"deny":["write_file(*)","command(*)","mcp(*)"]}}"#;
+
 impl Checker for AgyChecker {
     fn command(&self, job: &Job) -> std::result::Result<Command, String> {
         let mut command = Command::new("agy");
@@ -145,6 +152,8 @@ impl Checker for AgyChecker {
                 "--sandbox",
                 "--dangerously-skip-permissions",
                 "--disable-slash-commands",
+                "--settings",
+                AGY_CHECKER_SETTINGS,
             ])
             .arg("--json-schema")
             .arg(&job.files.schema);
@@ -328,6 +337,35 @@ mod tests {
     fn claude_error_is_not_a_verdict() {
         let stdout = r#"{"is_error":true,"result":"usage limit reached"}"#;
         assert!(claude_answer(stdout).is_err());
+    }
+
+    #[test]
+    fn agy_checker_denies_writes_commands_and_mcp_calls() {
+        let settings: Value = serde_json::from_str(AGY_CHECKER_SETTINGS).unwrap();
+        let deny = settings["permissions"]["deny"].as_array().unwrap();
+        for rule in ["write_file(*)", "command(*)", "mcp(*)"] {
+            assert!(deny.iter().any(|value| value == rule), "{rule}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let files = CheckFiles {
+            dir: dir.path().to_path_buf(),
+            prompt: dir.path().join("prompt.md"),
+            schema: dir.path().join("schema.json"),
+        };
+        let job = Job {
+            name: "agy",
+            root: dir.path(),
+            card_id: "e0001",
+            files: &files,
+            prompt: "review".into(),
+        };
+        let command = AgyChecker { model: None }.command(&job).unwrap();
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let at = args.iter().position(|arg| arg == "--settings").unwrap();
+        assert_eq!(args[at + 1], AGY_CHECKER_SETTINGS);
     }
 
     #[test]
