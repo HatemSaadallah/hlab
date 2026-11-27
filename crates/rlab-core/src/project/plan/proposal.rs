@@ -8,7 +8,7 @@ use std::path::{Component, Path};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::types::{Kind, StepKind};
+use crate::types::{Gate, Kind, StepKind};
 
 pub const MAX_MAJOR_STEPS: usize = 12;
 pub const MAX_SUBSTEPS: usize = 24;
@@ -68,28 +68,9 @@ pub struct Substep {
     #[serde(default)]
     pub ask: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gate: Option<SubstepGate>,
+    pub gate: Option<Gate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<String>,
-}
-
-/// Gates a generated substep can close with. G1 (pre-registration) needs earlier planned
-/// steps in the same playbook and G4 is the checker's own, so neither applies here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SubstepGate {
-    /// The substep's run must have succeeded and logged metrics.
-    G2,
-    /// Lint, claims and the code gate.
-    G3,
-}
-
-impl SubstepGate {
-    pub fn id(self) -> &'static str {
-        match self {
-            SubstepGate::G2 => "G2",
-            SubstepGate::G3 => "G3",
-        }
-    }
 }
 
 impl Proposal {
@@ -206,7 +187,15 @@ fn validate_substep(substep: &Substep) -> Result<()> {
             substep.id
         )));
     }
-    if substep.gate == Some(SubstepGate::G2) && substep.kind != StepKind::Run {
+    if let Some(gate) = substep.gate
+        && !Gate::PLANNABLE.contains(&gate)
+    {
+        return Err(invalid(format!(
+            "substep `{}` uses gate {gate}; a substep can only close with G2 or G3",
+            substep.id
+        )));
+    }
+    if substep.gate == Some(Gate::G2) && substep.kind != StepKind::Run {
         return Err(invalid(format!(
             "substep `{}` uses gate G2, which only applies to run substeps",
             substep.id
@@ -453,7 +442,7 @@ pub(crate) mod tests {
     #[test]
     fn run_gate_needs_a_run_substep() {
         let mut step = substep("a", &[]);
-        step.gate = Some(SubstepGate::G2);
+        step.gate = Some(Gate::G2);
         assert!(error_of(&proposal(vec![step])).contains("only applies to run"));
     }
 
@@ -467,6 +456,13 @@ pub(crate) mod tests {
     fn misspelt_fields_fail_to_parse() {
         let json = r#"{"title":"T","kind":"experiment","phases":[{"id":"m","title":"M","substeps":[{"id":"a","title":"A","kind":"work","depends_on":[],"dependencies":["b"]}]}]}"#;
         assert!(serde_json::from_str::<Proposal>(json).is_err());
+    }
+
+    #[test]
+    fn checker_gate_is_not_plannable() {
+        let mut step = substep("a", &[]);
+        step.gate = Some(Gate::G4);
+        assert!(error_of(&proposal(vec![step])).contains("only close with G2 or G3"));
     }
 
     #[test]

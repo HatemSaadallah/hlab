@@ -14,7 +14,7 @@ use rlab_core::project::Project;
 use rlab_core::project::plan::{self, Proposal};
 use rlab_core::project::playbook::Playbook;
 
-use rlab_core::types::{Kind, StepKind};
+use rlab_core::types::{Gate, Kind, StepKind};
 use rlab_core::workflow::{self, Advanced};
 use serde_json::{Value, json};
 
@@ -170,6 +170,7 @@ fn call_tool(context: &Context, params: &Value) -> Value {
 pub fn propose_tool_definition() -> Value {
     let kinds: Vec<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
     let step_kinds: Vec<&str> = StepKind::PLANNABLE.iter().map(|kind| kind.name()).collect();
+    let gates: Vec<&str> = Gate::PLANNABLE.iter().map(|gate| gate.id()).collect();
     let id = json!({ "type": "string", "pattern": "^[a-z0-9_-]+$" });
     let strings = json!({ "type": "array", "items": { "type": "string" } });
     let substep = json!({
@@ -184,7 +185,7 @@ pub fn propose_tool_definition() -> Value {
             "produces": strings,
             "tools": strings,
             "ask": strings,
-            "gate": { "type": "string", "enum": ["G2", "G3"] },
+            "gate": { "type": "string", "enum": gates },
             "subagent": { "type": "string" }
         },
         "required": ["id", "title", "kind", "depends_on"]

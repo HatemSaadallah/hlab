@@ -16,7 +16,7 @@ mod target_kind;
 pub use billing::Billing;
 pub use check_policy::CheckPolicy;
 pub use checker_backend::CheckerBackend;
-pub use gate::GateState;
+pub use gate::{Gate, GateState};
 pub use hub::{Asset, Hub};
 pub use kind::Kind;
 pub use run_kind::RunKind;

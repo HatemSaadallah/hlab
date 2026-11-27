@@ -19,11 +19,11 @@ use crate::project::playbook::Playbook;
 use crate::project::trace::{self, TraceEvent, TraceKind};
 use crate::util::hash::file_sha256 as hash_file;
 
-use crate::types::{GateState, Status};
+use crate::types::{Gate, GateState, Status};
 use config::ProjectChecks;
 use verdict::{CheckRecord, CheckerResult};
 
-const REVIEW_GATE: &str = "G4";
+const REVIEW_GATE: Gate = Gate::G4;
 
 pub fn run_check(root: &Path, card_id: &str) -> Result<CheckRecord> {
     let project = Project::load(root)?;
@@ -238,16 +238,14 @@ fn apply_to_card(
     let check_step = playbook.steps[check_index].id.clone();
     if record.passed {
         card.meta.status = Status::Done;
-        card.meta
-            .gates
-            .insert(REVIEW_GATE.to_string(), GateState::Pass);
+        card.meta.gates.insert(REVIEW_GATE, GateState::Pass);
         card.meta.bound_hash = Some(bound_hash(&record.reviewed));
     } else {
         card.meta.status = Status::Implement;
         card.meta.step = playbook.steps[check_index.saturating_sub(1)].id.clone();
         card.meta
             .gates
-            .insert(REVIEW_GATE.to_string(), GateState::Fail(record.number));
+            .insert(REVIEW_GATE, GateState::Fail(record.number));
     }
     let path = project
         .research_dir()

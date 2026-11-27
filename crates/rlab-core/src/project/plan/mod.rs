@@ -13,5 +13,5 @@ pub use approve::approve;
 pub use planning::{
     abandon_workflow, active_planner, discard_planner, is_planner, propose, start_planning,
 };
-pub use proposal::{MajorStep, Proposal, Substep, SubstepGate};
+pub use proposal::{MajorStep, Proposal, Substep};
 pub use store::{Draft, WorkflowManifest, load_draft, load_manifest, save_draft};

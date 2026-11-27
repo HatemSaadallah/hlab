@@ -6,7 +6,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::types::{GateState, Kind, Status};
+use crate::types::{Gate, GateState, Kind, Status};
 
 /// A question the agent recorded for the user while no session was attached.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,7 +27,7 @@ pub struct CardMeta {
     pub step: String,
     pub status: Status,
     #[serde(default)]
-    pub gates: BTreeMap<String, GateState>,
+    pub gates: BTreeMap<Gate, GateState>,
     #[serde(default)]
     pub baseline: Option<String>,
     #[serde(default)]
@@ -86,8 +86,8 @@ mod tests {
     fn parses_frontmatter_and_body() {
         let card = Card::parse(SAMPLE).unwrap();
         assert_eq!(card.meta.kind, Kind::Experiment);
-        assert_eq!(card.meta.gates["G0"], GateState::Pass);
-        assert_eq!(card.meta.gates["G1"], GateState::Fail(2));
+        assert_eq!(card.meta.gates[&Gate::G0], GateState::Pass);
+        assert_eq!(card.meta.gates[&Gate::G1], GateState::Fail(2));
         assert_eq!(card.body, "Warmup helps small batches.\n");
     }
 

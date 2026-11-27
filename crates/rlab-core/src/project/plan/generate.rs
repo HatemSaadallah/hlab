@@ -44,7 +44,7 @@ pub fn task_playbook(task_id: &str, major: &MajorStep, substep: &Substep) -> Pla
         produces: substep.produces.clone(),
         tools: substep.tools.clone(),
         ask: substep.ask.clone(),
-        gate: substep.gate.map(|gate| gate.id().to_string()),
+        gate: substep.gate,
         subagent: substep.subagent.clone(),
     };
     let check = Step {

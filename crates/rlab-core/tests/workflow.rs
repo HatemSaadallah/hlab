@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rlab_core::project::card::Card;
 use rlab_core::project::trace::{self, TraceKind};
-use rlab_core::types::{GateState, Kind, Status, StepKind};
+use rlab_core::types::{Gate, GateState, Kind, Status, StepKind};
 use rlab_core::workflow::{Refusal, complete_step};
 
 const CARD: &str = "e0001-warmup";
@@ -107,9 +107,12 @@ fn prereg_freezes_the_plan_and_lint_catches_later_edits() {
     let Err(Refusal::GateFailed { gate, reasons }) = outcome else {
         panic!("expected G3 to fail, got {outcome:?}");
     };
-    assert_eq!(gate, "G3");
+    assert_eq!(gate, Some(Gate::G3));
     assert!(reasons[0].contains("config.yaml changed"));
-    assert_eq!(load_card(dir.path()).meta.gates["G3"], GateState::Fail(1));
+    assert_eq!(
+        load_card(dir.path()).meta.gates[&Gate::G3],
+        GateState::Fail(1)
+    );
 }
 
 #[test]
@@ -117,7 +120,10 @@ fn step_before_the_checker_hands_the_card_to_check() {
     let dir = project_on_step("lint");
     let advanced = complete_step(dir.path(), CARD, "lint").unwrap().unwrap();
     assert_eq!(advanced.status, Status::Check);
-    assert_eq!(load_card(dir.path()).meta.gates["G4"], GateState::Pending);
+    assert_eq!(
+        load_card(dir.path()).meta.gates[&Gate::G4],
+        GateState::Pending
+    );
 }
 
 #[test]
@@ -128,13 +134,16 @@ fn prereg_with_a_missing_planned_file_fails_the_gate() {
     let Err(Refusal::GateFailed { gate, reasons }) = outcome else {
         panic!("expected G1 to fail, got {outcome:?}");
     };
-    assert_eq!(gate, "G1");
+    assert_eq!(gate, Some(Gate::G1));
     assert!(
         reasons
             .iter()
             .any(|reason| reason.contains("question.md is missing"))
     );
-    assert_eq!(load_card(dir.path()).meta.gates["G1"], GateState::Fail(1));
+    assert_eq!(
+        load_card(dir.path()).meta.gates[&Gate::G1],
+        GateState::Fail(1)
+    );
 }
 
 #[test]

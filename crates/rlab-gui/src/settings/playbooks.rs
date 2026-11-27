@@ -44,7 +44,7 @@ impl EditStep {
             produces: step.produces.join("\n"),
             ask: step.ask.join("\n"),
             tools: step.tools.join("\n"),
-            gate: step.gate.clone().unwrap_or_default(),
+            gate: step.gate.map(|gate| gate.id().to_string()).unwrap_or_default(),
             step,
         }
     }
@@ -61,7 +61,9 @@ impl EditStep {
         step.produces = lines(&self.produces);
         step.ask = lines(&self.ask);
         step.tools = lines(&self.tools);
-        step.gate = (!self.gate.trim().is_empty()).then(|| self.gate.trim().to_string());
+        step.gate = rlab_core::types::Gate::ALL
+            .into_iter()
+            .find(|gate| gate.id().eq_ignore_ascii_case(self.gate.trim()));
         step.subagent = step.subagent.filter(|name| !name.is_empty());
         step
     }

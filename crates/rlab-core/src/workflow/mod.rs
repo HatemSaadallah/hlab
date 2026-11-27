@@ -27,8 +27,9 @@ pub enum Refusal {
     },
     CheckerOnly,
     MissingFiles(Vec<String>),
+    /// The step's gate failed, or (without a gate) the run step's own check.
     GateFailed {
-        gate: String,
+        gate: Option<Gate>,
         reasons: Vec<String>,
     },
 }
@@ -52,9 +53,19 @@ impl std::fmt::Display for Refusal {
             Refusal::MissingFiles(files) => {
                 write!(f, "missing required files: {}", files.join(", "))
             }
-            Refusal::GateFailed { gate, reasons } => {
-                write!(f, "gate {gate} failed: {}", reasons.join("; "))
-            }
+            Refusal::GateFailed {
+                gate: Some(gate),
+                reasons,
+            } => write!(
+                f,
+                "gate {gate} ({}) failed: {}",
+                gate.title(),
+                reasons.join("; ")
+            ),
+            Refusal::GateFailed {
+                gate: None,
+                reasons,
+            } => write!(f, "the run is not done yet: {}", reasons.join("; ")),
         }
     }
 }
@@ -133,11 +144,11 @@ fn run_gate(
         Vec::new()
     };
     let lock_path = root.join(lock_file(card));
-    match step.gate.as_deref() {
-        Some("G1") if reasons.is_empty() => {
+    match step.gate {
+        Some(Gate::G1) if reasons.is_empty() => {
             reasons = freeze(root, card, playbook, index, &lock_path)?
         }
-        Some("G3") => {
+        Some(Gate::G3) => {
             reasons.extend(verify_frozen(root, &lock_path)?);
             reasons.extend(crate::workflow::claims::check_card(
                 root,
@@ -151,11 +162,11 @@ fn run_gate(
         }
         _ => {}
     }
-    let gate = step.gate.clone().unwrap_or_else(|| "run".to_string());
+    let gate = step.gate;
     if reasons.is_empty() {
-        if step.gate.is_some() {
+        if let Some(gate) = gate {
             let event = TraceKind::Gate {
-                gate: gate.clone(),
+                gate: gate.id().to_string(),
                 passed: true,
                 reasons: Vec::new(),
             };
@@ -285,7 +296,7 @@ fn verify_frozen(root: &Path, lock_path: &Path) -> Result<Vec<String>> {
 }
 
 use crate::types::RunKind;
-use crate::types::{GateState, Status, StepKind};
+use crate::types::{Gate, GateState, Status, StepKind};
 use crate::util::hash::file_sha256 as hash_file;
 
 fn record_gate_failure(
@@ -297,16 +308,16 @@ fn record_gate_failure(
     let Refusal::GateFailed { gate, reasons } = refusal else {
         return Ok(());
     };
-    let attempt = match card.meta.gates.get(gate) {
-        Some(GateState::Fail(n)) => n + 1,
-        _ => 1,
-    };
-    card.meta
-        .gates
-        .insert(gate.clone(), GateState::Fail(attempt));
-    save_card(project, &card)?;
+    if let Some(gate) = gate {
+        let attempt = match card.meta.gates.get(gate) {
+            Some(GateState::Fail(n)) => n + 1,
+            _ => 1,
+        };
+        card.meta.gates.insert(*gate, GateState::Fail(attempt));
+        save_card(project, &card)?;
+    }
     let event = TraceKind::Gate {
-        gate: gate.clone(),
+        gate: trace_gate_name(*gate),
         passed: false,
         reasons: reasons.clone(),
     };
@@ -324,8 +335,8 @@ fn advance(
 ) -> Result<Advanced> {
     let step = &playbook.steps[index];
     let next = &playbook.steps[(index + 1).min(playbook.steps.len() - 1)];
-    if let Some(gate) = &step.gate {
-        card.meta.gates.insert(gate.clone(), GateState::Pass);
+    if let Some(gate) = step.gate {
+        card.meta.gates.insert(gate, GateState::Pass);
     }
     card.meta.step = next.id.clone();
     card.meta.status = match next.kind {
@@ -333,9 +344,9 @@ fn advance(
         _ => Status::Implement,
     };
     if next.kind == StepKind::Check
-        && let Some(gate) = &next.gate
+        && let Some(gate) = next.gate
     {
-        card.meta.gates.insert(gate.clone(), GateState::Pending);
+        card.meta.gates.insert(gate, GateState::Pending);
     }
     save_card(project, &card)?;
     let trace_path = project.trace_path(&card.meta.id);
@@ -406,6 +417,11 @@ fn unfinished_prerequisites(
     };
     let waiting = manifest.waiting_on(project, &substep.id);
     Ok((!waiting.is_empty()).then_some(waiting))
+}
+
+/// How a gate result is named in the trace; a run step without a gate is "run".
+fn trace_gate_name(gate: Option<Gate>) -> String {
+    gate.map_or("run", Gate::id).to_string()
 }
 
 /// The deck's render gate: it renders, or every problem with the slides.

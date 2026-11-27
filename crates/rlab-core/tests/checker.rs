@@ -4,7 +4,7 @@ use std::path::Path;
 use rlab_core::checker::run_check;
 use rlab_core::project::card::Card;
 use rlab_core::project::trace::{self, TraceKind};
-use rlab_core::types::{GateState, Status};
+use rlab_core::types::{Gate, GateState, Status};
 
 const CARD: &str = "f0001-loader";
 
@@ -61,7 +61,7 @@ fn passing_check_marks_the_card_done_and_binds_it() {
     );
     let card = card(dir.path());
     assert_eq!(card.meta.status, Status::Done);
-    assert_eq!(card.meta.gates["G4"], GateState::Pass);
+    assert_eq!(card.meta.gates[&Gate::G4], GateState::Pass);
     assert!(card.meta.bound_hash.is_some());
     assert!(
         dir.path()
@@ -88,7 +88,7 @@ fn major_finding_sends_the_card_back_even_if_the_checker_says_pass() {
     let card = card(dir.path());
     assert_eq!(card.meta.status, Status::Implement);
     assert_eq!(card.meta.step, "lint");
-    assert_eq!(card.meta.gates["G4"], GateState::Fail(1));
+    assert_eq!(card.meta.gates[&Gate::G4], GateState::Fail(1));
 }
 
 #[test]
