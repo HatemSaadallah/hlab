@@ -100,9 +100,12 @@ changes; distinguish confirmed requirements from assumptions.
 - **The independent check is optional (2026-11-27):** a check can be skipped per
   substep (e.g. when the checker runs out of usage) or turned off per project; a
   skipped check is recorded as skipped, never as passed.
-- **Codex beyond checking (2026-11-27, approved, not built yet):** when Claude's usage
-  limit is reached, the dialog offers to continue with Codex instead of an API key; and
-  Codex becomes an agent choice per project or per substep. Designs go to Figma first.
+- **Codex beyond checking (2026-11-27):** when a backend's usage limit is reached, the
+  limit banner offers to continue paused sessions with the other backend (Codex on the
+  ChatGPT plan when Claude hits its limit, or Claude when Codex hits its limit); and
+  Codex is selectable as the agent backend per project (`[agents] runs_on`) or per
+  substep (`[agents.substeps]`), driven via `codex app-server` with dynamic tools for
+  `ask_user` and lead controls, and shown in the footer. Designs went to Figma first.
 - **Design in Figma first (2026-11-27):** new UI is drawn in the "rlab — Studio design"
   Figma file (dark and light) and reviewed before it is built.
 - **Status bar and folding panels (2026-11-27):** a footer shows the models doing the
@@ -146,9 +149,11 @@ changes; distinguish confirmed requirements from assumptions.
 - The workflow manifest is stored in `research/workflow.json`. Per-substep execution and
   review history remains in the existing task files and `research/traces/`.
 - The Settings modal groups Agent, Core checker, Claude MCP, Project, Compute targets and
-  Appearance. The interactive core agent remains Claude Code; its model accepts supported
-  aliases such as `fable` or a full model ID. The checker can use Codex CLI, Claude Code, or
-  a configured custom command, with an optional model ID.
+  Appearance. The interactive core agent can run on Claude Code or Codex (project default
+  in `[agents] runs_on`, with per-substep overrides in `[agents.substeps]`); Claude's
+  model accepts supported aliases such as `fable` or a full model ID, and Codex uses the
+  account default via `model/list` unless `[agents] codex_model` is set. The checker can
+  use Codex CLI, Claude Code, or a configured custom command, with an optional model ID.
   Additional MCP server definitions are personal (`~/.config/rlab/agent.json`) and are
   merged with rlab's reserved, per-session `rlab` server.
 - Custom MCP server commands run on the researcher's machine when a Claude session starts;
@@ -204,9 +209,6 @@ These come from Claude's review of 2026-11-27 and are **not** confirmed:
   `render()`, a full reload on every agent event, no hover states, and incomplete themes.
   Fix them after the hand-off, in the order the review gives.
 
-- Codex CLI is available as a checker, but the interactive core-agent session runner is
-  still Claude Code-only; do not expose Codex as a core-agent choice until its session and
-  MCP tool execution path is implemented.
 - Decide whether workflow history or multiple simultaneous workflows are needed before
   changing the single-manifest behavior.
 - If attachment UX needs drag-and-drop or clipboard image paste, add it separately from
