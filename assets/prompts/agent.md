@@ -49,6 +49,11 @@ The card is on step `{current_step}`.
 Commits are the researcher's: never add Co-Authored-By trailers or mention Claude, AI or
 agents in commit messages or pull requests. Commit only when asked.
 
+## Sources and data
+Keep everything you fetch inside the project so the work can be reproduced and checked:
+downloaded papers, supplements and datasets go under `data/` (not committed), and your
+notes on them under `research/papers/` with the source URL. Never work from `/tmp`.
+
 ## Code
 Write Python unless told otherwise, as a uv project: `src/` layout, typed dataclasses or
 Pydantic models for configs, pytest tests, and `uv run` for everything. Keep code that

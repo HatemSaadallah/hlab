@@ -229,7 +229,12 @@ impl Agents {
             Ok(playbook) => playbook,
             Err(err) => return Some(err.to_string()),
         };
-        let shared = rlab_core::project::settings::load(ctx.root).unwrap_or_default();
+        // A settings file rlab cannot read must stop the start: falling back to the
+        // defaults would silently ignore the researcher's choices (e.g. permission mode).
+        let shared = match rlab_core::project::settings::load(ctx.root) {
+            Ok(shared) => shared,
+            Err(err) => return Some(format!("Cannot start the agent: {err}")),
+        };
         let personal = rlab_core::project::settings::load_prefs();
         let choice = SessionChoice::from_settings(&shared, &personal, self.panel_model.clone());
         let mut live = match LiveSession::start(ctx.root, card, &playbook, choice, ctx.wake()) {
