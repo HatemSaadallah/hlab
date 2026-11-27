@@ -52,6 +52,8 @@ pub struct Workspace {
     pub agents: Agents,
     pub checks: Checks,
     pub monitor: Option<Monitor>,
+    /// Work cut off when rlab last closed, offered for resuming.
+    pub interrupted: crate::interrupted::Interrupted,
     waker: Waker,
 }
 
@@ -69,10 +71,34 @@ impl Workspace {
             agents: Agents::default(),
             checks: Checks::default(),
             monitor: None,
+            interrupted: Default::default(),
             waker,
         };
         workspace.reload();
+        if workspace.has_project() {
+            match crate::interrupted::Interrupted::load(root) {
+                Ok(interrupted) => workspace.interrupted = interrupted,
+                Err(err) => workspace.error = Some(format!("Cannot read what was working: {err}")),
+            }
+        }
         workspace
+    }
+
+    /// Resume `cards`, which were working when rlab last closed.
+    pub fn resume_interrupted(&mut self, cards: &[String]) {
+        for card in cards {
+            self.command(
+                card,
+                AgentCommand::StartWith(crate::interrupted::RESUME_MESSAGE.to_string()),
+            );
+        }
+        self.interrupted.settle(cards);
+    }
+
+    /// Forget the interrupted work without resuming it.
+    pub fn dismiss_interrupted(&mut self) {
+        let all = self.interrupted.pending.clone();
+        self.interrupted.settle(&all);
     }
 
     pub fn reload(&mut self) {
@@ -298,6 +324,10 @@ impl Workspace {
             .collect::<Vec<_>>();
         self.checks.auto_start(&self.root, &waiting, &self.waker);
         self.start_ready_workflow_tasks();
+        let working = self.agents.working_cards();
+        if let Err(err) = self.interrupted.track(&self.root, working) {
+            self.error = Some(format!("Cannot record what is working: {err}"));
+        }
         changed
     }
 

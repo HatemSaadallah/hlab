@@ -15,6 +15,7 @@ mod menus;
 mod pickers;
 mod plan_review;
 mod question_popup;
+mod resume_banner;
 mod settings;
 mod tray;
 
@@ -54,6 +55,7 @@ struct Studio {
     git: git_view::GitPanel,
     log_view: decision_log_view::DecisionLogView,
     question: question_popup::QuestionPopup,
+    resume: resume_banner::ResumeBanner,
     menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
     /// Keeps menu actions routed to the studio when no input has focus.
     focus: FocusHandle,
@@ -142,6 +144,7 @@ impl Studio {
             git: git_view::GitPanel::new(window, cx),
             log_view: decision_log_view::DecisionLogView::default(),
             question: question_popup::QuestionPopup::new(window, cx),
+            resume: resume_banner::ResumeBanner::default(),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
             tray_icon: None,
@@ -502,6 +505,7 @@ impl Render for Studio {
         let theme = cx.theme();
         let (background, foreground, danger) = (theme.background, theme.foreground, theme.danger);
         let top_bar = self.top_bar(cx);
+        let banner = self.resume_banner(cx);
         let form = self.create_form(cx);
         let body = if self.workspace.project.is_none() {
             div()
@@ -543,6 +547,7 @@ impl Render for Studio {
                 this.appearance.reset_font(cx);
             }))
             .child(top_bar)
+            .children(banner)
             .child(form)
             .child(body)
             .child(self.settings_dialog(window, cx));

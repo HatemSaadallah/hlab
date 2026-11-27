@@ -80,20 +80,25 @@ impl Studio {
                 }
             }));
         let header = div()
-            .h_flex()
-            .gap_3()
-            .items_center()
+            .v_flex()
+            .gap_2()
             .child(
                 div()
-                    .v_flex()
-                    .flex_1()
-                    .child(div().text_lg().child("Decision log"))
-                    .child(div().text_xs().text_color(muted).child(
-                        "research/decision-log.md · committed with the project · newest first",
-                    )),
+                    .h_flex()
+                    .gap_3()
+                    .items_center()
+                    .child(
+                        div()
+                            .v_flex()
+                            .flex_1()
+                            .child(div().text_lg().child("Decision log"))
+                            .child(div().text_xs().text_color(muted).child(
+                                "research/decision-log.md · committed with the project · newest first",
+                            )),
+                    )
+                    .child(open),
             )
-            .child(filters)
-            .child(open);
+            .child(filters.flex_wrap());
         let mut tab = div().v_flex().gap_3().child(header);
         if let Some(error) = &self.log_view.error {
             tab = tab.child(

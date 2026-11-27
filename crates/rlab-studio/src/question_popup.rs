@@ -65,7 +65,7 @@ impl Studio {
         let waiting = self.waiting_questions();
         for question in &waiting {
             if self.question.announced.insert(question.request_id.clone()) {
-                announce(&self.card_title(&question.card), &question.input);
+                announce(&self.agent_title(&question.card), &question.input);
             }
         }
         let count = waiting.len();
@@ -73,7 +73,7 @@ impl Studio {
             .into_iter()
             .find(|q| !self.question.later.contains(&q.request_id))?;
         let theme = cx.theme().clone();
-        let title = self.card_title(&question.card);
+        let title = self.agent_title(&question.card);
         let text = question.input["question"]
             .as_str()
             .unwrap_or("Your answer is needed")
@@ -255,17 +255,6 @@ impl Studio {
             .answer
             .update(cx, |input, cx| input.set_value("", window, cx));
         cx.notify();
-    }
-
-    fn card_title(&self, card: &str) -> String {
-        if card == rlab_app::agents::LEAD_ID {
-            return "the lead".to_string();
-        }
-        self.workspace
-            .project
-            .as_ref()
-            .and_then(|project| project.card(card))
-            .map_or(card.to_string(), |c| c.meta.title.clone())
     }
 }
 

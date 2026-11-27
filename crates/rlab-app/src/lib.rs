@@ -10,6 +10,7 @@ pub mod autocommit;
 pub mod checks;
 pub mod decision_log;
 pub mod graph;
+pub mod interrupted;
 pub mod monitor;
 pub mod projects;
 pub mod review;

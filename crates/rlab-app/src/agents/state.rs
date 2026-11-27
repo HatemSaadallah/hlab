@@ -79,6 +79,18 @@ impl Agents {
         }
     }
 
+    /// Agents that are working or queued: the work a closed studio would cut off.
+    pub fn working_cards(&self) -> Vec<String> {
+        let mut cards: Vec<String> = self
+            .live
+            .keys()
+            .filter(|card| matches!(self.state(card), AgentState::Working { .. }))
+            .cloned()
+            .collect();
+        cards.extend(self.queue.iter().cloned());
+        cards
+    }
+
     /// How many agents are working, and how many wait for the researcher.
     pub fn summary(&self) -> (usize, usize) {
         let states: Vec<AgentState> = self.live.keys().map(|card| self.state(card)).collect();

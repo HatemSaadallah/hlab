@@ -1,0 +1,92 @@
+//! Remembering which agents were working, so that work cut off by closing rlab can be
+//! resumed when it opens again. The record is `research/.rlab/working.json` (not
+//! committed); it is left alone until the researcher resumes or dismisses it, so
+//! closing rlab twice loses nothing.
+
+use std::path::{Path, PathBuf};
+
+use rlab_core::util::fs;
+
+/// The message a resumed agent receives.
+pub const RESUME_MESSAGE: &str =
+    "rlab was closed while you were working. Continue the current step where you stopped.";
+
+pub fn path(root: &Path) -> PathBuf {
+    root.join("research/.rlab/working.json")
+}
+
+#[derive(Debug, Default)]
+pub struct Interrupted {
+    /// Agents that were working when rlab last closed, waiting for a decision.
+    pub pending: Vec<String>,
+    /// What the record on disk says now.
+    saved: Vec<String>,
+}
+
+impl Interrupted {
+    /// What was working when rlab last closed.
+    pub fn load(root: &Path) -> rlab_core::Result<Interrupted> {
+        let pending: Vec<String> = fs::read_json(&path(root))?.unwrap_or_default();
+        Ok(Interrupted {
+            saved: pending.clone(),
+            pending,
+        })
+    }
+
+    /// Record the agents working now. While a decision on earlier work is pending the
+    /// record is kept as it is.
+    pub fn track(&mut self, root: &Path, mut working: Vec<String>) -> rlab_core::Result<()> {
+        if !self.pending.is_empty() {
+            return Ok(());
+        }
+        working.sort();
+        if working == self.saved {
+            return Ok(());
+        }
+        fs::write_json(&path(root), &working)?;
+        self.saved = working;
+        Ok(())
+    }
+
+    /// The researcher dealt with these (resumed or dismissed them).
+    pub fn settle(&mut self, cards: &[String]) {
+        self.pending.retain(|card| !cards.contains(card));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn working_agents_are_offered_after_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = Interrupted::load(dir.path()).unwrap();
+        first
+            .track(dir.path(), vec!["r0003".into(), "r0002".into()])
+            .unwrap();
+        let reopened = Interrupted::load(dir.path()).unwrap();
+        assert_eq!(
+            reopened.pending,
+            vec!["r0002".to_string(), "r0003".to_string()]
+        );
+    }
+
+    #[test]
+    fn the_record_survives_until_the_researcher_decides() {
+        let dir = tempfile::tempdir().unwrap();
+        Interrupted::load(dir.path())
+            .unwrap()
+            .track(dir.path(), vec!["r0002".into()])
+            .unwrap();
+        let mut reopened = Interrupted::load(dir.path()).unwrap();
+        reopened.track(dir.path(), Vec::new()).unwrap();
+        assert_eq!(
+            Interrupted::load(dir.path()).unwrap().pending,
+            vec!["r0002".to_string()]
+        );
+        reopened.settle(&["r0002".to_string()]);
+        reopened.track(dir.path(), Vec::new()).unwrap();
+        assert!(Interrupted::load(dir.path()).unwrap().pending.is_empty());
+    }
+}
