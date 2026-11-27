@@ -4,7 +4,6 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
 };
 
 use gpui_kit::{
@@ -20,12 +19,14 @@ use gpui_kit::{
 use rlab_core::{
     agent::Usage,
     checker::config::ProjectChecks,
+    project::layout,
     project::settings::{AgentPrefs, AgentSettings},
     types::{AgentBackend, CheckerBackend, Effort, Model, PermissionMode},
 };
 use serde_json::{Value, json};
 
 use crate::Studio;
+use crate::accounts::{self, AccountStatus, AccountsState};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum SettingsTab {
@@ -38,13 +39,6 @@ enum SettingsTab {
     Appearance,
 }
 
-#[derive(Clone)]
-enum ClaudeAuthStatus {
-    SignedIn(Option<String>),
-    SignedOut,
-    Unavailable(String),
-}
-
 pub(super) struct SettingsPanel {
     pub(super) dialog: DialogHandle,
     tab: SettingsTab,
@@ -54,7 +48,7 @@ pub(super) struct SettingsPanel {
     model: Entity<InputState>,
     codex_model: Entity<InputState>,
     agy_model: Entity<InputState>,
-    claude_auth: ClaudeAuthStatus,
+    accounts: AccountsState,
     checker_name: String,
     checker_backend: CheckerBackend,
     checker_model: Entity<InputState>,
@@ -84,7 +78,7 @@ impl SettingsPanel {
                 InputState::new(window, cx)
                     .placeholder("Optional model ID; blank uses Antigravity default")
             }),
-            claude_auth: ClaudeAuthStatus::SignedOut,
+            accounts: AccountsState::default(),
             checker_name: "codex".into(),
             checker_backend: CheckerBackend::Codex,
             checker_model: cx.new(|cx| {
@@ -114,7 +108,7 @@ impl SettingsPanel {
     fn load(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Studio>) {
         self.message = None;
         self.project_root = rlab_app::projects::is_project(root).then(|| root.to_path_buf());
-        self.claude_auth = read_claude_auth_status();
+        self.accounts.refresh_all();
         self.shared = match self.project_root.as_deref() {
             Some(root) => match rlab_core::project::settings::load(root) {
                 Ok(settings) => settings,
@@ -131,7 +125,7 @@ impl SettingsPanel {
         let project_toml = self
             .project_root
             .as_deref()
-            .map(|root| read_optional(&root.join("research/rlab.toml")))
+            .map(|root| read_optional(&layout::config_path(root)))
             .transpose();
         let project_name = match self.project_root.as_deref() {
             Some(root) => match rlab_core::project::settings::project_name(root) {
@@ -264,7 +258,7 @@ impl SettingsPanel {
             .p_4()
             .overflow_y_scroll()
             .child(div().text_sm().child(
-                "Project defaults are saved in research/rlab.toml. Personal API-key and MCP settings stay in ~/.config/rlab.",
+                "Project defaults are saved in .rlab/rlab.toml. Personal API-key and MCP settings stay in ~/.config/rlab.",
             ));
 
         let mut runs_on = div().h_flex().gap_2().flex_wrap();
@@ -326,8 +320,26 @@ impl SettingsPanel {
                     .child(Input::new(&self.model)),
             );
         panel = panel
-            .child(div().text_lg().child("Claude Code sign-in"))
-            .child(self.claude_auth_controls(cx))
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_lg().child("Accounts & sign-in"))
+                    .child(
+                        Button::new("accounts-refresh-all")
+                            .small()
+                            .ghost()
+                            .label("Refresh all")
+                            .on_click(cx.listener(|studio, _, _, cx| {
+                                studio.settings.accounts.refresh_all();
+                                studio.settings.message =
+                                    Some(("Refreshed account status for all backends.".into(), false));
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(self.accounts_section(cx))
             .child(div().text_sm().child("Current Claude usage limits"))
             .child(if let Some(usage) = usage {
                 crate::limit::usage_meters(&usage, cx)
@@ -439,95 +451,166 @@ impl SettingsPanel {
         panel
     }
 
-    fn claude_auth_controls(&self, cx: &mut Context<Studio>) -> Div {
-        let (status, signed_in) = match &self.claude_auth {
-            ClaudeAuthStatus::SignedIn(Some(method)) => (format!("Signed in via {method}."), true),
-            ClaudeAuthStatus::SignedIn(None) => ("Signed in.".into(), true),
-            ClaudeAuthStatus::SignedOut => ("Not signed in.".into(), false),
-            ClaudeAuthStatus::Unavailable(error) => (format!("Status unavailable: {error}"), false),
-        };
-        let action = if signed_in {
-            Button::new("claude-auth-logout")
-                .label("Log out")
-                .on_click(cx.listener(|studio, _, _, cx| {
-                    studio.settings.logout_claude(cx);
-                }))
-        } else {
-            Button::new("claude-auth-login")
-                .label("Sign in")
-                .on_click(cx.listener(|studio, _, _, cx| {
-                    studio.settings.login_claude(cx);
-                }))
-        };
+    fn accounts_section(&self, cx: &mut Context<Studio>) -> Div {
         div()
             .v_flex()
             .gap_2()
-            .child(div().text_sm().child(status))
+            .child(self.account_row(
+                "claude",
+                "Claude Code",
+                &self.accounts.claude,
+                true,
+                cx,
+            ))
+            .child(self.account_row("codex", "Codex", &self.accounts.codex, true, cx))
+            .child(self.account_row("agy", "AGY", &self.accounts.agy, false, cx))
+    }
+
+    fn account_row(
+        &self,
+        key: &'static str,
+        label: &'static str,
+        status: &AccountStatus,
+        has_auth_actions: bool,
+        cx: &mut Context<Studio>,
+    ) -> Div {
+        let theme = cx.theme();
+        let dot_color = match status {
+            AccountStatus::SignedIn { .. } => theme.success,
+            AccountStatus::SignedOut => theme.warning,
+            AccountStatus::Unavailable(_) => theme.danger,
+        };
+        let mut info = div()
+            .v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_0p5()
             .child(
-                div().h_flex().gap_2().child(action).child(
-                    Button::new("claude-auth-refresh")
-                        .label("Refresh status")
-                        .on_click(cx.listener(|studio, _, _, cx| {
-                            studio.settings.refresh_claude_auth(cx);
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().size(px(8.)).rounded_full().bg(dot_color))
+                    .child(div().text_sm().font_semibold().child(label))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(theme.foreground)
+                            .truncate()
+                            .child(status.headline()),
+                    ),
+            );
+        if let Some(detail) = status.subline() {
+            info = info.child(
+                div()
+                    .pl_4()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(detail.to_string()),
+            );
+        }
+        let mut actions = div().h_flex().gap_2().items_center();
+        if has_auth_actions {
+            if status.is_signed_in() {
+                actions = actions.child(
+                    Button::new(SharedString::from(format!("{key}-auth-logout")))
+                        .small()
+                        .label("Log out")
+                        .on_click(cx.listener(move |studio, _, _, cx| {
+                            studio.settings.logout_account(key, cx);
                         })),
-                ),
-            )
-    }
-
-    fn login_claude(&mut self, cx: &mut Context<Studio>) {
-        match Command::new("claude")
-            .args(["auth", "login"])
-            .stdin(Stdio::inherit())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .spawn()
-        {
-            Ok(_child) => {
-                self.message = Some((
-                    "Claude sign-in started. Complete the browser flow, then refresh status."
-                        .into(),
-                    false,
-                ));
-            }
-            Err(error) => {
-                self.message = Some((format!("Could not start Claude sign-in: {error}"), true));
+                );
+            } else {
+                actions = actions.child(
+                    Button::new(SharedString::from(format!("{key}-auth-login")))
+                        .small()
+                        .primary()
+                        .label("Log in")
+                        .on_click(cx.listener(move |studio, _, _, cx| {
+                            studio.settings.login_account(key, cx);
+                        })),
+                );
             }
         }
+        actions = actions.child(
+            Button::new(SharedString::from(format!("{key}-auth-refresh")))
+                .small()
+                .ghost()
+                .label("Refresh")
+                .on_click(cx.listener(move |studio, _, _, cx| {
+                    studio.settings.refresh_account(key, cx);
+                })),
+        );
+        div()
+            .h_flex()
+            .items_center()
+            .gap_3()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.secondary)
+            .child(info)
+            .child(actions)
+    }
+
+    fn login_account(&mut self, key: &str, cx: &mut Context<Studio>) {
+        let result = match key {
+            "claude" => accounts::start_claude_login(),
+            "codex" => accounts::start_codex_login(),
+            _ => return,
+        };
+        self.message = Some(match result {
+            Ok(msg) => (msg, false),
+            Err(err) => (err, true),
+        });
         cx.notify();
     }
 
-    fn logout_claude(&mut self, cx: &mut Context<Studio>) {
-        match Command::new("claude").args(["auth", "logout"]).output() {
-            Ok(output) if output.status.success() => {
-                self.claude_auth = ClaudeAuthStatus::SignedOut;
-                self.message = Some(("Logged out of Claude Code.".into(), false));
+    fn logout_account(&mut self, key: &str, cx: &mut Context<Studio>) {
+        let result = match key {
+            "claude" => {
+                let res = accounts::logout_claude();
+                if res.is_ok() {
+                    self.accounts.claude = AccountStatus::SignedOut;
+                }
+                res
             }
-            Ok(output) => {
-                let detail = String::from_utf8_lossy(&output.stderr);
-                let detail = if detail.trim().is_empty() {
-                    "No error details were returned.".to_string()
-                } else {
-                    detail.trim().chars().take(240).collect()
-                };
-                self.message = Some((
-                    format!("Claude logout failed ({}): {detail}", output.status),
-                    true,
-                ));
+            "codex" => {
+                let res = accounts::logout_codex();
+                if res.is_ok() {
+                    self.accounts.codex = AccountStatus::SignedOut;
+                }
+                res
             }
-            Err(error) => {
-                self.message = Some((format!("Could not run Claude logout: {error}"), true));
-            }
-        }
+            _ => return,
+        };
+        self.message = Some(match result {
+            Ok(msg) => (msg, false),
+            Err(err) => (err, true),
+        });
         cx.notify();
     }
 
-    fn refresh_claude_auth(&mut self, cx: &mut Context<Studio>) {
-        self.claude_auth = read_claude_auth_status();
-        if let ClaudeAuthStatus::Unavailable(error) = &self.claude_auth {
-            self.message = Some((error.clone(), true));
-        } else {
-            self.message = Some(("Claude authentication status refreshed.".into(), false));
-        }
+    fn refresh_account(&mut self, key: &str, cx: &mut Context<Studio>) {
+        let status = match key {
+            "claude" => {
+                self.accounts.claude = accounts::read_claude_account();
+                &self.accounts.claude
+            }
+            "codex" => {
+                self.accounts.codex = accounts::read_codex_account();
+                &self.accounts.codex
+            }
+            _ => {
+                self.accounts.agy = accounts::read_agy_account();
+                &self.accounts.agy
+            }
+        };
+        self.message = Some(match status {
+            AccountStatus::Unavailable(err) => (err.clone(), true),
+            _ => (format!("Refreshed {key} account status."), false),
+        });
         cx.notify();
     }
 
@@ -650,7 +733,7 @@ impl SettingsPanel {
                     .child(Input::new(&self.checker_model)),
             )
             .child(div().text_xs().child(
-                "A blank model uses the CLI default. Custom-command details remain in research/rlab.toml.",
+                "A blank model uses the CLI default. Custom-command details remain in .rlab/rlab.toml.",
             ))
             .child(
                 Button::new("save-checker-settings")
@@ -662,7 +745,7 @@ impl SettingsPanel {
             )
             .child(div().text_xs().child(format!(
                 "Project config: {}",
-                root.join("research/rlab.toml").display()
+                layout::config_path(root).display()
             )))
     }
 
@@ -680,7 +763,7 @@ impl SettingsPanel {
             .p_4()
             .overflow_y_scroll()
             .child(div().text_sm().child(
-                root.join("research/rlab.toml").display().to_string(),
+                layout::config_path(root).display().to_string(),
             ))
             .child(div().text_sm().child("Project display name (folder unchanged)"))
             .child(Input::new(&self.project_name))
@@ -795,7 +878,7 @@ impl SettingsPanel {
             return;
         }
         self.personal = personal;
-        match read_optional(&root.join("research/rlab.toml")) {
+        match read_optional(&layout::config_path(root)) {
             Ok(project_config) => {
                 self.set_text(
                     &self.project_toml.clone(),
@@ -864,7 +947,7 @@ impl SettingsPanel {
             cx.notify();
             return;
         };
-        let path = root.join("research/rlab.toml");
+        let path = layout::config_path(&root);
         let text = self.project_toml.read(cx).value();
         if self.save_toml(&path, &text) {
             match rlab_core::project::settings::load(&root) {
@@ -905,7 +988,7 @@ impl SettingsPanel {
                 return;
             }
         };
-        if self.save_toml(&root.join("research/rlab.toml"), &updated) {
+        if self.save_toml(&layout::config_path(&root), &updated) {
             self.project_toml.update(cx, |state, cx| {
                 state.set_value(updated, window, cx);
             });
@@ -936,7 +1019,7 @@ impl SettingsPanel {
                 return;
             }
         };
-        if self.save_toml(&root.join("research/rlab.toml"), &updated) {
+        if self.save_toml(&layout::config_path(&root), &updated) {
             self.project_toml.update(cx, |state, cx| {
                 state.set_value(updated, window, cx);
             });
@@ -1010,44 +1093,6 @@ fn read_optional(path: &Path) -> Result<String, String> {
         Ok(text) => Ok(text),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
         Err(err) => Err(format!("Could not read {}: {err}", path.display())),
-    }
-}
-
-fn read_claude_auth_status() -> ClaudeAuthStatus {
-    let output = match Command::new("claude").args(["auth", "status"]).output() {
-        Ok(output) => output,
-        Err(error) => {
-            return ClaudeAuthStatus::Unavailable(format!("Claude CLI is unavailable: {error}"));
-        }
-    };
-    let status: Value = match serde_json::from_slice(&output.stdout) {
-        Ok(status) => status,
-        Err(error) => {
-            return ClaudeAuthStatus::Unavailable(format!(
-                "Could not read Claude authentication status JSON: {error}"
-            ));
-        }
-    };
-    let Some(logged_in) = status.get("loggedIn").and_then(Value::as_bool) else {
-        return ClaudeAuthStatus::Unavailable(
-            "Claude auth status did not include a loggedIn value.".into(),
-        );
-    };
-    if logged_in {
-        if !output.status.success() {
-            return ClaudeAuthStatus::Unavailable(format!(
-                "Claude auth status exited with {} despite reporting a login.",
-                output.status
-            ));
-        }
-        ClaudeAuthStatus::SignedIn(
-            status
-                .get("authMethod")
-                .and_then(Value::as_str)
-                .map(str::to_string),
-        )
-    } else {
-        ClaudeAuthStatus::SignedOut
     }
 }
 
