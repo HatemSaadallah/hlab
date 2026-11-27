@@ -2,7 +2,6 @@
 //! desktop folder picker.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const RECENT_LIMIT: usize = 10;
 
@@ -47,50 +46,13 @@ pub fn remember(root: &Path) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|err| err.to_string())
 }
 
-/// Ask for a folder with the desktop's picker (zenity); `None` if cancelled or missing.
-pub fn pick_folder(title: &str) -> Option<PathBuf> {
-    let output = Command::new("zenity")
-        .args(["--file-selection", "--directory", "--title", title])
-        .output()
-        .ok()?;
-    let chosen = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    (output.status.success() && !chosen.is_empty()).then(|| PathBuf::from(chosen))
-}
-
-/// Ask the desktop picker for one or more files. Cancellation returns `None`;
-/// picker failures are returned so the caller can show them to the researcher.
-pub fn pick_files(title: &str) -> Result<Option<Vec<PathBuf>>, String> {
-    let output = Command::new("zenity")
-        .args(["--file-selection", "--multiple", "--title", title])
-        .output()
-        .map_err(|err| format!("Could not open the file picker: {err}"))?;
-    if output.status.success() {
-        let paths = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter(|path| !path.is_empty())
-            .map(PathBuf::from)
-            .collect::<Vec<_>>();
-        return Ok((!paths.is_empty()).then_some(paths));
-    }
-    if output.status.code() == Some(1) {
-        return Ok(None);
-    }
-    let detail = String::from_utf8_lossy(&output.stderr);
-    Err(if detail.trim().is_empty() {
-        format!("The file picker exited with {}.", output.status)
-    } else {
-        format!("The file picker failed: {}", detail.trim())
-    })
-}
-
-/// A folder chosen with the picker: open it if it is a project, otherwise set it up.
-pub fn open_with_picker() -> Option<Request> {
-    let folder = pick_folder("Open a research project")?;
-    Some(if is_project(&folder) {
+/// Open `folder` if it is a project, otherwise set one up there.
+pub fn request_for(folder: PathBuf) -> Request {
+    if is_project(&folder) {
         Request::Open(folder)
     } else {
         Request::Create(folder)
-    })
+    }
 }
 
 pub fn default_parent() -> PathBuf {

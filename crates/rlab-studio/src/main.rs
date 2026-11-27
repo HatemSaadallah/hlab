@@ -4,6 +4,7 @@ mod appearance;
 mod create;
 mod inspect;
 mod limit;
+mod pickers;
 mod settings;
 mod tray;
 
@@ -473,13 +474,22 @@ impl Studio {
             .child(
                 Button::new("open")
                     .label("Open project")
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        if let Some(request) = projects::open_with_picker() {
-                            this.workspace.handle(request);
-                            this.composer
-                                .update(cx, |input, cx| input.set_value("", window, cx));
-                            cx.notify();
-                        }
+                    .on_click(cx.listener(|_, _, window, cx| {
+                        pickers::pick(
+                            window,
+                            cx,
+                            pickers::Pick::Folder,
+                            "Open project",
+                            |studio, mut folders, window, cx| {
+                                let Some(folder) = folders.pop() else {
+                                    return;
+                                };
+                                studio.workspace.handle(projects::request_for(folder));
+                                studio
+                                    .composer
+                                    .update(cx, |input, cx| input.set_value("", window, cx));
+                            },
+                        );
                     })),
             )
             .child(self.create_controls(cx))

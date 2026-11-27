@@ -6,7 +6,6 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 use rlab_app::agents::AgentCommand;
 use rlab_app::agents::live::{ASK_TOOL, ChatItem, LiveSession, prompt_with_attachments};
-use rlab_app::projects;
 use rlab_core::agent::PermissionRequest;
 
 use crate::Studio;
@@ -218,19 +217,20 @@ impl Studio {
     fn attach_button(&self, cx: &mut Context<Self>) -> Button {
         Button::new("attach-files")
             .label("Attach files")
-            .on_click(cx.listener(|studio, _, _, cx| {
-                match projects::pick_files("Attach files to the message") {
-                    Ok(Some(paths)) => {
+            .on_click(cx.listener(|_, _, window, cx| {
+                crate::pickers::pick(
+                    window,
+                    cx,
+                    crate::pickers::Pick::Files,
+                    "Attach",
+                    |studio, paths, _, _| {
                         for path in paths {
                             if !studio.attachments.contains(&path) {
                                 studio.attachments.push(path);
                             }
                         }
-                    }
-                    Ok(None) => {}
-                    Err(err) => studio.workspace.error = Some(err),
-                }
-                cx.notify();
+                    },
+                );
             }))
     }
 

@@ -86,14 +86,21 @@ impl Studio {
                 .child(
                     Button::new("browse-location")
                         .label("Browse")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            if let Some(folder) =
-                                projects::pick_folder("Choose a folder for the new project")
-                            {
-                                this.create.location.update(cx, |input, cx| {
-                                    input.set_value(folder.display().to_string(), window, cx)
-                                });
-                            }
+                        .on_click(cx.listener(|_, _, window, cx| {
+                            crate::pickers::pick(
+                                window,
+                                cx,
+                                crate::pickers::Pick::Folder,
+                                "Choose folder",
+                                |studio, mut folders, window, cx| {
+                                    let Some(folder) = folders.pop() else {
+                                        return;
+                                    };
+                                    studio.create.location.update(cx, |input, cx| {
+                                        input.set_value(folder.display().to_string(), window, cx)
+                                    });
+                                },
+                            );
                         })),
                 )
                 .child(
@@ -182,19 +189,20 @@ impl Studio {
     fn attach_plan_files_button(&self, cx: &mut Context<Self>) -> Button {
         Button::new("attach-plan-files")
             .label("Attach files")
-            .on_click(cx.listener(|studio, _, _, cx| {
-                match projects::pick_files("Attach files to the planning prompt") {
-                    Ok(Some(paths)) => {
+            .on_click(cx.listener(|_, _, window, cx| {
+                crate::pickers::pick(
+                    window,
+                    cx,
+                    crate::pickers::Pick::Files,
+                    "Attach",
+                    |studio, paths, _, _| {
                         for path in paths {
                             if !studio.create.plan_attachments.contains(&path) {
                                 studio.create.plan_attachments.push(path);
                             }
                         }
-                    }
-                    Ok(None) => {}
-                    Err(err) => studio.workspace.error = Some(err),
-                }
-                cx.notify();
+                    },
+                );
             }))
     }
 
