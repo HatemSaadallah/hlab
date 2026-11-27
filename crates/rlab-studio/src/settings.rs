@@ -53,6 +53,7 @@ pub(super) struct SettingsPanel {
     personal: AgentPrefs,
     model: Entity<InputState>,
     codex_model: Entity<InputState>,
+    agy_model: Entity<InputState>,
     claude_auth: ClaudeAuthStatus,
     checker_name: String,
     checker_backend: CheckerBackend,
@@ -78,6 +79,10 @@ impl SettingsPanel {
             codex_model: cx.new(|cx| {
                 InputState::new(window, cx)
                     .placeholder("Optional model ID; blank uses your ChatGPT account default")
+            }),
+            agy_model: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Optional model ID; blank uses Antigravity default")
             }),
             claude_auth: ClaudeAuthStatus::SignedOut,
             checker_name: "codex".into(),
@@ -193,6 +198,10 @@ impl SettingsPanel {
         self.codex_model.update(cx, |state, cx| {
             state.set_value(codex_model, window, cx);
         });
+        let agy_model = self.shared.agy_model.clone().unwrap_or_default();
+        self.agy_model.update(cx, |state, cx| {
+            state.set_value(agy_model, window, cx);
+        });
         let api_key_command = self.personal.api_key_command.clone();
         self.api_key_command.update(cx, |state, cx| {
             state.set_value(api_key_command, window, cx);
@@ -262,6 +271,7 @@ impl SettingsPanel {
         for (backend, label) in [
             (AgentBackend::Claude, "Claude Code"),
             (AgentBackend::Codex, "Codex"),
+            (AgentBackend::Agy, "AGY"),
         ] {
             let selected = self.shared.runs_on == backend;
             let button = Button::new(SharedString::from(format!("runs-on-{}", backend.as_str())))
@@ -276,13 +286,19 @@ impl SettingsPanel {
             .child(div().text_lg().child("Runs on"))
             .child(runs_on)
             .child(div().text_xs().text_color(cx.theme().muted_foreground).child(
-                "The agent that does substep work and leads the project. A substep can override it. Codex uses your ChatGPT sign-in; model and effort below apply to Claude.",
+                "The agent that does substep work and leads the project. A substep can override it. Codex uses your ChatGPT sign-in; AGY uses Antigravity CLI; model and effort below apply to Claude.",
             ))
             .child(
                 div()
                     .text_sm()
                     .child("Codex model (optional)")
                     .child(Input::new(&self.codex_model)),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .child("AGY model (optional)")
+                    .child(Input::new(&self.agy_model)),
             );
 
         let mut models = div().h_flex().gap_2().flex_wrap();
@@ -576,6 +592,7 @@ impl SettingsPanel {
         for (backend, label) in [
             (CheckerBackend::Codex, "Codex CLI"),
             (CheckerBackend::Claude, "Claude Code"),
+            (CheckerBackend::Agy, "AGY CLI"),
             (CheckerBackend::Command, "Custom command"),
         ] {
             let button = Button::new(SharedString::from(format!("checker-{label}"))).label(label);
@@ -757,6 +774,8 @@ impl SettingsPanel {
         shared.model = Model::parse(&model);
         let codex_model = self.codex_model.read(cx).value().trim().to_string();
         shared.codex_model = (!codex_model.is_empty()).then_some(codex_model);
+        let agy_model = self.agy_model.read(cx).value().trim().to_string();
+        shared.agy_model = (!agy_model.is_empty()).then_some(agy_model);
         if let Err(err) = rlab_core::project::settings::save_agents(root, &shared) {
             self.message = Some((err.to_string(), true));
             cx.notify();
@@ -924,6 +943,7 @@ impl SettingsPanel {
             let backend = match self.checker_backend {
                 CheckerBackend::Codex => "Codex CLI",
                 CheckerBackend::Claude => "Claude Code",
+                CheckerBackend::Agy => "AGY CLI",
                 CheckerBackend::Command => "custom command",
             };
             self.message = Some((format!("Saved {backend} as the core checker."), false));

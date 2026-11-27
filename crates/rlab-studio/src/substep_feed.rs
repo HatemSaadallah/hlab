@@ -69,10 +69,11 @@ impl Studio {
         }
         div()
             .h_flex()
+            .flex_wrap()
             .pt_3()
-            .gap_3()
+            .gap_2()
             .items_center()
-            .child(div().flex_1().text_lg().child(title.to_string()))
+            .child(div().flex_1().min_w(px(140.)).text_lg().child(title.to_string()))
             .child(runs_on)
     }
 

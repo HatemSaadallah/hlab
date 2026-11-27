@@ -157,32 +157,42 @@ impl Studio {
                 ));
         }
         let current = live.backend();
-        let other = current.other();
+        let [primary_other, secondary_other] = current.others();
         let resets_at = live.usage.map_or(0, |usage| usage.resets_at);
         let reset = rlab_app::time::local_clock(resets_at)
             .filter(|_| resets_at > 0)
             .map(|local_time| format!(" It resets at {local_time} (in {}).", countdown(resets_at)))
             .unwrap_or_default();
-        let handoff_detail = match other {
+        let handoff_detail = match primary_other {
             AgentBackend::Codex => {
-                "Paused substeps carry on with Codex on your ChatGPT plan until Claude resets."
+                "Paused substeps carry on with Codex on your ChatGPT plan (or AGY) until Claude resets."
             }
             AgentBackend::Claude => {
-                "Paused substeps carry on with Claude on your subscription until Codex resets."
+                "Paused substeps carry on with Claude on your subscription (or another backend) until the limit resets."
+            }
+            AgentBackend::Agy => {
+                "Paused substeps carry on with AGY until the limit resets."
             }
         };
-        let use_other_label = format!("Use {}", other.label());
-        let card_id = card.to_owned();
-        let use_other = Button::new("continue-with-other-backend")
-            .primary()
-            .label(use_other_label)
-            .on_click(cx.listener(move |studio, _, _, cx| {
+        let mut actions = div().h_flex().gap_2().flex_wrap().pt_1();
+        for (index, target) in [primary_other, secondary_other].into_iter().enumerate() {
+            let card_id = card.to_owned();
+            let mut button = Button::new(SharedString::from(format!(
+                "continue-with-{}",
+                target.as_str()
+            )))
+            .label(format!("Use {}", target.label()));
+            if index == 0 {
+                button = button.primary();
+            }
+            actions = actions.child(button.on_click(cx.listener(move |studio, _, _, cx| {
                 studio
                     .workspace
-                    .command(&card_id, AgentCommand::ContinueWith(other));
+                    .command(&card_id, AgentCommand::ContinueWith(target));
                 studio.status_bar.invalidate();
                 cx.notify();
-            }));
+            })));
+        }
         let mut snooze = self.limit_button(
             card,
             "snooze-until-reset",
@@ -211,7 +221,7 @@ impl Studio {
                         div()
                             .text_sm()
                             .font_semibold()
-                            .child(format!("Continue with {}", other.label())),
+                            .child(format!("Continue with {}", primary_other.label())),
                     )
                     .child(
                         div()
@@ -219,7 +229,7 @@ impl Studio {
                             .text_color(muted)
                             .child(handoff_detail),
                     )
-                    .child(div().h_flex().gap_2().pt_1().child(use_other).child(snooze)),
+                    .child(actions.child(snooze)),
             )
     }
 

@@ -8,6 +8,7 @@ mod chat;
 mod collapse;
 mod create;
 mod decision_log_view;
+mod footer_popover;
 mod git_view;
 mod graph;
 mod inspect;
@@ -153,7 +154,7 @@ impl Studio {
             resume: resume_banner::ResumeBanner::default(),
             step_note: substep_feed::StepNote::new(window, cx),
             panels: collapse::Panels::default(),
-            status_bar: status_bar::StatusBar::default(),
+            status_bar: status_bar::StatusBar::new(window, cx),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
             tray_icon: None,
@@ -653,6 +654,9 @@ impl Render for Studio {
                             }),
                         )),
                 );
+        }
+        if let Some(popover) = self.footer_popover(cx) {
+            layout = layout.child(popover);
         }
         // An agent's question pops up over everything, whichever card is selected.
         if let Some(popup) = self.question_popup(cx) {

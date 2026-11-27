@@ -108,8 +108,13 @@ changes; distinguish confirmed requirements from assumptions.
   `ask_user` and lead controls, and shown in the footer. Designs went to Figma first.
 - **Design in Figma first (2026-11-27):** new UI is drawn in the "rlab — Studio design"
   Figma file (dark and light) and reviewed before it is built.
-- **Status bar and folding panels (2026-11-27):** a footer shows the models doing the
-  work, running the lead and checking it; side panels and sections fold away.
+- **Status bar and folding panels (2026-11-27):** a footer shows the backends and models
+  doing the work, running the lead and checking it; clicking Work, Lead or Checker opens
+  a quick-edit popover above the footer to change backend, model, effort, permissions or
+  independent checks in place. Side panels and sections fold away.
+- **AGY backend (2026-11-27):** Antigravity CLI (`agy acp`) is supported as a third agent
+  and checker backend alongside Claude Code and Codex, with `[agents] agy_model`, session
+  resume under `agy/<agent>` in `sessions.json`, and `RLAB_HOST=agy` on `rlab mcp`.
 
 ## Working agreements
 

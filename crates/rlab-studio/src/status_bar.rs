@@ -1,13 +1,16 @@
-//! The status bar along the bottom: which backend and model do the work, which runs the
-//! lead and which checks the work, plus usage. Settings are re-read every few seconds, not
-//! on every frame.
+//! The clickable status bar along the bottom: which backend and model do the work,
+//! which runs the lead and which checks the work, plus usage. Clicking Work, Lead or
+//! Checker opens a compact popover right above the footer to switch backends, models,
+//! effort, permissions or checks immediately.
 
 use std::time::{Duration, Instant};
 
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rlab_app::agents::LEAD_ID;
-use rlab_core::checker::config::{ProjectChecks, effective_model};
+use rlab_core::checker::config::{ProjectChecks, effective_agy_model, effective_model};
 use rlab_core::project::settings::{self, AgentSettings};
 use rlab_core::types::{AgentBackend, CheckerBackend, Effort, PermissionMode};
 
@@ -15,16 +18,38 @@ use crate::Studio;
 
 const REFRESH: Duration = Duration::from_secs(5);
 
-/// The configured choices the bar shows until sessions report what they really run.
-#[derive(Default)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum FooterMenu {
+    Work,
+    Lead,
+    Checker,
+}
+
+/// The configured choices the bar shows until sessions report what they really run, plus
+/// which quick-edit popover (if any) is open.
 pub struct StatusBar {
-    agents: Option<AgentSettings>,
+    pub(crate) agents: Option<AgentSettings>,
+    pub(crate) checks: Option<ProjectChecks>,
     checker: Option<String>,
     read_at: Option<Instant>,
+    pub(crate) open: Option<FooterMenu>,
+    pub(crate) model_input: Entity<InputState>,
 }
 
 impl StatusBar {
-    /// Force a refresh on the next frame (after saving settings or changing a substep backend).
+    pub fn new(window: &mut Window, cx: &mut Context<Studio>) -> Self {
+        Self {
+            agents: None,
+            checks: None,
+            checker: None,
+            read_at: None,
+            open: None,
+            model_input: cx
+                .new(|cx| InputState::new(window, cx).placeholder("Custom model ID (blank = default)")),
+        }
+    }
+
+    /// Force a refresh on the next frame (after saving settings or changing a backend).
     pub fn invalidate(&mut self) {
         self.read_at = None;
     }
@@ -37,10 +62,13 @@ impl StatusBar {
     }
 }
 
-fn checker_label(root: &std::path::Path) -> String {
-    let Ok(checks) = ProjectChecks::load(root) else {
+fn checker_label(checks: Option<&ProjectChecks>) -> String {
+    let Some(checks) = checks else {
         return "unreadable checker settings".to_string();
     };
+    if !checks.check.enabled {
+        return "Off (skipped)".to_string();
+    }
     let name = checks
         .check
         .checkers
@@ -53,6 +81,7 @@ fn checker_label(root: &std::path::Path) -> String {
     let backend = match checker.backend {
         CheckerBackend::Codex => "Codex",
         CheckerBackend::Claude => "Claude",
+        CheckerBackend::Agy => "AGY",
         CheckerBackend::Command => "Command",
     };
     let (model, effort) = effective_model(checker);
@@ -63,14 +92,16 @@ fn checker_label(root: &std::path::Path) -> String {
     if let Some(effort) = effort {
         label.push_str(&format!(" · reasoning {effort}"));
     }
-    if checker.backend == CheckerBackend::Codex {
-        label.push_str(" · ChatGPT sign-in");
+    match checker.backend {
+        CheckerBackend::Codex => label.push_str(" · ChatGPT sign-in"),
+        CheckerBackend::Agy => label.push_str(" · Antigravity"),
+        _ => {}
     }
     label
 }
 
 impl Studio {
-    fn refresh_status_bar(&mut self) {
+    pub(crate) fn refresh_status_bar(&mut self) {
         let stale = self
             .status_bar
             .read_at
@@ -79,12 +110,13 @@ impl Studio {
             return;
         }
         self.status_bar.agents = settings::load(&self.workspace.root).ok();
-        self.status_bar.checker = Some(checker_label(&self.workspace.root));
+        self.status_bar.checks = ProjectChecks::load(&self.workspace.root).ok();
+        self.status_bar.checker = Some(checker_label(self.status_bar.checks.as_ref()));
         self.status_bar.read_at = Some(Instant::now());
     }
 
     /// The backend and model a running session reported, or the configured choice.
-    fn agent_badge(&self, target: Option<&str>) -> (AgentBackend, String) {
+    pub(crate) fn agent_badge(&self, target: Option<&str>) -> (AgentBackend, String) {
         let live = match target {
             Some(id) => self
                 .workspace
@@ -118,34 +150,25 @@ impl Studio {
         }
         let backend = match target {
             Some(id) => self.status_bar.backend_for(id),
-            None => self
-                .workspace
-                .selection
-                .card
-                .as_deref()
-                .map_or_else(
-                    || {
-                        self.status_bar
-                            .agents
-                            .as_ref()
-                            .map_or(AgentBackend::Claude, |agents| agents.runs_on)
-                    },
-                    |id| self.status_bar.backend_for(id),
-                ),
+            None => self.workspace.selection.card.as_deref().map_or_else(
+                || {
+                    self.status_bar
+                        .agents
+                        .as_ref()
+                        .map_or(AgentBackend::Claude, |agents| agents.runs_on)
+                },
+                |id| self.status_bar.backend_for(id),
+            ),
         };
         (backend, self.configured_model(backend))
     }
 
     fn configured_model(&self, backend: AgentBackend) -> String {
         match backend {
-            AgentBackend::Claude => self
-                .status_bar
-                .agents
-                .as_ref()
-                .map_or_else(
-                    || "default model".to_string(),
-                    |agents| format!("{} (configured)", agents.model.as_str()),
-                ),
+            AgentBackend::Claude => self.status_bar.agents.as_ref().map_or_else(
+                || "default model".to_string(),
+                |agents| format!("{} (configured)", agents.model.as_str()),
+            ),
             AgentBackend::Codex => self
                 .status_bar
                 .agents
@@ -156,26 +179,34 @@ impl Studio {
                     || "account default".to_string(),
                     |model| format!("{model} (configured)"),
                 ),
+            AgentBackend::Agy => self
+                .status_bar
+                .agents
+                .as_ref()
+                .and_then(|agents| agents.agy_model.as_deref())
+                .filter(|model| !model.trim().is_empty())
+                .map(|model| format!("{model} (configured)"))
+                .or_else(effective_agy_model)
+                .unwrap_or_else(|| "default".to_string()),
         }
     }
 
     pub fn status_bar(&mut self, cx: &mut Context<Self>) -> Div {
         self.refresh_status_bar();
         let theme = cx.theme();
-        let (accent, info, muted) = (theme.primary, theme.info, theme.muted_foreground);
+        let (accent, info, success, muted_fg, muted_bg, sidebar, border) = (
+            theme.primary,
+            theme.info,
+            theme.success,
+            theme.muted_foreground,
+            theme.muted,
+            theme.sidebar,
+            theme.border,
+        );
         let dot_color = |backend: AgentBackend| match backend {
             AgentBackend::Claude => accent,
             AgentBackend::Codex => info,
-        };
-        let item = |label: &'static str, value: String, detail: Option<String>, color: Hsla| {
-            div()
-                .h_flex()
-                .gap_1p5()
-                .items_center()
-                .child(div().size(px(7.)).rounded_full().bg(color))
-                .child(div().text_color(muted).child(label))
-                .child(div().child(value))
-                .children(detail.map(|detail| div().text_color(muted).child(detail)))
+            AgentBackend::Agy => success,
         };
         let (work_backend, work_model) = self.agent_badge(None);
         let (lead_backend, lead_model) = self.agent_badge(Some(LEAD_ID));
@@ -186,6 +217,7 @@ impl Studio {
             };
             match work_backend {
                 AgentBackend::Codex => format!("{} · ChatGPT sign-in", permissions.to_lowercase()),
+                AgentBackend::Agy => format!("{} · Antigravity", permissions.to_lowercase()),
                 AgentBackend::Claude => {
                     let effort = if agents.effort == Effort::Default {
                         "default".to_string()
@@ -221,35 +253,98 @@ impl Studio {
                     percent(usage.seven_day)
                 )
             });
+        let checker_color = self
+            .status_bar
+            .checks
+            .as_ref()
+            .and_then(|c| c.selected().ok())
+            .and_then(|list| list.first().map(|(_, cfg)| cfg.backend))
+            .map_or(info, |b| match b {
+                CheckerBackend::Claude => accent,
+                CheckerBackend::Agy => success,
+                CheckerBackend::Codex | CheckerBackend::Command => info,
+            });
+        let work_btn = self.footer_button(
+            "footer-work",
+            FooterMenu::Work,
+            "Work",
+            format!("{} · {work_model}", work_backend.label()),
+            work_detail,
+            dot_color(work_backend),
+            muted_fg,
+            muted_bg,
+            cx,
+        );
+        let lead_btn = self.footer_button(
+            "footer-lead",
+            FooterMenu::Lead,
+            "Lead",
+            format!("{} · {lead_model}", lead_backend.label()),
+            None,
+            dot_color(lead_backend),
+            muted_fg,
+            muted_bg,
+            cx,
+        );
+        let checker_btn = self.footer_button(
+            "footer-checker",
+            FooterMenu::Checker,
+            "Checker",
+            self.status_bar.checker.clone().unwrap_or_default(),
+            None,
+            checker_color,
+            muted_fg,
+            muted_bg,
+            cx,
+        );
         div()
             .h_flex()
-            .gap_4()
+            .gap_2()
             .items_center()
-            .px_3()
+            .px_2()
             .py_1()
             .text_xs()
-            .bg(theme.sidebar)
+            .bg(sidebar)
             .border_t_1()
-            .border_color(theme.border)
-            .child(item(
-                "Work",
-                format!("{} · {work_model}", work_backend.label()),
-                work_detail,
-                dot_color(work_backend),
-            ))
-            .child(item(
-                "Lead",
-                format!("{} · {lead_model}", lead_backend.label()),
-                None,
-                dot_color(lead_backend),
-            ))
-            .child(item(
-                "Checker",
-                self.status_bar.checker.clone().unwrap_or_default(),
-                None,
-                info,
-            ))
+            .border_color(border)
+            .child(work_btn)
+            .child(lead_btn)
+            .child(checker_btn)
             .child(div().flex_1())
-            .children(usage.map(|usage| div().text_color(muted).child(usage)))
+            .children(usage.map(|usage| div().pr_1().text_color(muted_fg).child(usage)))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn footer_button(
+        &self,
+        id: &'static str,
+        menu: FooterMenu,
+        label: &'static str,
+        value: String,
+        detail: Option<String>,
+        color: Hsla,
+        muted_fg: Hsla,
+        muted_bg: Hsla,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let active = self.status_bar.open == Some(menu);
+        div()
+            .id(id)
+            .h_flex()
+            .gap_1p5()
+            .items_center()
+            .px_2()
+            .py_0p5()
+            .rounded_md()
+            .cursor_pointer()
+            .when(active, |el| el.bg(muted_bg))
+            .hover(move |style| style.bg(muted_bg))
+            .child(div().size(px(7.)).rounded_full().bg(color))
+            .child(div().text_color(muted_fg).child(label))
+            .child(div().child(value))
+            .children(detail.map(|detail| div().text_color(muted_fg).child(detail)))
+            .on_click(cx.listener(move |studio, _, window, cx| {
+                studio.toggle_footer_menu(menu, window, cx);
+            }))
     }
 }
