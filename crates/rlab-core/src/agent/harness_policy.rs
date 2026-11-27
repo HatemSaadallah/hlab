@@ -5,17 +5,27 @@
 //! `checker/`, `runs/budget.rs`) so offline harness optimization can propose narrow,
 //! testable diffs here without touching graders or scientific safeguards.
 
-use std::collections::BTreeSet;
+use std::collections::HashMap;
+use std::path::Path;
 
 use crate::checker::verdict::CheckRecord;
-use crate::project::trace::{TraceEvent, TraceKind};
+use crate::project::trace::{Role, TraceEvent, TraceKind};
+use crate::project::{decisions, layout};
 use crate::types::{AgentBackend, Severity};
 
-/// How many identical consecutive errors from the same tool trigger a recovery hint.
+/// How many identical refusals of the same tool call trigger a recovery hint.
 pub const REPEAT_REFUSAL_LIMIT: usize = 3;
 
 const MAX_INLINE_FINDINGS: usize = 6;
 const MAX_GATE_LINES: usize = 12;
+/// Produced files listed in a handoff; the rest are counted.
+const MAX_HANDOFF_FILES: usize = 25;
+/// Most recent agent messages quoted in a handoff.
+const MAX_HANDOFF_MESSAGES: usize = 6;
+/// Most recent milestones (steps, gates, verdicts, answers) quoted in a handoff.
+const MAX_HANDOFF_NOTES: usize = 12;
+/// Error text compared when deciding whether two refusals are the same.
+const REFUSAL_SIGNATURE_CHARS: usize = 160;
 
 /// Build the remediation message sent to a card's agent after the independent checker
 /// fails it. Names the card's actual `current_step` and lists blocker/major findings inline.
@@ -63,78 +73,138 @@ pub fn handoff_prompt(
     limit_reached: bool,
     trace: &[TraceEvent],
 ) -> String {
+    let previous = from.label();
     let reason = if limit_reached {
-        format!("{} reached its usage limit", from.label())
+        format!("{previous} reached its usage limit")
     } else {
-        format!("the researcher switched this work away from {}", from.label())
+        format!("the researcher switched this work away from {previous}")
     };
+    let decision_log = decisions::path(Path::new(""));
     if card_id == crate::agent::LEAD_ID {
         return format!(
             "You are taking over the project lead chat because {reason}. \
-             Call `workflow_status` and read `research/decision-log.md` if needed, \
-             then continue helping the researcher where {} left off.",
-            from.label()
+             Call `workflow_status` and read `{}` for the decisions made so far, \
+             then continue helping the researcher where {previous} left off.",
+            decision_log.display()
         );
     }
     let step_note = step.map(|s| format!(" on step `{s}`")).unwrap_or_default();
-    let mut parts = vec![format!(
+    let intro = format!(
         "You are taking over card `{card_id}`{step_note} because {reason}. \
-         Continue where {} left off without redoing completed work.",
-        from.label()
-    )];
+         Continue where {previous} left off without redoing completed work."
+    );
+    let mut parts = vec![intro, reading_list(card_id, &decision_log)];
     let summary = distill_trace(trace);
     if !summary.is_empty() {
-        parts.push(format!("Recent progress from trace:\n{summary}"));
-    } else {
-        parts.push(format!(
-            "Inspect existing workspace files and `.rlab/traces/{card_id}.jsonl` if needed."
-        ));
+        parts.push(format!("Recent progress from the trace:\n{summary}"));
     }
     parts.join("\n\n")
 }
 
+/// What the new agent reads before continuing: the same sources the previous one had.
+fn reading_list(card_id: &str, decision_log: &Path) -> String {
+    let card = layout::cards_dir(Path::new("")).join(format!("{card_id}.md"));
+    let trace = layout::traces_dir(Path::new("")).join(format!("{card_id}.jsonl"));
+    let workflow = layout::workflow_path(Path::new(""));
+    [
+        "Before continuing, read:".to_string(),
+        format!("- the card, `{}`", card.display()),
+        format!(
+            "- the approved plan for this substep (call `substep_details`, or read `{}`)",
+            workflow.display()
+        ),
+        format!("- the full trace of the work so far, `{}`", trace.display()),
+        format!("- the decision log, `{}`", decision_log.display()),
+        "- the files already produced (listed below when the trace has any)".to_string(),
+    ]
+    .join("\n")
+}
+
 fn distill_trace(trace: &[TraceEvent]) -> String {
-    let mut files = BTreeSet::new();
-    let mut notes = Vec::new();
-    for event in trace {
-        match &event.kind {
-            TraceKind::FileProduced { path, .. } => {
-                files.insert(path.clone());
-            }
-            TraceKind::StepDone => notes.push(format!("- Completed step `{}`", event.step)),
+    let mut out = Vec::new();
+    if let Some(files) = produced_files(trace) {
+        out.push(files);
+    }
+    let messages = recent_agent_messages(trace);
+    if !messages.is_empty() {
+        out.push(format!(
+            "- Last messages from the previous agent:\n{}",
+            messages.join("\n")
+        ));
+    }
+    let notes = milestones(trace);
+    let start = notes.len().saturating_sub(MAX_HANDOFF_NOTES);
+    out.extend(notes.into_iter().skip(start));
+    out.join("\n")
+}
+
+/// Every produced file once, most recently produced first, capped with a count.
+fn produced_files(trace: &[TraceEvent]) -> Option<String> {
+    let mut files: Vec<&str> = Vec::new();
+    for event in trace.iter().rev() {
+        if let TraceKind::FileProduced { path, .. } = &event.kind
+            && !files.contains(&path.as_str())
+        {
+            files.push(path);
+        }
+    }
+    if files.is_empty() {
+        return None;
+    }
+    let shown: Vec<&str> = files.iter().take(MAX_HANDOFF_FILES).copied().collect();
+    let mut line = format!("- Files already produced: {}", shown.join(", "));
+    let hidden = files.len() - shown.len();
+    if hidden > 0 {
+        line.push_str(&format!(" and {hidden} more (see the trace)"));
+    }
+    Some(line)
+}
+
+fn recent_agent_messages(trace: &[TraceEvent]) -> Vec<String> {
+    let messages: Vec<String> = trace
+        .iter()
+        .filter_map(|event| match &event.kind {
+            TraceKind::Message {
+                role: Role::Agent,
+                summary,
+                ..
+            } if !summary.trim().is_empty() => Some(format!("  - {}", summary.trim())),
+            _ => None,
+        })
+        .collect();
+    let start = messages.len().saturating_sub(MAX_HANDOFF_MESSAGES);
+    messages.into_iter().skip(start).collect()
+}
+
+/// Completed steps, gates, checker verdicts and the researcher's answers, in trace order.
+fn milestones(trace: &[TraceEvent]) -> Vec<String> {
+    trace
+        .iter()
+        .filter_map(|event| match &event.kind {
+            TraceKind::StepDone => Some(format!("- Completed step `{}`", event.step)),
             TraceKind::Gate {
                 gate,
                 passed: false,
                 reasons,
-            } => notes.push(format!("- Gate {gate} failed: {}", reasons.join("; "))),
+            } => Some(format!("- Gate {gate} failed: {}", reasons.join("; "))),
             TraceKind::Gate {
-                gate,
-                passed: true,
-                ..
-            } => notes.push(format!("- Gate {gate} passed")),
+                gate, passed: true, ..
+            } => Some(format!("- Gate {gate} passed")),
             TraceKind::Question {
                 text,
                 answer: Some(answer),
-            } => notes.push(format!("- Researcher answered “{text}”: {answer}")),
+            } => Some(format!("- Researcher answered “{text}”: {answer}")),
             TraceKind::Verdict {
                 number,
                 passed,
                 summary,
             } => {
                 let word = if *passed { "passed" } else { "failed" };
-                notes.push(format!("- Checker verdict {number:03} {word}: {summary}"));
+                Some(format!("- Checker verdict {number:03} {word}: {summary}"))
             }
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    if !files.is_empty() {
-        let list: Vec<String> = files.into_iter().take(10).collect();
-        out.push(format!("- Files already produced: {}", list.join(", ")));
-    }
-    let start = notes.len().saturating_sub(5);
-    out.extend(notes.into_iter().skip(start));
-    out.join("\n")
+            _ => None,
+        })
+        .collect()
 }
 
 /// Extract high-signal failure lines from a failing code-gate command (pytest, pyright,
@@ -164,7 +234,14 @@ pub fn format_code_gate_failure(command: &str, stdout: &str, stderr: &str) -> St
             }
         }
     }
-    for &line in lines.iter().rev().take(3).collect::<Vec<_>>().into_iter().rev() {
+    for &line in lines
+        .iter()
+        .rev()
+        .take(3)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
         if !picked.contains(&line) && picked.len() < MAX_GATE_LINES {
             picked.push(line);
         }
@@ -194,39 +271,50 @@ fn is_diagnostic_line(line: &str) -> bool {
         || line.contains(".py:")
 }
 
-/// Detects when an agent repeats the same failing tool call in a loop and returns a
-/// concise recovery hint.
+/// Detects when an agent keeps making a tool call that is refused with the same error and
+/// returns a concise recovery hint.
+///
+/// Refusals are counted per tool and error text. Successful calls of other tools do not
+/// reset the count: the usual loop is reading a file (which succeeds) and then calling
+/// `complete_step` again unchanged (which is refused again).
 #[derive(Debug, Default)]
 pub struct RefusalTracker {
-    last_key: Option<(String, String)>,
-    streak: usize,
+    counts: HashMap<(String, String), usize>,
 }
 
 impl RefusalTracker {
-    pub fn record(&mut self, tool_name: &str, text: &str, is_error: bool) -> Option<String> {
+    /// Record a tool result. `can_ask_user` says whether the session has the `ask_user`
+    /// tool, so the hint never points at a tool the agent lacks.
+    pub fn record(
+        &mut self,
+        tool_name: &str,
+        text: &str,
+        is_error: bool,
+        can_ask_user: bool,
+    ) -> Option<String> {
         if !is_error {
-            self.last_key = None;
-            self.streak = 0;
+            self.counts.retain(|(tool, _), _| tool != tool_name);
             return None;
         }
-        let signature: String = text.trim().chars().take(160).collect();
-        let key = (tool_name.to_string(), signature);
-        if self.last_key.as_ref() == Some(&key) {
-            self.streak += 1;
-        } else {
-            self.last_key = Some(key);
-            self.streak = 1;
+        let signature: String = text.trim().chars().take(REFUSAL_SIGNATURE_CHARS).collect();
+        let count = self
+            .counts
+            .entry((tool_name.to_string(), signature))
+            .or_default();
+        *count += 1;
+        if !count.is_multiple_of(REPEAT_REFUSAL_LIMIT) {
+            return None;
         }
-        if self.streak == REPEAT_REFUSAL_LIMIT {
-            Some(format!(
-                "You repeated the same failing `{tool_name}` call {} times in a row. \
-                 Stop retrying unchanged: inspect the exact error, fix the root cause, \
-                 or call `report_blocked` / `ask_user` if something is genuinely missing.",
-                self.streak
-            ))
+        let escape = if can_ask_user {
+            "call `report_blocked`, or `ask_user` if only the researcher can answer"
         } else {
-            None
-        }
+            "call `report_blocked`"
+        };
+        Some(format!(
+            "The `{tool_name}` call has been refused {count} times with the same error. \
+             Stop retrying it unchanged: read the exact error, fix its cause, \
+             or {escape} if something is genuinely missing."
+        ))
     }
 }
 
@@ -275,10 +363,16 @@ mod tests {
         let prompt = remediation_prompt("e0001-prep", "work", &sample_failed_record());
         assert!(prompt.contains("complete the `work` step"), "{prompt}");
         assert!(!prompt.contains("`lint`"), "{prompt}");
-        assert!(prompt.contains(".rlab/checks/e0001-prep/002.md"), "{prompt}");
+        assert!(
+            prompt.contains(".rlab/checks/e0001-prep/002.md"),
+            "{prompt}"
+        );
         assert!(prompt.contains("src/prep.py:42"), "{prompt}");
         assert!(prompt.contains("Scaler fit on full dataset"), "{prompt}");
-        assert!(!prompt.contains("Typo in heading"), "minor findings omitted");
+        assert!(
+            !prompt.contains("Typo in heading"),
+            "minor findings omitted"
+        );
     }
 
     #[test]
@@ -317,7 +411,9 @@ mod tests {
 
     #[test]
     fn code_gate_formatter_keeps_diagnostic_lines_from_long_pytest_output() {
-        let mut stdout = String::from("============================= test session starts =============================\n");
+        let mut stdout = String::from(
+            "============================= test session starts =============================\n",
+        );
         stdout.push_str("FAILED tests/test_model.py::test_loss - AssertionError: 0.9 != 0.4\n");
         stdout.push_str("src/model.py:88: error: Argument 1 has incompatible type\n");
         for i in 0..20 {
@@ -326,22 +422,118 @@ mod tests {
         stdout.push_str("1 failed, 12 passed in 0.42s\n");
 
         let formatted = format_code_gate_failure("uv run pytest -q", &stdout, "");
-        assert!(formatted.contains("FAILED tests/test_model.py::test_loss"), "{formatted}");
+        assert!(
+            formatted.contains("FAILED tests/test_model.py::test_loss"),
+            "{formatted}"
+        );
         assert!(formatted.contains("src/model.py:88"), "{formatted}");
         assert!(formatted.contains("1 failed, 12 passed"), "{formatted}");
     }
 
-    #[test]
-    fn refusal_tracker_triggers_only_after_three_identical_failures() {
-        let mut tracker = RefusalTracker::default();
-        assert!(tracker.record("mcp__rlab__complete_step", "missing result.md", true).is_none());
-        assert!(tracker.record("mcp__rlab__complete_step", "missing result.md", true).is_none());
-        let hint = tracker.record("mcp__rlab__complete_step", "missing result.md", true);
-        assert!(hint.is_some());
-        assert!(hint.unwrap().contains("3 times"));
+    const COMPLETE: &str = "mcp__rlab__complete_step";
+    const REFUSED: &str = "missing result.md";
 
-        // A successful call resets the streak.
-        assert!(tracker.record("mcp__rlab__complete_step", "Done.", false).is_none());
-        assert!(tracker.record("mcp__rlab__complete_step", "missing result.md", true).is_none());
+    #[test]
+    fn handoff_prompt_always_lists_card_plan_trace_and_decision_log() {
+        let prompt = handoff_prompt(AgentBackend::Codex, "e0001-prep", Some("work"), false, &[]);
+        assert!(prompt.contains(".rlab/cards/e0001-prep.md"), "{prompt}");
+        assert!(prompt.contains("substep_details"), "{prompt}");
+        assert!(prompt.contains(".rlab/workflow.json"), "{prompt}");
+        assert!(prompt.contains(".rlab/traces/e0001-prep.jsonl"), "{prompt}");
+        let log = decisions::path(Path::new("")).display().to_string();
+        assert!(prompt.contains(&log), "{prompt}");
+    }
+
+    #[test]
+    fn lead_handoff_points_at_the_decision_log() {
+        let prompt = handoff_prompt(AgentBackend::Claude, crate::agent::LEAD_ID, None, true, &[]);
+        let log = decisions::path(Path::new("")).display().to_string();
+        assert!(prompt.contains(&log), "{prompt}");
+        assert!(prompt.contains("workflow_status"), "{prompt}");
+    }
+
+    #[test]
+    fn handoff_prompt_quotes_recent_agent_messages() {
+        let trace: Vec<TraceEvent> = (0..8)
+            .map(|index| {
+                let kind = TraceKind::Message {
+                    session: "s".into(),
+                    uuid: format!("u{index}"),
+                    role: Role::Agent,
+                    summary: format!("message {index}"),
+                };
+                TraceEvent::now("e0001-prep", "work", kind)
+            })
+            .collect();
+        let prompt = handoff_prompt(AgentBackend::Claude, "e0001-prep", None, true, &trace);
+        assert!(prompt.contains("message 7"), "{prompt}");
+        assert!(prompt.contains("message 2"), "{prompt}");
+        assert!(!prompt.contains("message 1"), "{prompt}");
+    }
+
+    #[test]
+    fn handoff_prompt_lists_files_newest_first_once_and_counts_the_rest() {
+        let mut trace: Vec<TraceEvent> = (0..30)
+            .map(|index| {
+                let kind = TraceKind::FileProduced {
+                    path: format!("out/f{index:02}.csv"),
+                    sha256: "x".into(),
+                };
+                TraceEvent::now("e0001-prep", "work", kind)
+            })
+            .collect();
+        let again = TraceKind::FileProduced {
+            path: "out/f00.csv".into(),
+            sha256: "y".into(),
+        };
+        trace.push(TraceEvent::now("e0001-prep", "work", again));
+        let prompt = handoff_prompt(AgentBackend::Claude, "e0001-prep", None, true, &trace);
+        let files = prompt
+            .lines()
+            .find(|line| line.contains("Files already produced"))
+            .unwrap();
+        assert!(files.contains("Files already produced: out/f00.csv, out/f29.csv"));
+        assert_eq!(files.matches("out/f00.csv").count(), 1);
+        assert!(files.contains("and 5 more"), "{files}");
+    }
+
+    #[test]
+    fn refusal_hint_fires_despite_other_tools_succeeding_in_between() {
+        let mut tracker = RefusalTracker::default();
+        let mut hint = None;
+        for _ in 0..REPEAT_REFUSAL_LIMIT {
+            assert!(
+                tracker
+                    .record("Read", "file contents", false, true)
+                    .is_none()
+            );
+            hint = tracker.record(COMPLETE, REFUSED, true, true);
+        }
+        let hint = hint.expect("the third identical refusal gives a hint");
+        assert!(hint.contains("3 times"), "{hint}");
+    }
+
+    #[test]
+    fn refusal_count_resets_when_the_same_tool_succeeds() {
+        let mut tracker = RefusalTracker::default();
+        tracker.record(COMPLETE, REFUSED, true, true);
+        tracker.record(COMPLETE, REFUSED, true, true);
+        assert!(tracker.record(COMPLETE, "Done.", false, true).is_none());
+        assert!(tracker.record(COMPLETE, REFUSED, true, true).is_none());
+    }
+
+    #[test]
+    fn refusal_hint_mentions_ask_user_only_when_the_session_has_it() {
+        let mut with_ask = RefusalTracker::default();
+        let mut without_ask = RefusalTracker::default();
+        let mut hints = (None, None);
+        for _ in 0..REPEAT_REFUSAL_LIMIT {
+            hints.0 = with_ask.record(COMPLETE, REFUSED, true, true);
+            hints.1 = without_ask.record(COMPLETE, REFUSED, true, false);
+        }
+        let (with_ask, without_ask) = (hints.0.unwrap(), hints.1.unwrap());
+        assert!(with_ask.contains("ask_user"), "{with_ask}");
+        assert!(!without_ask.contains("ask_user"), "{without_ask}");
+        assert!(without_ask.contains("report_blocked"), "{without_ask}");
     }
 }
