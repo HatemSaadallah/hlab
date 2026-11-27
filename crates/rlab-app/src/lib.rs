@@ -7,6 +7,7 @@
 
 pub mod agents;
 pub mod autocommit;
+mod check_actions;
 pub mod checks;
 pub mod decision_log;
 pub mod graph;

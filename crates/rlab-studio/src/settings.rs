@@ -552,6 +552,26 @@ impl SettingsPanel {
                 cx.notify();
             })));
         }
+        let enabled = rlab_core::checker::config::ProjectChecks::load(root)
+            .map(|checks| checks.check.enabled)
+            .unwrap_or(true);
+        let toggle_root = root.clone();
+        let toggle = Button::new("checks-enabled")
+            .label(if enabled {
+                "Independent checks: on"
+            } else {
+                "Independent checks: off"
+            })
+            .on_click(cx.listener(move |studio, _, _, cx| {
+                let saved =
+                    rlab_core::project::settings::save_checks_enabled(&toggle_root, !enabled);
+                studio.settings.message = Some(match saved {
+                    Ok(()) => ("Saved the check setting.".to_string(), false),
+                    Err(err) => (err.to_string(), true),
+                });
+                cx.notify();
+            }));
+        let toggle = if enabled { toggle.primary() } else { toggle };
         div()
             .id("settings-checker")
             .v_flex()
@@ -559,11 +579,15 @@ impl SettingsPanel {
             .p_4()
             .overflow_y_scroll()
             .child(div().text_lg().child("Core checker"))
+            .child(toggle)
+            .child(div().text_xs().child(
+                "Off: substeps count as done without a check, recorded as skipped in the decision log. You can also skip a single check from the substep's activity.",
+            ))
             .child(div().text_sm().child(format!(
                 "Editing the first selected checker: {}",
                 self.checker_name
             )))
-            .child(div().text_sm().child("CheckerBackend"))
+            .child(div().text_sm().child("Backend"))
             .child(backends)
             .child(
                 div()

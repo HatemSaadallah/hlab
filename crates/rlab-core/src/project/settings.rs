@@ -213,6 +213,13 @@ fn edit_table(root: &Path, name: &str, edit: impl FnOnce(&mut toml_edit::Item)) 
     crate::util::fs::write_atomic(&path, document.to_string())
 }
 
+/// Turn the independent check on or off for the project (`[check] enabled`).
+pub fn save_checks_enabled(root: &Path, enabled: bool) -> Result<()> {
+    edit_table(root, "check", |table| {
+        table["enabled"] = toml_edit::value(enabled);
+    })
+}
+
 pub fn save_git(root: &Path, git: &GitSettings) -> Result<()> {
     edit_table(root, "git", |table| {
         table["auto_commit"] = toml_edit::value(git.auto_commit);

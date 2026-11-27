@@ -64,6 +64,8 @@ pub enum GateState {
     Pending,
     Pass,
     Fail(u32),
+    /// The researcher skipped it (e.g. the checker had run out of usage). Never a pass.
+    Skipped,
 }
 
 impl TryFrom<String> for GateState {
@@ -72,13 +74,14 @@ impl TryFrom<String> for GateState {
     fn try_from(text: String) -> std::result::Result<Self, Self::Error> {
         match text.as_str() {
             "pending" => Ok(GateState::Pending),
+            "skipped" => Ok(GateState::Skipped),
             "pass" => Ok(GateState::Pass),
             other => other
                 .strip_prefix("fail@")
                 .and_then(|number| number.parse().ok())
                 .map(GateState::Fail)
                 .ok_or_else(|| {
-                    format!("gate state must be pending, pass or fail@<n>, got `{other}`")
+                    format!("gate state must be pending, pass, skipped or fail@<n>, got `{other}`")
                 }),
         }
     }
@@ -88,6 +91,7 @@ impl From<GateState> for String {
     fn from(state: GateState) -> String {
         match state {
             GateState::Pending => "pending".to_string(),
+            GateState::Skipped => "skipped".to_string(),
             GateState::Pass => "pass".to_string(),
             GateState::Fail(number) => format!("fail@{number}"),
         }

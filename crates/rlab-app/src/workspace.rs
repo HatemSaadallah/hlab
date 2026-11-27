@@ -322,7 +322,13 @@ impl Workspace {
             .filter(|card| card.meta.status == Status::Check)
             .map(|card| card.meta.id.clone())
             .collect::<Vec<_>>();
-        self.checks.auto_start(&self.root, &waiting, &self.waker);
+        if !waiting.is_empty() && !self.checks_enabled() {
+            for card in &waiting {
+                self.skip_check(card, "checks are turned off for this project");
+            }
+        } else {
+            self.checks.auto_start(&self.root, &waiting, &self.waker);
+        }
         self.start_ready_workflow_tasks();
         let working = self.agents.working_cards();
         if let Err(err) = self.interrupted.track(&self.root, working) {

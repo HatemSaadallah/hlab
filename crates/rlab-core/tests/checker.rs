@@ -119,3 +119,21 @@ fn verdicts_are_numbered_in_order() {
     let second = run_check(dir.path(), CARD).unwrap();
     assert_eq!(second.number, 2);
 }
+
+#[test]
+fn a_skipped_check_is_done_but_recorded_as_skipped_never_passed() {
+    let dir = project_with_checker("check", "exit 1");
+    rlab_core::checker::skip_check(dir.path(), CARD, "the checker ran out of usage").unwrap();
+    let card = card(dir.path());
+    assert_eq!(card.meta.status, Status::Done);
+    assert_eq!(card.meta.gates[&Gate::G4], GateState::Skipped);
+    let log = std::fs::read_to_string(dir.path().join("research/decision-log.md")).unwrap();
+    assert!(log.contains("Skipped the independent check"));
+    assert!(log.contains("because the checker ran out of usage"));
+}
+
+#[test]
+fn only_a_card_waiting_for_its_check_can_skip_it() {
+    let dir = project_with_checker("implement", "exit 1");
+    assert!(rlab_core::checker::skip_check(dir.path(), CARD, "no reason").is_err());
+}

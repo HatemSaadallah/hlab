@@ -98,6 +98,9 @@ impl Studio {
                     .child(note_button)
                     .child(toggle),
             );
+        if let Some(check) = self.check_controls(task, cx) {
+            feed = feed.child(check);
+        }
         if self.step_note.open {
             let task_id = task.to_string();
             feed = feed.child(
@@ -130,6 +133,69 @@ impl Studio {
             }
         }
         feed
+    }
+
+    /// While a substep waits for its check: what the checker is doing, and the choice to
+    /// retry or skip it (e.g. when the checker has run out of usage).
+    fn check_controls(&self, task: &str, cx: &mut Context<Self>) -> Option<Div> {
+        let waiting = self
+            .workspace
+            .project
+            .as_ref()
+            .and_then(|project| project.card(task))
+            .is_some_and(|card| card.meta.status == rlab_core::types::Status::Check);
+        if !waiting {
+            return None;
+        }
+        let theme = cx.theme();
+        let error = self.workspace.checks.last_error.get(task).cloned();
+        let running = self.workspace.checks.is_running(task);
+        let message = match (&error, running) {
+            (_, true) => "The independent checker is reviewing this substep.".to_string(),
+            (Some(error), false) => format!("The checker could not run: {error}"),
+            (None, false) => "Waiting for the independent checker.".to_string(),
+        };
+        let color = if error.is_some() && !running {
+            theme.danger
+        } else {
+            theme.muted_foreground
+        };
+        let retry_task = task.to_string();
+        let skip_task = task.to_string();
+        let mut row = div()
+            .h_flex()
+            .gap_2()
+            .items_center()
+            .child(div().flex_1().text_sm().text_color(color).child(message));
+        if error.is_some() && !running {
+            row = row.child(
+                Button::new("check-retry")
+                    .label("Retry check")
+                    .on_click(cx.listener(move |studio, _, _, cx| {
+                        studio.workspace.start_check(&retry_task);
+                        cx.notify();
+                    })),
+            );
+        }
+        row = row.child(
+            Button::new("check-skip")
+                .ghost()
+                .label("Skip the check")
+                .on_click(cx.listener(move |studio, _, _, cx| {
+                    let reason = studio
+                        .workspace
+                        .checks
+                        .last_error
+                        .get(&skip_task)
+                        .map_or_else(
+                            || "skipped by the researcher".to_string(),
+                            |error| format!("the checker could not run ({error})"),
+                        );
+                    studio.workspace.skip_check(&skip_task, &reason);
+                    cx.notify();
+                })),
+        );
+        Some(row)
     }
 
     fn send_step_note(&mut self, task: &str, window: &mut Window, cx: &mut Context<Self>) {

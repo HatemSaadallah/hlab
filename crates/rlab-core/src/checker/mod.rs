@@ -226,6 +226,52 @@ fn save_record(root: &Path, record: &CheckRecord) -> Result<()> {
     crate::util::fs::write_atomic(&md_path, record.markdown())
 }
 
+/// Skip the independent check of a card waiting for it: the card is done, its review
+/// gate is recorded as skipped (never as passed), and the decision log says why.
+pub fn skip_check(root: &Path, card_id: &str, reason: &str) -> Result<()> {
+    let project = Project::load(root)?;
+    let mut card = project
+        .card(card_id)
+        .ok_or_else(|| Error::UnknownCard(card_id.to_string()))?
+        .clone();
+    if card.meta.status != Status::Check {
+        return Err(Error::Config(format!(
+            "`{card_id}` is not waiting for its check"
+        )));
+    }
+    let playbook = project.playbook(&card)?;
+    let check_step = playbook
+        .steps
+        .last()
+        .map_or_else(|| card.meta.step.clone(), |step| step.id.clone());
+    card.meta.status = Status::Done;
+    card.meta.gates.insert(REVIEW_GATE, GateState::Skipped);
+    let path = project
+        .research_dir()
+        .join("cards")
+        .join(format!("{}.md", card.meta.id));
+    crate::util::fs::write_atomic(&path, card.render()?)?;
+    let event = TraceKind::Message {
+        session: String::new(),
+        uuid: String::new(),
+        role: crate::project::trace::Role::Checker,
+        summary: format!("Check skipped: {reason}"),
+    };
+    trace::append(
+        &project.trace_path(card_id),
+        &TraceEvent::now(card_id, &check_step, event),
+    )?;
+    crate::project::decisions::record(
+        root,
+        &crate::project::decisions::Entry {
+            author: crate::project::decisions::Author::Researcher,
+            task: Some(card_id),
+            what: "Skipped the independent check; the substep counts as done, unchecked",
+            why: Some(reason),
+        },
+    )
+}
+
 /// Pass: the card is done and bound to the files reviewed. Fail: it goes back to the
 /// step before the checker, so the agent fixes the findings and resubmits.
 fn apply_to_card(

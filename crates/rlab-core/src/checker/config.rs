@@ -56,12 +56,30 @@ impl Default for CheckerConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct CheckSettings {
+    /// Whether substeps are checked independently before they count as done. When off,
+    /// every check is skipped (and recorded as skipped).
+    #[serde(default = "checks_on")]
+    pub enabled: bool,
     #[serde(default)]
     pub checkers: Vec<String>,
     #[serde(default)]
     pub policy: CheckPolicy,
+}
+
+fn checks_on() -> bool {
+    true
+}
+
+impl Default for CheckSettings {
+    fn default() -> Self {
+        CheckSettings {
+            enabled: true,
+            checkers: Vec::new(),
+            policy: CheckPolicy::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Default)]
