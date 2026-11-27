@@ -101,6 +101,85 @@ impl Workspace {
         self.interrupted.settle(&all);
     }
 
+    /// Cards that can be resumed or started now: interrupted sessions, stopped/snoozed
+    /// live sessions, and ready unfinished workflow substeps.
+    pub fn resumable_agents(&self) -> Vec<String> {
+        let mut cards = Vec::new();
+        let mut push_unique = |id: String| {
+            if !cards.contains(&id) {
+                cards.push(id);
+            }
+        };
+        for card in &self.interrupted.pending {
+            let running = self
+                .agents
+                .live
+                .get(card)
+                .is_some_and(crate::agents::live::LiveSession::running);
+            if !running && !self.agents.is_queued(card) {
+                push_unique(card.clone());
+            }
+        }
+        let mut stopped: Vec<String> = self
+            .agents
+            .live
+            .iter()
+            .filter(|(id, live)| {
+                (!live.running() || live.snooze_until.is_some()) && !self.agents.is_queued(id)
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        stopped.sort();
+        for card in stopped {
+            push_unique(card);
+        }
+        if let (Some(project), Some(workflow)) = (&self.project, &self.workflow) {
+            let completed = workflow.completed(project);
+            for step in workflow.ready_substeps(&completed) {
+                let Some(card_id) = workflow.task_of(&step.id) else {
+                    continue;
+                };
+                let Some(card) = project.card(card_id) else {
+                    continue;
+                };
+                let running = self
+                    .agents
+                    .live
+                    .get(card_id)
+                    .is_some_and(crate::agents::live::LiveSession::running);
+                if matches!(card.meta.status, Status::Plan | Status::Implement)
+                    && !running
+                    && !self.agents.is_queued(card_id)
+                {
+                    push_unique(card_id.to_string());
+                }
+            }
+        }
+        cards
+    }
+
+    /// Resume every interrupted, stopped, snoozed, or ready workflow agent. Returns how
+    /// many agents were resumed or queued.
+    pub fn resume_all_agents(&mut self) -> usize {
+        let targets = self.resumable_agents();
+        for card in &targets {
+            let was_interrupted = self.interrupted.pending.iter().any(|p| p == card);
+            if let Some(live) = self.agents.live.get_mut(card) {
+                live.snooze_until = None;
+            }
+            let command = if card == crate::agents::LEAD_ID && !was_interrupted {
+                AgentCommand::Start
+            } else if was_interrupted {
+                AgentCommand::StartWith(crate::interrupted::RESUME_MESSAGE.to_string())
+            } else {
+                AgentCommand::StartWith("Continue where you left off.".to_string())
+            };
+            self.command(card, command);
+        }
+        self.interrupted.settle(&targets);
+        targets.len()
+    }
+
     pub fn reload(&mut self) {
         if !self.has_project() {
             self.project = None;

@@ -21,6 +21,7 @@ gpui_kit::actions!(
         NewPlan,
         OpenDecisionLog,
         AbandonWorkflow,
+        ResumeAllAgents,
         StopAllAgents,
         About,
     ]
@@ -85,7 +86,10 @@ fn menus() -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("Abandon Workflow", AbandonWorkflow),
         ]),
-        Menu::new("Agents").items([MenuItem::action("Stop All Agents", StopAllAgents)]),
+        Menu::new("Agents").items([
+            MenuItem::action("Resume All Agents", ResumeAllAgents),
+            MenuItem::action("Stop All Agents", StopAllAgents),
+        ]),
         Menu::new("Help").items([MenuItem::action("About rlab", About)]),
     ]
 }
@@ -116,6 +120,13 @@ impl Studio {
         }))
         .on_action(cx.listener(|studio, _: &AbandonWorkflow, _, cx| {
             studio.workspace.abandon_workflow();
+            cx.notify();
+        }))
+        .on_action(cx.listener(|studio, _: &ResumeAllAgents, window, cx| {
+            let count = studio.workspace.resume_all_agents();
+            if count == 0 {
+                window.push_notification("No stopped or ready agents to resume.", cx);
+            }
             cx.notify();
         }))
         .on_action(cx.listener(|studio, _: &StopAllAgents, _, cx| {
