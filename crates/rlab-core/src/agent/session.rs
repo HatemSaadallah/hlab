@@ -25,11 +25,17 @@ const RLAB_TOOLS: [&str; 7] = [
     "mcp__rlab__substep_details",
     "mcp__rlab__commit_and_push",
 ];
-use crate::types::{Billing, Effort, Model, PermissionMode};
+use crate::types::{AgentBackend, Billing, Effort, Model, PermissionMode};
+
+use super::codex::CodexSession;
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
+    pub agent_backend: AgentBackend,
     pub claude: PathBuf,
+    pub codex: PathBuf,
+    pub codex_model: Option<String>,
+    pub codex_thread_id: Option<String>,
     pub rlab: PathBuf,
     pub project: PathBuf,
     pub card_id: String,
@@ -125,19 +131,18 @@ impl SessionConfig {
     }
 }
 
-pub struct AgentSession {
+pub struct ClaudeSession {
     child: Child,
     stdin: ChildStdin,
-    pub events: Receiver<AgentEvent>,
     next_request: u64,
 }
 
-impl AgentSession {
+impl ClaudeSession {
     /// Start `claude`. `wake` is called after every event, e.g. to repaint the GUI.
     pub fn spawn(
         config: &SessionConfig,
         wake: impl Fn() + Send + 'static,
-    ) -> std::io::Result<Self> {
+    ) -> std::io::Result<(Self, Receiver<AgentEvent>)> {
         let mut command = Command::new(&config.claude);
         command
             .args(config.args())
@@ -157,12 +162,14 @@ impl AgentSession {
         let (sender, events) = mpsc::channel();
         let stderr_tail = collect_stderr(stderr);
         std::thread::spawn(move || read_events(stdout, &sender, &stderr_tail, &wake));
-        Ok(AgentSession {
-            child,
-            stdin,
+        Ok((
+            ClaudeSession {
+                child,
+                stdin,
+                next_request: 0,
+            },
             events,
-            next_request: 0,
-        })
+        ))
     }
 
     pub fn send_user(&mut self, text: &str) -> std::io::Result<()> {
@@ -202,7 +209,7 @@ impl AgentSession {
     }
 }
 
-impl Drop for AgentSession {
+impl Drop for ClaudeSession {
     fn drop(&mut self) {
         // Ending the session must not leave a claude process behind.
         let _ = self.child.kill();
@@ -210,10 +217,87 @@ impl Drop for AgentSession {
     }
 }
 
+enum SessionKind {
+    Claude(ClaudeSession),
+    Codex(CodexSession),
+}
+
+/// One running agent session on either Claude Code or Codex.
+pub struct AgentSession {
+    inner: SessionKind,
+    pub events: Receiver<AgentEvent>,
+}
+
+impl AgentSession {
+    pub fn spawn(
+        config: &SessionConfig,
+        wake: impl Fn() + Send + 'static,
+    ) -> std::io::Result<Self> {
+        match config.agent_backend {
+            AgentBackend::Claude => {
+                let (session, events) = ClaudeSession::spawn(config, wake)?;
+                Ok(AgentSession {
+                    inner: SessionKind::Claude(session),
+                    events,
+                })
+            }
+            AgentBackend::Codex => {
+                let (session, events) = CodexSession::spawn(config, wake)?;
+                Ok(AgentSession {
+                    inner: SessionKind::Codex(session),
+                    events,
+                })
+            }
+        }
+    }
+
+    pub fn send_user(&mut self, text: &str) -> std::io::Result<()> {
+        match &mut self.inner {
+            SessionKind::Claude(s) => s.send_user(text),
+            SessionKind::Codex(s) => s.send_user(text),
+        }
+    }
+
+    pub fn allow(&mut self, request_id: &str, updated_input: &Value) -> std::io::Result<()> {
+        match &mut self.inner {
+            SessionKind::Claude(s) => s.allow(request_id, updated_input),
+            SessionKind::Codex(s) => s.allow(request_id, updated_input),
+        }
+    }
+
+    pub fn deny(&mut self, request_id: &str, message: &str) -> std::io::Result<()> {
+        match &mut self.inner {
+            SessionKind::Claude(s) => s.deny(request_id, message),
+            SessionKind::Codex(s) => s.deny(request_id, message),
+        }
+    }
+
+    pub fn decline(&mut self, request_id: &str, subtype: &str) -> std::io::Result<()> {
+        match &mut self.inner {
+            SessionKind::Claude(s) => s.decline(request_id, subtype),
+            SessionKind::Codex(s) => s.decline(request_id, subtype),
+        }
+    }
+
+    pub fn interrupt(&mut self) -> std::io::Result<()> {
+        match &mut self.inner {
+            SessionKind::Claude(s) => s.interrupt(),
+            SessionKind::Codex(s) => s.interrupt(),
+        }
+    }
+
+    pub fn set_model(&mut self, model: &str) -> std::io::Result<()> {
+        match &mut self.inner {
+            SessionKind::Claude(s) => s.set_model(model),
+            SessionKind::Codex(s) => s.set_model(model),
+        }
+    }
+}
+
 /// Ask Linux to send the agent SIGTERM if the studio dies, so a crashed or killed studio
-/// never leaves `claude` processes behind.
+/// never leaves agent processes behind.
 #[cfg(target_os = "linux")]
-fn end_with_parent(command: &mut Command) {
+pub(super) fn end_with_parent(command: &mut Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: the closure runs in the forked child before exec and only calls prctl,
     // which is async-signal-safe.
@@ -230,13 +314,13 @@ fn end_with_parent(command: &mut Command) {
 /// Other systems have no parent-death signal; `Drop` still ends the agent whenever the
 /// studio closes normally.
 #[cfg(not(target_os = "linux"))]
-fn end_with_parent(_command: &mut Command) {}
+pub(super) fn end_with_parent(_command: &mut Command) {}
 
-type Tail = Arc<Mutex<VecDeque<String>>>;
+pub(super) type Tail = Arc<Mutex<VecDeque<String>>>;
 
 const STDERR_LINES: usize = 20;
 
-fn collect_stderr(stderr: std::process::ChildStderr) -> Tail {
+pub(super) fn collect_stderr(stderr: std::process::ChildStderr) -> Tail {
     let tail: Tail = Arc::default();
     let writer = Arc::clone(&tail);
     std::thread::spawn(move || {
@@ -284,7 +368,11 @@ mod tests {
 
     fn config(backend: Billing, resume: bool) -> SessionConfig {
         SessionConfig {
+            agent_backend: AgentBackend::Claude,
             claude: "claude".into(),
+            codex: "codex".into(),
+            codex_model: None,
+            codex_thread_id: None,
             rlab: "/bin/rlab".into(),
             project: "/proj".into(),
             card_id: "e0001".into(),

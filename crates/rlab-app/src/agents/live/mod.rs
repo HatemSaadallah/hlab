@@ -168,7 +168,11 @@ impl LiveSession {
         let (session_id, resume) =
             registry::session_for(root, agent_id).map_err(|err| err.to_string())?;
         let config = SessionConfig {
+            agent_backend: rlab_core::types::AgentBackend::Claude,
             claude: PathBuf::from("claude"),
+            codex: PathBuf::from("codex"),
+            codex_model: None,
+            codex_thread_id: None,
             rlab: rlab_binary(),
             project: root.to_path_buf(),
             card_id: agent_id.to_string(),
