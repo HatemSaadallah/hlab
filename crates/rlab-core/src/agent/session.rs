@@ -12,15 +12,7 @@ use serde_json::{Value, json};
 
 use super::protocol::{self, AgentEvent};
 
-/// rlab's question tool, as the agent CLI names it.
-pub const ASK_USER_TOOL: &str = "mcp__rlab__ask_user";
-
-/// The lead's tools that the studio carries out (it owns the other agents).
-pub const STUDIO_TOOLS: [&str; 3] = [
-    "mcp__rlab__message_substep",
-    "mcp__rlab__start_substep",
-    "mcp__rlab__stop_substep",
-];
+pub use super::tools::{ASK_USER_TOOL, STUDIO_TOOLS};
 
 /// rlab's own tools never need the researcher's approval. `ask_user` is not here: its
 /// ask rule is how the question reaches the studio.

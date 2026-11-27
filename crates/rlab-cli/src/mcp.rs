@@ -19,7 +19,7 @@ use rlab_core::types::{Gate, Kind, StepKind};
 use rlab_core::workflow::{self, Advanced};
 use serde_json::{Value, json};
 
-pub const ASK_TOOL: &str = "ask_user";
+pub use rlab_core::agent::tools::ASK_TOOL;
 pub const COMPLETE_TOOL: &str = "complete_step";
 pub const BLOCKED_TOOL: &str = "report_blocked";
 pub const PROPOSE_TOOL: &str = "propose_flow";
@@ -45,6 +45,9 @@ complete the checker step: an independent checker reviews the card.";
 pub struct Context {
     pub project: Option<PathBuf>,
     pub card: Option<String>,
+    /// Host backend (`codex` leaves studio-handled tools out so Codex's `dynamicTools`
+    /// own them without duplicating names).
+    pub host: Option<String>,
 }
 
 impl Context {
@@ -52,14 +55,14 @@ impl Context {
         Context {
             project: std::env::var_os("RLAB_PROJECT").map(PathBuf::from),
             card: std::env::var("RLAB_CARD").ok(),
+            host: std::env::var("RLAB_HOST").ok(),
         }
     }
-}
 
-const ASK_DESCRIPTION: &str = "Ask the researcher a question and wait for the answer. Use it \
-for every decision that belongs to them: base model, dataset and licence, compute budget, \
-primary metric, anything costly or remote, and whenever the request is ambiguous. Offer 2-4 \
-concrete options when you can. Leave `answer` empty: the studio fills it in.";
+    pub fn is_codex_host(&self) -> bool {
+        self.host.as_deref() == Some("codex")
+    }
+}
 
 /// Serve JSON-RPC requests from stdin until it closes.
 pub fn serve(context: &Context) -> std::io::Result<()> {
@@ -98,15 +101,18 @@ pub fn handle(context: &Context, request: &Value) -> Option<Value> {
         "initialize" => initialize(&params),
         "ping" => json!({}),
         "tools/list" => {
-            let mut tools = vec![
-                ask_tool_definition(),
+            let mut tools = Vec::new();
+            if !context.is_codex_host() {
+                tools.push(ask_tool_definition());
+            }
+            tools.extend([
                 complete_tool_definition(),
                 blocked_tool_definition(),
                 propose_tool_definition(),
                 decision_tool_definition(),
-            ];
+            ]);
             if crate::mcp_lead::is_lead(context) {
-                tools.extend(crate::mcp_lead::definitions());
+                tools.extend(crate::mcp_lead::definitions(!context.is_codex_host()));
             }
             json!({ "tools": tools })
         }
@@ -129,30 +135,7 @@ fn initialize(params: &Value) -> Value {
 }
 
 pub fn ask_tool_definition() -> Value {
-    json!({
-        "name": ASK_TOOL,
-        "description": ASK_DESCRIPTION,
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "question": { "type": "string", "description": "The question, ending with a question mark." },
-                "header": { "type": "string", "description": "A 1-3 word label, e.g. 'Base model'." },
-                "options": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "label": { "type": "string" },
-                            "description": { "type": "string" }
-                        },
-                        "required": ["label"]
-                    }
-                },
-                "answer": { "type": "string", "description": "Filled in by the studio. Leave empty." }
-            },
-            "required": ["question"]
-        }
-    })
+    rlab_core::agent::tools::ask_tool_definition()
 }
 
 pub fn complete_tool_definition() -> Value {
@@ -490,6 +473,7 @@ mod tests {
             let context = Context {
                 project: None,
                 card: Some(card.to_string()),
+                host: None,
             };
             handle(&context, &request).unwrap()["result"]["tools"]
                 .as_array()
@@ -500,5 +484,37 @@ mod tests {
         };
         assert!(names(rlab_core::agent::LEAD_ID).contains(&"workflow_status".to_string()));
         assert!(!names("e0001-task").contains(&"workflow_status".to_string()));
+    }
+
+    #[test]
+    fn codex_host_omits_dynamic_tools_from_mcp_list() {
+        let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let names = |card: &str| -> Vec<String> {
+            let context = Context {
+                project: None,
+                card: Some(card.to_string()),
+                host: Some("codex".to_string()),
+            };
+            handle(&context, &request).unwrap()["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|tool| tool["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let worker_tools = names("e0001-task");
+        assert!(!worker_tools.contains(&ASK_TOOL.to_string()));
+        assert!(worker_tools.contains(&COMPLETE_TOOL.to_string()));
+        assert!(worker_tools.contains(&PROPOSE_TOOL.to_string()));
+        assert!(worker_tools.contains(&DECISION_TOOL.to_string()));
+
+        let lead_tools = names(rlab_core::agent::LEAD_ID);
+        assert!(!lead_tools.contains(&ASK_TOOL.to_string()));
+        assert!(!lead_tools.contains(&"message_substep".to_string()));
+        assert!(!lead_tools.contains(&"start_substep".to_string()));
+        assert!(!lead_tools.contains(&"stop_substep".to_string()));
+        assert!(lead_tools.contains(&"workflow_status".to_string()));
+        assert!(lead_tools.contains(&"substep_details".to_string()));
+        assert!(lead_tools.contains(&"commit_and_push".to_string()));
     }
 }

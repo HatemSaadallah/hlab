@@ -5,6 +5,7 @@ pub mod protocol;
 pub mod registry;
 pub mod session;
 pub mod subagents;
+pub mod tools;
 
 pub use protocol::{AgentEvent, LimitStatus, PermissionRequest, Usage};
 pub use session::{AgentSession, SessionConfig};
