@@ -40,6 +40,12 @@ pub enum AgentEvent {
         text: String,
         cost_usd: f64,
     },
+    /// Something the driver itself wants the researcher to see, e.g. that a saved
+    /// conversation could not be resumed and a new one started.
+    Notice {
+        text: String,
+        error: bool,
+    },
     Exited {
         code: Option<i32>,
         stderr_tail: String,

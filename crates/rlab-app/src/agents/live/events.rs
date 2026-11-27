@@ -24,9 +24,11 @@ impl LiveSession {
                 if self.config.agent_backend == AgentBackend::Codex && !session_id.is_empty() {
                     self.config.codex_thread_id = Some(session_id.clone());
                     self.config.session_id = session_id.clone();
-                    if let Err(err) =
-                        registry::save_codex_thread(&self.config.project, &self.card_id, &session_id)
-                    {
+                    if let Err(err) = registry::save_codex_thread(
+                        &self.config.project,
+                        &self.card_id,
+                        &session_id,
+                    ) {
                         self.notice(&format!("Could not save Codex thread id: {err}"), true);
                     }
                 } else if self.config.agent_backend == AgentBackend::Agy && !session_id.is_empty() {
@@ -131,6 +133,7 @@ impl LiveSession {
                 }
                 return true;
             }
+            AgentEvent::Notice { text, error } => self.notice(&text, error),
             AgentEvent::Exited { stderr_tail, .. } => {
                 self.session = None;
                 self.busy_since = None;
