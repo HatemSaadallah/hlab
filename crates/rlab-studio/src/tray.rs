@@ -6,6 +6,10 @@ use tray_icon::{
     menu::{Menu, MenuEvent, MenuItem},
 };
 
+/// The rlab logo as raw 32x32 RGBA, rendered by `scripts/render-icons.sh`.
+const ICON_RGBA: &[u8] = include_bytes!("../../../assets/brand/rlab-32.rgba");
+const ICON_SIZE: u32 = 32;
+
 #[derive(Clone, Copy)]
 pub enum TrayAction {
     Show,
@@ -16,7 +20,8 @@ pub fn create(actions: Sender<TrayAction>) -> Result<TrayIcon, String> {
     let show = MenuItem::with_id("show-rlab", "Show rlab", true, None);
     let quit = MenuItem::with_id("quit-rlab", "Quit", true, None);
     let menu = Menu::with_items(&[&show, &quit]).map_err(|error| error.to_string())?;
-    let icon = Icon::from_rgba(icon_pixels(), 16, 16).map_err(|error| error.to_string())?;
+    let icon = Icon::from_rgba(ICON_RGBA.to_vec(), ICON_SIZE, ICON_SIZE)
+        .map_err(|error| error.to_string())?;
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)
@@ -68,22 +73,4 @@ pub fn create(actions: Sender<TrayAction>) -> Result<TrayIcon, String> {
         .map_err(|error| format!("Could not start tray icon handling: {error}"))?;
 
     Ok(tray)
-}
-
-fn icon_pixels() -> Vec<u8> {
-    let mut pixels = vec![0; 16 * 16 * 4];
-    for y in 2..14 {
-        for x in 2..14 {
-            let offset = (y * 16 + x) * 4;
-            pixels[offset..offset + 4].copy_from_slice(&[62, 132, 230, 255]);
-            let mark = (x == 4 && (4..12).contains(&y))
-                || ((4..10).contains(&x) && matches!(y, 4 | 5 | 7 | 8))
-                || (x == 9 && (5..7).contains(&y))
-                || (y >= 8 && (x == y + 1 || x == y + 2));
-            if mark {
-                pixels[offset..offset + 4].copy_from_slice(&[255, 255, 255, 255]);
-            }
-        }
-    }
-    pixels
 }

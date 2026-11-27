@@ -1,6 +1,22 @@
-# rlab
+<p align="center">
+  <img src="assets/brand/rlab.svg" alt="rlab logo" width="128" height="128">
+</p>
 
-A desktop studio, written in Rust, for running coding agents on AI research work:
+<h1 align="center">rlab</h1>
+
+<p align="center">
+  <strong>A desktop studio for running coding agents on AI research.</strong><br>
+  Plan from one prompt, run the work in parallel, check every result, and present it.
+</p>
+
+<p align="center">
+  <img alt="Rust 2024" src="https://img.shields.io/badge/Rust-2024-b7410e?logo=rust&logoColor=white">
+  <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-2f6f8f?logo=linux&logoColor=white">
+  <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-3b8a6e">
+  <img alt="Early development" src="https://img.shields.io/badge/status-early%20development-c99a2e">
+</p>
+
+rlab is a desktop studio, written in Rust, for running coding agents on AI research work:
 experiments, fine-tuning, evaluation, data preparation and papers.
 
 Work starts from one prompt and is organized as major steps with actionable substeps.
@@ -10,7 +26,6 @@ is recorded in plain files in the research repo. Contributors and coding agents 
 the [decision log](docs/decision-log.md) for product direction and current implementation
 assumptions before changing workflow behavior.
 
-Status: early development.
 
 ![rlab studio](docs/studio.png)
 
@@ -141,10 +156,59 @@ docs/design.md          the studio's design system
 - **Legacy egui features (`rlab-gui`):** Git changes and remotes, data/model browsing,
   playbook editing, and slide decks remain in the older interface.
 
-## Build
+## Install on Linux
 
 ```sh
-CARGO_INCREMENTAL=0 cargo build
+./scripts/install-linux.sh              # release build, installed for your user (no sudo)
+./scripts/install-linux.sh --uninstall  # remove exactly what it installed
+```
+
+The script builds in release mode and installs `rlab` and `rlab-studio` into
+`~/.local/bin`, the desktop entry into `~/.local/share/applications`, and the icon into
+`~/.local/share/icons/hicolor`. rlab then appears in your application menu.
+
+**Build dependencies** (Debian and Ubuntu package names):
+
+```sh
+sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+  libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libssl-dev
+```
+
+**At run time** rlab uses the `claude` CLI (signed in with your subscription, or an API key
+per project), `codex` for the default checker, `uv` for Python projects, and the desktop
+portal (`xdg-desktop-portal`) for file dialogs.
+
+## Install on macOS and Windows
+
+Download the latest build from the repository's **Releases** page:
+
+- **macOS** (Apple silicon): open `rlab-<version>-macos-arm64.dmg` and drag rlab into
+  Applications. The app is not signed yet, so the first time, right-click it and choose
+  **Open**, or run `xattr -dr com.apple.quarantine /Applications/rlab.app`.
+- **Windows**: run `rlab-<version>-windows-x86_64-setup.exe` (installs for your user and
+  puts the `rlab` CLI on your PATH), or unpack the portable `.zip`. Agents run project
+  scripts with `bash`, so install [Git for Windows](https://git-scm.com/download/win).
+
+## Releases
+
+`.github/workflows/release.yml` builds Linux (`.tar.gz`), macOS (`.dmg`) and Windows
+(installer and `.zip`) and publishes them as a GitHub Release when a version tag is pushed:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Running the workflow by hand from the Actions tab builds the same files as downloadable
+artifacts without making a release. Locally, `scripts/package-linux.sh`,
+`scripts/package-macos.sh` and `scripts/package-windows.ps1` produce the same packages
+in `dist/`.
+
+## Build from source
+
+```sh
+CARGO_INCREMENTAL=0 cargo build            # debug build into target/debug
+CARGO_INCREMENTAL=0 cargo test --workspace
+./scripts/render-icons.sh                  # after editing assets/brand/rlab.svg
 ```
 
 Licence: MIT.

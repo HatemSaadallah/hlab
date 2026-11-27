@@ -21,3 +21,9 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# Installed builds: small, fast binaries without debug info.
+[profile.release]
+lto = "thin"
+strip = true
+debug = false

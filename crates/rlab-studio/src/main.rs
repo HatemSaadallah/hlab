@@ -1,4 +1,6 @@
 //! Desktop project board, playbook and agent conversation.
+// A GUI app: no console window on Windows.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 mod activity;
 mod agent;
 mod appearance;
@@ -30,6 +32,9 @@ use limit::LimitForm;
 use settings::SettingsPanel;
 
 gpui_kit::actions!(rlab_studio, [IncreaseFont, DecreaseFont, ResetFont]);
+
+/// Desktop application id; the installed `.desktop` file is named after it.
+const APP_ID: &str = "rlab";
 
 struct Studio {
     workspace: Workspace,
@@ -557,7 +562,32 @@ impl Render for Studio {
     }
 }
 
+/// Apps started from a desktop menu or Finder do not get the shell's PATH, so `claude`,
+/// `codex` and `uv` (usually in ~/.local/bin or Homebrew) would not be found. Add the
+/// usual tool folders that exist and are missing.
+fn extend_path() {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(home) = &home {
+        candidates.push(home.join(".local/bin"));
+        candidates.push(home.join(".cargo/bin"));
+    }
+    candidates.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    let current = std::env::var_os("PATH").unwrap_or_default();
+    let mut paths: Vec<PathBuf> = std::env::split_paths(&current).collect();
+    for candidate in candidates {
+        if candidate.is_dir() && !paths.contains(&candidate) {
+            paths.push(candidate);
+        }
+    }
+    if let Ok(joined) = std::env::join_paths(paths) {
+        // SAFETY: called first thing in main, before any other thread exists.
+        unsafe { std::env::set_var("PATH", joined) };
+    }
+}
+
 fn main() {
+    extend_path();
     let root = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
@@ -567,11 +597,16 @@ fn main() {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
-            let (window_handle, studio) =
-                gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
-                    cx.new(|cx| Studio::new(root, window, cx))
-                })
-                .expect("failed to open studio window");
+            // The app id matches the installed rlab.desktop entry, so the desktop
+            // shows rlab's icon for the window.
+            let options = WindowOptions {
+                app_id: Some(APP_ID.to_string()),
+                ..WindowOptions::default()
+            };
+            let (window_handle, studio) = gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| Studio::new(root, window, cx))
+            })
+            .expect("failed to open studio window");
             let (tray_actions, actions) = async_channel::bounded(16);
             match tray::create(tray_actions) {
                 Ok(icon) => {
