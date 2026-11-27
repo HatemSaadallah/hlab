@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use rlab_core::data::sources::{self, Asset, SourceRef};
+use rlab_core::data::sources::{self, SourceRef};
+use rlab_core::types::Asset;
 
 pub fn pull(root: &Path, source: &str, asset: Asset) -> Result<String, String> {
     let source = SourceRef::parse(source).map_err(|err| err.to_string())?;

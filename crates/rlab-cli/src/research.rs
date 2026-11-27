@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use rlab_core::runs::metrics::{self, Agg};
 use rlab_core::runs::vram::{Method, Plan};
-use rlab_core::runs::{RunKind, RunState, record, runner, targets};
+use rlab_core::runs::{record, runner, targets};
+use rlab_core::types::{RunKind, RunState};
 
 pub type Outcome = Result<String, String>;
 
@@ -233,7 +234,7 @@ pub fn targets_list(root: &Path) -> Outcome {
 /// Check that a target is usable: SSH works, the workdir exists, and the tools are there.
 pub fn targets_test(root: &Path, name: &str) -> Outcome {
     let target = targets::find(root, name).map_err(text)?;
-    if target.kind == targets::TargetKind::Local {
+    if target.kind == rlab_core::types::TargetKind::Local {
         return Ok("local: nothing to test".to_string());
     }
     let host = target.host(name).map_err(text)?;
@@ -246,7 +247,7 @@ pub fn targets_test(root: &Path, name: &str) -> Outcome {
     let mut probe = format!(
         "{setup}mkdir -p {workdir} && echo workdir ok; command -v rsync >/dev/null && echo rsync ok; command -v uv >/dev/null && echo uv ok || echo uv missing"
     );
-    if target.kind == targets::TargetKind::Slurm {
+    if target.kind == rlab_core::types::TargetKind::Slurm {
         probe.push_str("; command -v sbatch >/dev/null && echo sbatch ok || echo sbatch missing");
     }
     let output = runner::ssh(host, &probe).map_err(text)?;

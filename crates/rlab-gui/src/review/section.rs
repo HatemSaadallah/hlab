@@ -4,11 +4,11 @@ use egui::{RichText, Ui};
 
 use crate::state::Studio;
 use crate::ui::theme;
+use rlab_core::types::Status;
 
 /// The card's review: run or retry the checker, and the latest verdict's findings.
 /// The card's review: run or retry the checker, and the latest verdict's findings.
 pub fn checker_section(ui: &mut Ui, studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
-    use rlab_core::project::card::Status;
     let status = studio
         .project
         .as_ref()
@@ -64,9 +64,10 @@ pub fn verdict_view(ui: &mut Ui, record: &rlab_core::checker::verdict::CheckReco
         ui.label(RichText::new(format!("{}: {}", result.checker, result.verdict.summary)).small());
         for finding in &result.verdict.findings {
             let color = match finding.severity {
-                rlab_core::checker::verdict::Severity::Blocker
-                | rlab_core::checker::verdict::Severity::Major => theme::RED,
-                rlab_core::checker::verdict::Severity::Minor => theme::ORANGE,
+                rlab_core::types::Severity::Blocker | rlab_core::types::Severity::Major => {
+                    theme::RED
+                }
+                rlab_core::types::Severity::Minor => theme::ORANGE,
             };
             ui.label(
                 RichText::new(format!(

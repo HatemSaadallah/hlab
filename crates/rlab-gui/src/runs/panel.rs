@@ -7,9 +7,10 @@ use egui::{RichText, Ui};
 use egui_plot::{Legend, Line, Plot, PlotPoints};
 use rlab_core::project::card::Card;
 use rlab_core::runs::metrics::{self, Row};
-use rlab_core::runs::{RunRecord, RunState, record};
+use rlab_core::runs::{RunRecord, record};
 
 use crate::ui::theme;
+use rlab_core::types::RunState;
 
 #[derive(Default)]
 pub struct RunsView {
@@ -141,7 +142,7 @@ fn metric_plot(
 /// The same metric from the baseline card's newest successful full run.
 fn baseline_rows(root: &Path, card: &Card, metric: &str) -> Option<(String, Vec<[f64; 2]>)> {
     let baseline = card.meta.baseline.as_ref()?;
-    let run = record::latest_success(root, baseline, rlab_core::runs::RunKind::Full).ok()??;
+    let run = record::latest_success(root, baseline, rlab_core::types::RunKind::Full).ok()??;
     let rows = metrics::read(&run.dir(root).join("metrics.jsonl")).ok()?;
     let points = rows
         .iter()

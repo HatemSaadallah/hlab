@@ -18,20 +18,7 @@ pub use hubs::{HubClient, HuggingFace, Kaggle, Provenance, client_for};
 pub use search::{search_hf, search_kaggle};
 
 use crate::error::{Error, Result};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Hub {
-    HuggingFace,
-    Kaggle,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Asset {
-    Dataset,
-    Model,
-}
+use crate::types::{Asset, Hub};
 
 /// `hf:<owner>/<name>` or `kaggle:<owner>/<name>`.
 #[derive(Debug, Clone, PartialEq, Eq)]

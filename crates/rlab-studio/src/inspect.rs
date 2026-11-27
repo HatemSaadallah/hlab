@@ -11,8 +11,9 @@ use gpui_kit::{
 };
 use rlab_core::{
     checker,
-    project::{card::Status, trace::TraceKind},
-    runs::{RunState, metrics, record},
+    project::trace::TraceKind,
+    runs::{metrics, record},
+    types::{RunState, Status},
 };
 
 use crate::Studio;

@@ -1,7 +1,8 @@
 use std::path::Path;
 
-use rlab_core::project::card::{Card, GateState, Status};
+use rlab_core::project::card::Card;
 use rlab_core::project::trace::{self, TraceKind};
+use rlab_core::types::{GateState, Kind, Status, StepKind};
 use rlab_core::workflow::{Refusal, complete_step};
 
 const CARD: &str = "e0001-warmup";
@@ -150,10 +151,10 @@ fn smoke_step_needs_a_successful_smoke_run_with_metrics() {
         "echo '{\"step\": 1, \"loss\": 1.0}' >> \"$RLAB_METRICS\"\n",
     );
     let run =
-        rlab_core::runs::runner::start(dir.path(), CARD, "local", rlab_core::runs::RunKind::Smoke)
+        rlab_core::runs::runner::start(dir.path(), CARD, "local", rlab_core::types::RunKind::Smoke)
             .unwrap();
     for _ in 0..100 {
-        if run.local_state(dir.path()) != rlab_core::runs::RunState::Running {
+        if run.local_state(dir.path()) != rlab_core::types::RunState::Running {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -163,9 +164,10 @@ fn smoke_step_needs_a_successful_smoke_run_with_metrics() {
 }
 
 mod workflow_tasks {
-    use rlab_core::project::card::Kind;
+
     use rlab_core::project::plan::{self, MajorStep, Proposal, Substep};
-    use rlab_core::project::playbook::StepKind;
+
+    use rlab_core::types::{Kind, StepKind};
     use rlab_core::workflow::{Refusal, complete_step};
 
     fn substep(id: &str, depends_on: &[&str]) -> Substep {

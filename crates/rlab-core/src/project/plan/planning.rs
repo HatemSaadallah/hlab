@@ -6,10 +6,11 @@ use super::proposal::Proposal;
 use super::store;
 use crate::error::{Error, Result};
 use crate::project::Project;
-use crate::project::card::{Card, CardMeta, Kind, Status};
-use crate::project::playbook::{Playbook, Step, StepKind};
+use crate::project::card::{Card, CardMeta};
+use crate::project::playbook::{Playbook, Step};
 use crate::project::scaffold::next_card_number;
 use crate::project::trace::{self, TraceEvent, TraceKind};
+use crate::types::{Kind, Status, StepKind};
 use crate::util::fs;
 use crate::util::text::{first_line_title, slug};
 

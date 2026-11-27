@@ -4,9 +4,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver};
 
 use rlab_core::checker::verdict::CheckRecord;
-use rlab_core::project::card::Status;
 
 use crate::state::Studio;
+use rlab_core::types::Status;
 
 /// After this many failed checks the agent is not sent back automatically; the
 /// researcher decides what happens next.

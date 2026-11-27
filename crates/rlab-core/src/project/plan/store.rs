@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use super::proposal::{Proposal, Substep};
 use crate::error::{Error, Result};
 use crate::project::Project;
-use crate::project::card::Status;
+
+use crate::types::Status;
 use crate::util::{fs, hash};
 
 /// A proposal and the revision it was saved as. Approval names the revision the

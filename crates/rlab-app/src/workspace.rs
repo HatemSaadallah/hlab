@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use rlab_core::checker::verdict::CheckRecord;
 use rlab_core::project::Project;
-use rlab_core::project::card::Status;
+
 use rlab_core::project::flow::{self, FlowNode, NodeState};
 use rlab_core::project::plan::{self, Draft, WorkflowManifest};
 use rlab_core::project::playbook::Playbook;
@@ -15,6 +15,7 @@ use crate::agents::{AgentCommand, AgentContext, Agents};
 use crate::checks::Checks;
 use crate::monitor::Monitor;
 use crate::projects::{self, Request};
+use rlab_core::types::Status;
 
 /// The selected card, with everything needed to draw its flow.
 pub struct CardView {

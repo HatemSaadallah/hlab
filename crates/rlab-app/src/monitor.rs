@@ -8,9 +8,10 @@ use std::time::Duration;
 
 use rlab_core::project::Project;
 use rlab_core::runs::gpu::{self, GpuSample};
-use rlab_core::runs::{RunState, record, runner};
+use rlab_core::runs::{record, runner};
 
 use crate::Waker;
+use rlab_core::types::RunState;
 
 const TICK: Duration = Duration::from_secs(4);
 const HISTORY: usize = 60;

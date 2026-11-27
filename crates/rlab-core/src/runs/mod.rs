@@ -9,4 +9,4 @@ pub mod runner;
 pub mod targets;
 pub mod vram;
 
-pub use record::{RunKind, RunRecord, RunState};
+pub use record::RunRecord;

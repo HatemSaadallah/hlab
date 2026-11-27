@@ -44,7 +44,7 @@ pub fn new_card(
     title: &str,
     parent: Option<&str>,
 ) -> Result<String, String> {
-    let kind = rlab_core::project::card::Kind::ALL
+    let kind = rlab_core::types::Kind::ALL
         .into_iter()
         .find(|known| known.name() == kind)
         .ok_or_else(|| format!("unknown kind `{kind}`"))?;

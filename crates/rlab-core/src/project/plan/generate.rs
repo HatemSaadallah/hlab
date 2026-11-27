@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 
 use super::proposal::{MajorStep, Proposal, Substep};
-use crate::project::card::{Card, CardMeta, Kind, Status};
-use crate::project::playbook::{Playbook, Step, StepKind};
+use crate::project::card::{Card, CardMeta};
+use crate::project::playbook::{Playbook, Step};
+use crate::types::{Kind, Status, StepKind};
 
 pub const WORK_STEP: &str = "work";
 

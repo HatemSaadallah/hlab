@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use super::config::{Backend, CheckerConfig};
+use super::config::CheckerConfig;
 use super::verdict::{Verdict, schema};
 use crate::error::{Error, Result};
+use crate::types::CheckerBackend;
 
 /// Files a check needs on disk: the prompt, the schema, and where the answer goes.
 pub struct CheckFiles {
@@ -168,13 +169,13 @@ fn claude_answer(stdout: &str) -> std::result::Result<String, String> {
 /// The reviewer a checker's settings describe.
 pub fn checker_for(config: &CheckerConfig) -> Box<dyn Checker> {
     match config.backend {
-        Backend::Codex => Box::new(CodexChecker {
+        CheckerBackend::Codex => Box::new(CodexChecker {
             model: config.model.clone(),
         }),
-        Backend::Claude => Box::new(ClaudeChecker {
+        CheckerBackend::Claude => Box::new(ClaudeChecker {
             model: config.model.clone(),
         }),
-        Backend::Command => Box::new(CommandChecker {
+        CheckerBackend::Command => Box::new(CommandChecker {
             command: config.command.clone(),
         }),
     }

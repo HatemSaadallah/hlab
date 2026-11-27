@@ -5,12 +5,13 @@
 use std::path::Path;
 
 use egui::{RichText, Ui};
-use rlab_core::project::playbook::{self, Playbook, Step, StepKind};
+use rlab_core::project::playbook::{self, Playbook, Step};
 
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::window::ToolWindow;
+use rlab_core::types::StepKind;
 
 const KINDS: [StepKind; 5] = [
     StepKind::Work,

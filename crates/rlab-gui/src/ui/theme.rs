@@ -6,12 +6,13 @@ use egui::{
     Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Margin, Shadow, Stroke,
     TextStyle, Visuals, vec2,
 };
-use rlab_core::project::card::{Kind, Status};
+
 use rlab_core::project::flow::NodeState;
-use rlab_core::project::playbook::StepKind;
+
 use rlab_core::project::trace::TraceKind;
 
 use crate::ui::icons;
+use rlab_core::types::{Kind, Status, StepKind};
 
 // Surfaces, from lowest to highest.
 pub const BG_BASE: Color32 = Color32::from_rgb(0x0E, 0x0F, 0x12);

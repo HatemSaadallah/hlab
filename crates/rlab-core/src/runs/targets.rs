@@ -30,17 +30,9 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
+use crate::types::TargetKind;
 
 pub const LOCAL: &str = "local";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum TargetKind {
-    #[default]
-    Local,
-    Ssh,
-    Slurm,
-}
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Default)]
 pub struct Target {

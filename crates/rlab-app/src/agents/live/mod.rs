@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rlab_core::agent::{
-    AgentEvent, AgentSession, Backend, PermissionRequest, SessionConfig, Usage, prompt, registry,
+    AgentEvent, AgentSession, PermissionRequest, SessionConfig, Usage, prompt, registry,
 };
 use rlab_core::project::card::Card;
 use rlab_core::project::plan;
 use rlab_core::project::playbook::Playbook;
 use rlab_core::project::trace::{self, TraceEvent, TraceKind};
+use rlab_core::types::Billing;
 use serde_json::Value;
 
 pub const ASK_TOOL: &str = "mcp__rlab__ask_user";
@@ -94,7 +95,7 @@ pub struct SessionChoice {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub permission_mode: String,
-    pub backend: Backend,
+    pub backend: Billing,
     pub mcp_servers: BTreeMap<String, Value>,
 }
 
@@ -109,11 +110,11 @@ impl SessionChoice {
         let explicit =
             |value: &str| (value != "default" && !value.is_empty()).then(|| value.to_string());
         let backend = if shared.use_api_key && !personal.api_key_command.is_empty() {
-            Backend::Api {
+            Billing::Api {
                 key_command: personal.api_key_command.clone(),
             }
         } else {
-            Backend::Subscription
+            Billing::Subscription
         };
         SessionChoice {
             model: model_override

@@ -8,8 +8,7 @@ use std::path::{Component, Path};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::project::card::Kind;
-use crate::project::playbook::StepKind;
+use crate::types::{Kind, StepKind};
 
 pub const MAX_MAJOR_STEPS: usize = 12;
 pub const MAX_SUBSTEPS: usize = 24;

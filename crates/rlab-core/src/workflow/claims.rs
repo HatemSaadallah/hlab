@@ -20,9 +20,11 @@ use std::path::Path;
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
-use crate::project::card::Kind;
+
 use crate::runs::metrics::{self, Agg};
-use crate::runs::{RunKind, record};
+use crate::runs::record;
+use crate::types::Kind;
+use crate::types::RunKind;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Claim {
@@ -146,7 +148,7 @@ fn picked_among_repeats(
         .into_iter()
         .filter(|other| other.run != run.run && other.kind == RunKind::Full)
         .filter(|other| other.config_hash == run.config_hash)
-        .filter(|other| other.local_state(root) == crate::runs::RunState::Finished(0))
+        .filter(|other| other.local_state(root) == crate::types::RunState::Finished(0))
         .map(|other| other.run)
         .collect();
     if repeats.is_empty() {

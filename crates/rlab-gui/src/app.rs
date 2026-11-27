@@ -54,7 +54,7 @@ impl eframe::App for StudioApp {
             .project
             .iter()
             .flat_map(|project| &project.cards)
-            .filter(|card| card.meta.kind == rlab_core::project::card::Kind::Sweep)
+            .filter(|card| card.meta.kind == rlab_core::types::Kind::Sweep)
             .map(|card| card.meta.id.clone())
             .collect();
         if let Some(created) = studio.new_card.show(&ctx, &studio.root.clone(), &sweeps) {
@@ -377,7 +377,7 @@ fn deck_brief(ui: &mut Ui, studio: &mut Studio, card_id: &str) {
     };
     let is_deck = project
         .card(card_id)
-        .is_some_and(|card| card.meta.kind == rlab_core::project::card::Kind::Deck);
+        .is_some_and(|card| card.meta.kind == rlab_core::types::Kind::Deck);
     if is_deck {
         studio.deck.show(ui, &studio.root, project, card_id);
     }

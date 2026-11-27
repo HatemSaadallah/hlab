@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 use crate::project::Project;
-use crate::project::card::{Card, CardMeta, Kind, Status};
+use crate::project::card::{Card, CardMeta};
 use crate::project::playbook::Playbook;
 use crate::project::rules;
 use crate::project::trace::{self, TraceEvent, TraceKind};
+use crate::types::{Kind, Status};
 use crate::util::text::slug;
 
 const PYPROJECT: &str = include_str!("../../../../assets/template/pyproject.toml");

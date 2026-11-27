@@ -5,12 +5,13 @@ use std::path::Path;
 
 use egui::{RichText, Ui};
 use egui_extras::{Column, TableBuilder};
-use rlab_core::data::sources::{self, Asset};
+use rlab_core::data::sources::{self};
 use rlab_core::data::table::{ColumnStats, Table};
 
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use rlab_core::types::Asset;
 
 const PAGE: usize = 100;
 

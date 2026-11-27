@@ -1,11 +1,10 @@
 //! Carrying out what the researcher chose in the agent panel.
 
-use rlab_core::agent::Backend;
-
 use crate::agent::api_key;
 use crate::agent::live::{LiveSession, SessionChoice};
 use crate::agent::panel::{Action, MODELS};
 use crate::state::Studio;
+use rlab_core::types::Billing;
 
 const KICKOFF: &str = "Begin work on this card from its current step.";
 const CONTINUE: &str = "Continue where you left off.";
@@ -111,7 +110,7 @@ pub fn start_sweep_children(studio: &mut Studio, sweep_id: &str, ctx: &egui::Con
                 .cards
                 .iter()
                 .filter(|card| card.meta.parent.as_deref() == Some(sweep_id))
-                .filter(|card| card.meta.status != rlab_core::project::card::Status::Done)
+                .filter(|card| card.meta.status != rlab_core::types::Status::Done)
                 .map(|card| card.meta.id.clone())
                 .collect()
         })
@@ -208,7 +207,7 @@ fn use_api(live: &mut LiveSession, key: &str, key_command: &str, ctx: &egui::Con
     } else {
         key_command.to_string()
     };
-    live.config.backend = Backend::Api {
+    live.config.backend = Billing::Api {
         key_command: helper,
     };
     live.notice("Switched this session to API billing.", false);

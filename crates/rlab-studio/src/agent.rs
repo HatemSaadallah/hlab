@@ -58,7 +58,7 @@ impl Studio {
         let mut panel = panel.child(div().flex_shrink_0().text_sm().child(status));
         let mut session_controls = div().v_flex().gap_2().flex_shrink_0();
         if let Some(card_meta) = self.workspace.project.as_ref().and_then(|p| p.card(card))
-            && card_meta.meta.kind == rlab_core::project::card::Kind::Sweep
+            && card_meta.meta.kind == rlab_core::types::Kind::Sweep
         {
             session_controls = session_controls.child(self.command_button(
                 card,

@@ -10,10 +10,11 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 use rlab_core::project::Project;
-use rlab_core::project::card::Kind;
+
 use rlab_core::project::plan::{self, Proposal};
 use rlab_core::project::playbook::Playbook;
-use rlab_core::project::playbook::StepKind;
+
+use rlab_core::types::{Kind, StepKind};
 use rlab_core::workflow::{self, Advanced};
 use serde_json::{Value, json};
 
@@ -319,7 +320,7 @@ fn next_step_brief(root: &std::path::Path, card_id: &str, advanced: &Advanced) -
             step.ask.join("; ")
         ));
     }
-    if step.kind == rlab_core::project::playbook::StepKind::Check {
+    if step.kind == rlab_core::types::StepKind::Check {
         brief.push_str(" This is the checker's step: stop and wait for its verdict.");
     }
     brief

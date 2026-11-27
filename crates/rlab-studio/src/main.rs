@@ -146,16 +146,16 @@ impl Studio {
                     };
                     let id = id.to_string();
                     let selected = self.workspace.selection.card.as_ref() == Some(&id);
-                    let waiting = card.meta.status != rlab_core::project::card::Status::Done
+                    let waiting = card.meta.status != rlab_core::types::Status::Done
                         && !workflow.waiting_on(project, &step.id).is_empty();
                     let state = if waiting {
                         "Waiting"
                     } else {
                         match card.meta.status {
-                            rlab_core::project::card::Status::Plan => "Ready",
-                            rlab_core::project::card::Status::Implement => "In progress",
-                            rlab_core::project::card::Status::Check => "Checking",
-                            rlab_core::project::card::Status::Done => "Done",
+                            rlab_core::types::Status::Plan => "Ready",
+                            rlab_core::types::Status::Implement => "In progress",
+                            rlab_core::types::Status::Check => "Checking",
+                            rlab_core::types::Status::Done => "Done",
                             other => other.name(),
                         }
                     };

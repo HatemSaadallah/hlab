@@ -23,20 +23,12 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum Backend {
-    #[default]
-    Codex,
-    Claude,
-    Command,
-}
+use crate::types::{CheckPolicy, CheckerBackend};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct CheckerConfig {
     #[serde(default)]
-    pub backend: Backend,
+    pub backend: CheckerBackend,
     #[serde(default)]
     pub model: Option<String>,
     #[serde(default)]
@@ -55,30 +47,11 @@ fn default_timeout() -> u64 {
 impl Default for CheckerConfig {
     fn default() -> Self {
         CheckerConfig {
-            backend: Backend::default(),
+            backend: CheckerBackend::default(),
             model: None,
             rubric: None,
             command: Vec::new(),
             timeout_min: default_timeout(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum Policy {
-    #[default]
-    All,
-    Any,
-    Majority,
-}
-
-impl Policy {
-    pub fn passes(self, passed: usize, total: usize) -> bool {
-        match self {
-            Policy::All => passed == total && total > 0,
-            Policy::Any => passed > 0,
-            Policy::Majority => passed * 2 > total,
         }
     }
 }
@@ -88,7 +61,7 @@ pub struct CheckSettings {
     #[serde(default)]
     pub checkers: Vec<String>,
     #[serde(default)]
-    pub policy: Policy,
+    pub policy: CheckPolicy,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Default)]
@@ -137,7 +110,7 @@ impl ProjectChecks {
 pub fn with_primary_checker(
     text: &str,
     name: &str,
-    backend: Backend,
+    backend: CheckerBackend,
     model: Option<&str>,
 ) -> std::result::Result<String, String> {
     let name = name.trim();
@@ -161,9 +134,9 @@ pub fn with_primary_checker(
         .and_then(toml_edit::Item::as_table_mut)
         .ok_or_else(|| format!("[checkers.{name}] must be a TOML table."))?;
     checker["backend"] = toml_edit::value(match backend {
-        Backend::Codex => "codex",
-        Backend::Claude => "claude",
-        Backend::Command => "command",
+        CheckerBackend::Codex => "codex",
+        CheckerBackend::Claude => "claude",
+        CheckerBackend::Command => "command",
     });
     match model.map(str::trim).filter(|model| !model.is_empty()) {
         Some(model) => checker["model"] = toml_edit::value(model),
@@ -184,17 +157,17 @@ mod tests {
         let checks = ProjectChecks::load(dir.path()).unwrap();
         let selected = checks.selected().unwrap();
         assert_eq!(selected.len(), 1);
-        assert_eq!(selected[0].1.backend, Backend::Codex);
+        assert_eq!(selected[0].1.backend, CheckerBackend::Codex);
         assert_eq!(selected[0].1.timeout_min, 15);
     }
 
     #[test]
     fn policies_count_passing_checkers() {
-        assert!(Policy::All.passes(2, 2));
-        assert!(!Policy::All.passes(1, 2));
-        assert!(Policy::Any.passes(1, 3));
-        assert!(Policy::Majority.passes(2, 3));
-        assert!(!Policy::Majority.passes(1, 2));
+        assert!(CheckPolicy::All.passes(2, 2));
+        assert!(!CheckPolicy::All.passes(1, 2));
+        assert!(CheckPolicy::Any.passes(1, 3));
+        assert!(CheckPolicy::Majority.passes(2, 3));
+        assert!(!CheckPolicy::Majority.passes(1, 2));
     }
 
     #[test]
@@ -207,21 +180,21 @@ mod tests {
         let selected = checks.selected().unwrap();
         assert_eq!(selected[0].0, "mine");
         assert_eq!(selected[0].1.command, vec!["./check.sh"]);
-        assert_eq!(checks.check.policy, Policy::Any);
+        assert_eq!(checks.check.policy, CheckPolicy::Any);
     }
 
     #[test]
     fn primary_checker_update_preserves_policy_and_other_checker_settings() {
         let original = "# keep this note\n[check]\ncheckers = [\"codex\"]\npolicy = \"any\"\n\n[checkers.codex]\nrubric = \"research/rubric.md\"\ntimeout_min = 20\n";
         let updated =
-            with_primary_checker(original, "codex", Backend::Claude, Some("fable")).unwrap();
+            with_primary_checker(original, "codex", CheckerBackend::Claude, Some("fable")).unwrap();
         assert!(updated.contains("# keep this note"));
         assert!(updated.contains("policy = \"any\""));
         assert!(updated.contains("rubric = \"research/rubric.md\""));
         assert!(updated.contains("timeout_min = 20"));
         let checks: ProjectChecks = toml::from_str(&updated).unwrap();
         let selected = checks.selected().unwrap();
-        assert_eq!(selected[0].1.backend, Backend::Claude);
+        assert_eq!(selected[0].1.backend, CheckerBackend::Claude);
         assert_eq!(selected[0].1.model.as_deref(), Some("fable"));
     }
 }

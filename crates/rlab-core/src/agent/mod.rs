@@ -7,4 +7,4 @@ pub mod session;
 pub mod subagents;
 
 pub use protocol::{AgentEvent, LimitStatus, PermissionRequest, Usage};
-pub use session::{AgentSession, Backend, SessionConfig};
+pub use session::{AgentSession, SessionConfig};

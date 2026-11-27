@@ -7,8 +7,9 @@ use std::process::{Command, Stdio};
 
 use super::{Runner, relative_dir, wrapped};
 use crate::error::{Error, Result};
-use crate::runs::record::{RunRecord, RunState};
+use crate::runs::record::RunRecord;
 use crate::runs::targets::{self, Target};
+use crate::types::RunState;
 
 /// Folders never copied to a remote target.
 const SYNC_EXCLUDES: [&str; 5] = [
@@ -210,8 +211,7 @@ fn rsync(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runs::record::RunKind;
-    use crate::runs::targets::TargetKind;
+    use crate::types::{RunKind, TargetKind};
 
     #[test]
     fn slurm_batch_script_has_options_setup_and_the_run() {

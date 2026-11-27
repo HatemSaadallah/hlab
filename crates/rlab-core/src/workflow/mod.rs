@@ -11,11 +11,10 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 use crate::project::Project;
-use crate::project::card::{Card, GateState, Status};
+use crate::project::card::Card;
 use crate::project::plan;
-use crate::project::playbook::{Playbook, Step, StepKind};
+use crate::project::playbook::{Playbook, Step};
 use crate::project::trace::{self, TraceEvent, TraceKind};
-use crate::runs::RunKind;
 
 /// Why a step could not be completed. Shown to the agent so it can fix the problem.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,7 +145,7 @@ fn run_gate(
                 card.meta.kind,
             )?);
             reasons.extend(crate::workflow::code_gate::run(root)?);
-            if card.meta.kind == crate::project::card::Kind::Deck {
+            if card.meta.kind == crate::types::Kind::Deck {
                 reasons.extend(deck_reasons(root, &card.meta.id)?);
             }
         }
@@ -170,7 +169,7 @@ fn run_gate(
 /// A run step is done when its run succeeded and logged metrics. For a sweep, the
 /// runs are its child cards, which must all be done.
 fn run_reasons(root: &Path, card: &Card, step: &Step) -> Result<Vec<String>> {
-    if card.meta.kind == crate::project::card::Kind::Sweep {
+    if card.meta.kind == crate::types::Kind::Sweep {
         return sweep_children_reasons(root, &card.meta.id);
     }
     let kind = if step.id == "smoke" {
@@ -285,6 +284,8 @@ fn verify_frozen(root: &Path, lock_path: &Path) -> Result<Vec<String>> {
     Ok(reasons)
 }
 
+use crate::types::RunKind;
+use crate::types::{GateState, Status, StepKind};
 use crate::util::hash::file_sha256 as hash_file;
 
 fn record_gate_failure(

@@ -8,6 +8,7 @@ pub mod error;
 pub mod git;
 pub mod project;
 pub mod runs;
+pub mod types;
 pub mod util;
 pub mod workflow;
 

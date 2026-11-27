@@ -14,11 +14,12 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 use crate::project::Project;
-use crate::project::card::{Card, GateState, Status};
+use crate::project::card::Card;
 use crate::project::playbook::Playbook;
 use crate::project::trace::{self, TraceEvent, TraceKind};
 use crate::util::hash::file_sha256 as hash_file;
 
+use crate::types::{GateState, Status};
 use config::ProjectChecks;
 use verdict::{CheckRecord, CheckerResult};
 
@@ -189,8 +190,8 @@ fn runs_listing(root: &Path, card_id: &str) -> String {
         .iter()
         .map(|run| {
             let state = match run.local_state(root) {
-                crate::runs::RunState::Running => "running or lost".to_string(),
-                crate::runs::RunState::Finished(code) => format!("exit {code}"),
+                crate::types::RunState::Running => "running or lost".to_string(),
+                crate::types::RunState::Finished(code) => format!("exit {code}"),
             };
             let config = run
                 .config_hash

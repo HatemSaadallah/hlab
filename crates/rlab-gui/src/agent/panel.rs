@@ -2,7 +2,6 @@
 //! requests, watch plan usage, and decide what to do when the limit runs out.
 
 use egui::{Color32, RichText, Ui};
-use rlab_core::agent::Backend;
 
 use crate::agent::limit_panel::{limit_banner, usage_meters};
 use crate::agent::live::{ChatItem, LiveSession};
@@ -10,6 +9,7 @@ use crate::agent::request_forms::pending_request;
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use rlab_core::types::Billing;
 
 pub const MODELS: [&str; 5] = ["default", "fable", "opus", "sonnet", "haiku"];
 
@@ -54,7 +54,7 @@ pub fn show(
     queued: bool,
 ) -> Option<Action> {
     let mut sweep = None;
-    if card.meta.kind == rlab_core::project::card::Kind::Sweep
+    if card.meta.kind == rlab_core::types::Kind::Sweep
         && ui
             .button("Start agents for the child cards")
             .on_hover_text("Each child gets its own agent, up to [agents] max_sessions at once; the rest wait in a queue.")
@@ -208,10 +208,10 @@ fn header(ui: &mut Ui, live: &mut LiveSession) -> Option<Action> {
     action
 }
 
-fn backend_badge(ui: &mut Ui, backend: &Backend) {
+fn backend_badge(ui: &mut Ui, backend: &Billing) {
     let (text, color) = match backend {
-        Backend::Subscription => ("subscription", theme::TEAL),
-        Backend::Api { .. } => ("API billing", theme::RED),
+        Billing::Subscription => ("subscription", theme::TEAL),
+        Billing::Api { .. } => ("API billing", theme::RED),
     };
     ui.label(
         RichText::new(text)

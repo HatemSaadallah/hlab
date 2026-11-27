@@ -11,17 +11,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use super::protocol::{self, AgentEvent};
-
-/// How the session is billed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Backend {
-    /// The user's Claude subscription. `ANTHROPIC_API_KEY` is removed so nothing is
-    /// billed to the API by accident.
-    Subscription,
-    /// An API key printed by a command (Claude Code's `apiKeyHelper`), so the key itself
-    /// never passes through rlab or lands in the project.
-    Api { key_command: String },
-}
+use crate::types::Billing;
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
@@ -36,7 +26,7 @@ pub struct SessionConfig {
     pub effort: Option<String>,
     /// Claude Code permission mode (acceptEdits, default, plan).
     pub permission_mode: String,
-    pub backend: Backend,
+    pub backend: Billing,
     pub mcp_servers: BTreeMap<String, Value>,
     pub system_prompt: String,
 }
@@ -89,7 +79,7 @@ impl SessionConfig {
         if let Some(effort) = &self.effort {
             args.extend(["--effort".to_string(), effort.clone()]);
         }
-        if let Backend::Api { key_command } = &self.backend {
+        if let Billing::Api { key_command } = &self.backend {
             settings["apiKeyHelper"] = json!(key_command);
         }
         args.extend(["--settings".to_string(), settings.to_string()]);
@@ -131,7 +121,7 @@ impl AgentSession {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        if config.backend == Backend::Subscription {
+        if config.backend == Billing::Subscription {
             command.env_remove("ANTHROPIC_API_KEY");
         }
         end_with_parent(&mut command);
@@ -261,7 +251,7 @@ fn read_events(
 mod tests {
     use super::*;
 
-    fn config(backend: Backend, resume: bool) -> SessionConfig {
+    fn config(backend: Billing, resume: bool) -> SessionConfig {
         SessionConfig {
             claude: "claude".into(),
             rlab: "/bin/rlab".into(),
@@ -285,7 +275,7 @@ mod tests {
 
     #[test]
     fn new_session_uses_its_id_and_routes_prompts_to_the_studio() {
-        let args = config(Backend::Subscription, false).args();
+        let args = config(Billing::Subscription, false).args();
         assert_eq!(flag_value(&args, "--session-id"), Some("abc"));
         assert_eq!(flag_value(&args, "--permission-prompt-tool"), Some("stdio"));
         assert_eq!(flag_value(&args, "--model"), Some("sonnet"));
@@ -302,14 +292,14 @@ mod tests {
 
     #[test]
     fn resumed_session_uses_resume() {
-        let args = config(Backend::Subscription, true).args();
+        let args = config(Billing::Subscription, true).args();
         assert_eq!(flag_value(&args, "--resume"), Some("abc"));
         assert!(!args.contains(&"--session-id".to_string()));
     }
 
     #[test]
     fn custom_mcp_servers_are_merged_with_rlab() {
-        let mut config = config(Backend::Subscription, false);
+        let mut config = config(Billing::Subscription, false);
         config.mcp_servers.insert(
             "filesystem".to_string(),
             json!({ "command": "node", "args": ["server.js"] }),
@@ -324,7 +314,7 @@ mod tests {
 
     #[test]
     fn api_backend_passes_the_key_helper_not_the_key() {
-        let backend = Backend::Api {
+        let backend = Billing::Api {
             key_command: "secret-tool lookup service rlab".into(),
         };
         let args = config(backend, false).args();
@@ -335,7 +325,7 @@ mod tests {
 
     #[test]
     fn mcp_server_knows_project_and_card() {
-        let args = config(Backend::Subscription, false).args();
+        let args = config(Billing::Subscription, false).args();
         let mcp: Value = serde_json::from_str(flag_value(&args, "--mcp-config").unwrap()).unwrap();
         assert_eq!(mcp["mcpServers"]["rlab"]["env"]["RLAB_CARD"], "e0001");
     }

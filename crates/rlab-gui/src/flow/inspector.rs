@@ -4,12 +4,13 @@
 use std::path::Path;
 
 use egui::{RichText, Ui};
-use rlab_core::project::card::{Card, GateState};
+use rlab_core::project::card::Card;
 use rlab_core::project::playbook::Step;
 use rlab_core::project::trace::TraceKind;
 
 use crate::state::CardView;
 use crate::ui::theme;
+use rlab_core::types::GateState;
 
 pub fn show(ui: &mut Ui, root: &Path, card: &Card, view: &CardView, step_id: Option<&str>) {
     egui::ScrollArea::vertical()

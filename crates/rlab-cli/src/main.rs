@@ -299,10 +299,10 @@ fn main() -> ExitCode {
             DataAction::Hash { files } => research::data_hash(&files),
             DataAction::SplitCheck { files } => research::split_check(&files),
             DataAction::Pull { source, project } => {
-                hub::pull(&project, &source, rlab_core::data::sources::Asset::Dataset)
+                hub::pull(&project, &source, rlab_core::types::Asset::Dataset)
             }
             DataAction::Search { query, kaggle } => {
-                hub::search(&query, rlab_core::data::sources::Asset::Dataset, kaggle)
+                hub::search(&query, rlab_core::types::Asset::Dataset, kaggle)
             }
             DataAction::List { project } => hub::list(&project),
         }),
@@ -311,10 +311,10 @@ fn main() -> ExitCode {
         }),
         Command::Model { action } => actions::report(match action {
             ModelAction::Pull { source, project } => {
-                hub::pull(&project, &source, rlab_core::data::sources::Asset::Model)
+                hub::pull(&project, &source, rlab_core::types::Asset::Model)
             }
             ModelAction::Search { query } => {
-                hub::search(&query, rlab_core::data::sources::Asset::Model, false)
+                hub::search(&query, rlab_core::types::Asset::Model, false)
             }
         }),
         Command::VramEstimate {

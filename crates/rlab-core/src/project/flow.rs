@@ -1,9 +1,10 @@
 //! The flow of one card: its playbook steps, each with a state derived from the card
 //! and its trace. This is what the studio draws on the flow canvas.
 
-use crate::project::card::{Card, Status};
-use crate::project::playbook::{Playbook, StepKind};
+use crate::project::card::Card;
+use crate::project::playbook::Playbook;
 use crate::project::trace::{TraceEvent, TraceKind};
+use crate::types::{Status, StepKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeState {
@@ -85,7 +86,8 @@ fn last_check_failed(trace: &[TraceEvent], events: &[usize]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::project::card::{CardMeta, Kind};
+    use crate::project::card::CardMeta;
+    use crate::types::Kind;
 
     fn card(step: &str, status: Status) -> Card {
         Card {

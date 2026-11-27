@@ -8,12 +8,12 @@ pub mod summaries;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
-use rlab_core::agent::Backend;
 use rlab_core::project::Project;
-use rlab_core::project::card::Status;
 
 use crate::Waker;
 use live::{LiveSession, SessionChoice};
+use rlab_core::types::Billing;
+use rlab_core::types::Status;
 
 const KICKOFF: &str = "Begin work on this card from its current step.";
 const CONTINUE: &str = "Continue where you left off.";
@@ -316,7 +316,7 @@ fn use_api(live: &mut LiveSession, key: &str, key_command: &str, ctx: &AgentCont
     } else {
         key_command.to_string()
     };
-    live.config.backend = Backend::Api {
+    live.config.backend = Billing::Api {
         key_command: helper,
     };
     live.notice("Switched this session to API billing.", false);

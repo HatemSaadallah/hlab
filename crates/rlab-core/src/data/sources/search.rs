@@ -4,8 +4,9 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Asset, Listing, hf_kind, http_json, license_from_tags, run};
+use super::{Listing, hf_kind, http_json, license_from_tags, run};
 use crate::error::{Error, Result};
+use crate::types::Asset;
 
 /// Search the Hugging Face Hub (public API, no sign-in needed), most downloaded first.
 pub fn search_hf(query: &str, asset: Asset) -> Result<Vec<Listing>> {

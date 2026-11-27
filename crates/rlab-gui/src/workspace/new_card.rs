@@ -4,11 +4,11 @@
 use std::path::Path;
 
 use egui::{CornerRadius, RichText, Stroke, Ui, vec2};
-use rlab_core::project::card::Kind;
 
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use rlab_core::types::Kind;
 
 /// What the dialog produced.
 pub struct Created {

@@ -7,11 +7,11 @@ use std::sync::{Arc, Mutex};
 use egui::{Color32, RichText, Ui};
 use rlab_core::deck::{self, Brief, Format};
 use rlab_core::project::Project;
-use rlab_core::project::card::Status;
 
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use rlab_core::types::Status;
 
 type Slot = Arc<Mutex<Option<Result<Vec<String>, String>>>>;
 
@@ -119,7 +119,7 @@ impl DeckPanel {
         for card in project
             .cards
             .iter()
-            .filter(|card| card.meta.kind != rlab_core::project::card::Kind::Deck)
+            .filter(|card| card.meta.kind != rlab_core::types::Kind::Deck)
         {
             let mut on = brief.include.contains(&card.meta.id);
             let done = if card.meta.status == Status::Done {

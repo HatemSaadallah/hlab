@@ -8,10 +8,11 @@ use egui::{
     Vec2, pos2, vec2,
 };
 use rlab_core::project::flow::{FlowNode, NodeState};
-use rlab_core::project::playbook::{Playbook, StepKind};
+use rlab_core::project::playbook::Playbook;
 
 use crate::ui::icons;
 use crate::ui::theme;
+use rlab_core::types::StepKind;
 
 const NODE_SIZE: Vec2 = vec2(212.0, 86.0);
 const GAP: Vec2 = vec2(52.0, 46.0);

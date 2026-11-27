@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use egui::{RichText, Ui};
-use rlab_core::data::sources::{self, Asset, Listing, SourceRef};
+use rlab_core::data::sources::{self, Listing, SourceRef};
 use rlab_core::data::table::{self, ColumnStats, Table};
 
 use crate::data::view::{hub_sign_in, human_size, pulled, rows_table, stats_strip};
@@ -14,6 +14,7 @@ use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::window::ToolWindow;
+use rlab_core::types::Asset;
 
 const PAGE: usize = 100;
 

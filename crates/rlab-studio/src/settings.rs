@@ -19,8 +19,9 @@ use gpui_kit::{
 };
 use rlab_core::{
     agent::Usage,
-    checker::config::{Backend as CheckerBackend, ProjectChecks},
+    checker::config::ProjectChecks,
     project::settings::{AgentPrefs, AgentSettings},
+    types::CheckerBackend,
 };
 use serde_json::{Value, json};
 
@@ -571,7 +572,7 @@ impl SettingsPanel {
                 "Editing the first selected checker: {}",
                 self.checker_name
             )))
-            .child(div().text_sm().child("Backend"))
+            .child(div().text_sm().child("CheckerBackend"))
             .child(backends)
             .child(
                 div()

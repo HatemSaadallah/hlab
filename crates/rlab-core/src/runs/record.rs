@@ -6,15 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RunKind {
-    /// A few steps to prove the pipeline works.
-    Smoke,
-    /// The pre-registered run.
-    Full,
-}
+use crate::types::{RunKind, RunState};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunRecord {
@@ -35,12 +27,6 @@ pub struct RunRecord {
     /// the same hash are repeats of the same experiment.
     #[serde(default)]
     pub config_hash: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RunState {
-    Running,
-    Finished(i32),
 }
 
 pub fn runs_dir(root: &Path, card_id: &str) -> PathBuf {

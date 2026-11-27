@@ -17,9 +17,10 @@ pub use local::LocalRunner;
 pub use remote::{SlurmRunner, SshRunner, ssh};
 
 use super::env::capture;
-use super::record::{self, RunKind, RunRecord, RunState};
-use super::targets::{self, TargetKind};
+use super::record::{self, RunRecord};
+use super::targets::{self};
 use crate::error::{Error, Result};
+use crate::types::{RunKind, RunState, TargetKind};
 
 /// Somewhere runs execute.
 pub trait Runner {

@@ -5,10 +5,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{
-    Asset, Hub, Listing, hf_kind, http_json, license_from_tags, run, search_hf, search_kaggle,
-};
+use super::{Listing, hf_kind, http_json, license_from_tags, run, search_hf, search_kaggle};
 use crate::error::{Error, Result};
+use crate::types::{Asset, Hub};
 
 /// Exactly what was downloaded: the revision (when the hub has one) and the licence.
 #[derive(Debug, Clone, PartialEq, Default)]

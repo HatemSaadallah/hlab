@@ -5,7 +5,8 @@ use std::process::{Command, Stdio};
 
 use super::{Runner, relative_dir, wrapped};
 use crate::error::{Error, Result};
-use crate::runs::record::{RunRecord, RunState};
+use crate::runs::record::RunRecord;
+use crate::types::RunState;
 
 pub struct LocalRunner;
 

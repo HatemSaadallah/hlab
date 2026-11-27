@@ -4,12 +4,13 @@ use std::collections::HashMap;
 
 use egui::{CornerRadius, RichText, Sense, Ui};
 use rlab_core::project::Project;
-use rlab_core::project::card::{Card, Status};
+use rlab_core::project::card::Card;
 
 use crate::state::Progress;
 use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
+use rlab_core::types::Status;
 
 /// Draw the board and return the id of the card the user clicked.
 pub fn show(
