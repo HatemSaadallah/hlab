@@ -367,7 +367,14 @@ impl Studio {
                             .child(format!("{:?}", node.state)),
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.workspace.selection.step = Some(step.clone());
+                        // Clicking the open step closes it again.
+                        let selection = &mut this.workspace.selection;
+                        if selection.step.as_ref() == Some(&step) {
+                            selection.step = None;
+                            selection.event = None;
+                        } else {
+                            selection.step = Some(step.clone());
+                        }
                         cx.notify();
                     })),
             );
