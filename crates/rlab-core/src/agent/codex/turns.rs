@@ -13,6 +13,7 @@ use crate::agent::protocol::AgentEvent;
 impl CodexState {
     /// Start a turn, steer the running one, or queue the prompt until either is possible.
     pub(super) fn send_user(&mut self, text: String) -> io::Result<()> {
+        self.check_writer()?;
         let Some(thread_id) = self.thread_id.clone() else {
             self.queued_prompts.push_back(text);
             return Ok(());
@@ -36,6 +37,7 @@ impl CodexState {
             TurnState::Idle => Ok(()),
             TurnState::Starting {
                 interrupt_requested,
+                ..
             } => {
                 *interrupt_requested = true;
                 Ok(())
@@ -67,16 +69,20 @@ impl CodexState {
     }
 
     /// The `turn/start` response names the turn, often before `turn/started` arrives.
-    pub(super) fn after_turn_start(&mut self, result: &Value) -> Vec<AgentEvent> {
+    /// A response for an older `turn/start` is ignored.
+    pub(super) fn after_turn_start(&mut self, generation: u64, result: &Value) -> Vec<AgentEvent> {
         let turn = &result["turn"];
         let still_running = turn["status"].as_str().is_none_or(|s| s == "inProgress");
-        if !still_running || !matches!(self.turn, TurnState::Starting { .. }) {
+        if !still_running || !self.is_starting(generation) {
             return Vec::new();
         }
         self.turn_named(text_field(&turn["id"]))
     }
 
-    pub(super) fn turn_start_failed(&mut self, reason: &str) -> Vec<AgentEvent> {
+    pub(super) fn turn_start_failed(&mut self, generation: u64, reason: &str) -> Vec<AgentEvent> {
+        if !self.is_starting(generation) {
+            return Vec::new();
+        }
         self.turn = TurnState::Idle;
         let mut events = vec![AgentEvent::TurnDone {
             is_error: true,
@@ -111,13 +117,20 @@ impl CodexState {
     fn start_turn(&mut self, thread_id: &str, text: String) -> io::Result<()> {
         let effort = self.config.effort;
         let model = self.models.resolved.clone();
-        self.request(Outgoing::TurnStart, |id| {
+        let generation = self.turn_generation + 1;
+        self.request(Outgoing::TurnStart { generation }, |id| {
             requests::turn_start_request(id, thread_id, &text, effort, model.as_deref())
         })?;
+        self.turn_generation = generation;
         self.turn = TurnState::Starting {
+            generation,
             interrupt_requested: false,
         };
         Ok(())
+    }
+
+    fn is_starting(&self, generation: u64) -> bool {
+        matches!(self.turn, TurnState::Starting { generation: current, .. } if current == generation)
     }
 
     /// Record the running turn's id, sending an interrupt asked for while it started.
@@ -128,7 +141,8 @@ impl CodexState {
         let interrupt_requested = matches!(
             self.turn,
             TurnState::Starting {
-                interrupt_requested: true
+                interrupt_requested: true,
+                ..
             }
         );
         self.turn = TurnState::Running {

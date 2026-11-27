@@ -5,6 +5,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -12,7 +13,7 @@ use serde_json::Value;
 
 use super::requests::codex_args;
 use super::server_requests::Resolution;
-use super::state::CodexState;
+use super::state::{CodexState, LineSender};
 use crate::agent::protocol::AgentEvent;
 use crate::agent::session::{SessionConfig, Tail, collect_stderr, end_with_parent};
 
@@ -38,13 +39,19 @@ impl CodexSession {
         let wake: Wake = Arc::new(Mutex::new(Box::new(wake)));
         let (sender, events) = mpsc::channel();
         let (line_sender, lines) = mpsc::channel();
+        let broken = Arc::new(AtomicBool::new(false));
 
-        let mut initial = CodexState::new(config, line_sender);
+        let mut initial =
+            CodexState::new(config, LineSender::new(line_sender, Arc::clone(&broken)));
         initial.begin()?;
         let state = Arc::new(Mutex::new(initial));
-        let writer_events = sender.clone();
-        let writer_wake = Arc::clone(&wake);
-        std::thread::spawn(move || write_lines(stdin, &lines, &writer_events, &writer_wake));
+        let writer = Writer {
+            lines,
+            broken,
+            events: sender.clone(),
+            wake: Arc::clone(&wake),
+        };
+        std::thread::spawn(move || writer.run(stdin));
         let reader_state = Arc::clone(&state);
         std::thread::spawn(move || {
             read_events(stdout, &reader_state, &sender, &stderr_tail, &wake)
@@ -104,23 +111,29 @@ fn app_server_command(config: &SessionConfig) -> Command {
     command
 }
 
-/// Write each queued line to Codex. A failed write is reported once and ends the
-/// thread, after which sends fail and the studio hears about it from its own calls.
-fn write_lines(
-    mut stdin: ChildStdin,
-    lines: &Receiver<String>,
-    events: &Sender<AgentEvent>,
-    wake: &Wake,
-) {
-    for line in lines {
-        if let Err(err) = write_line(&mut stdin, &line) {
-            let notice = AgentEvent::Notice {
-                text: format!("Could not send to Codex: {err}"),
-                error: true,
-            };
-            let _ = events.send(notice);
-            call(wake);
-            return;
+/// The writer thread: the only owner of Codex's stdin.
+struct Writer {
+    lines: Receiver<String>,
+    broken: Arc<AtomicBool>,
+    events: Sender<AgentEvent>,
+    wake: Wake,
+}
+
+impl Writer {
+    /// Write each queued line. A failed write marks the session broken, so later sends
+    /// fail at once, and ends the turn the studio may be waiting on.
+    fn run(self, mut stdin: ChildStdin) {
+        for line in &self.lines {
+            if let Err(err) = write_line(&mut stdin, &line) {
+                self.broken.store(true, Ordering::SeqCst);
+                let _ = self.events.send(AgentEvent::TurnDone {
+                    is_error: true,
+                    text: format!("Could not send to Codex: {err}"),
+                    cost_usd: 0.0,
+                });
+                call(&self.wake);
+                return;
+            }
         }
     }
 }

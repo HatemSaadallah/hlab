@@ -1,7 +1,8 @@
 //! Driving Codex via `codex app-server` (JSON-RPC 2.0 on stdio).
 //!
 //! - [`requests`]: what rlab sends (launch arguments, client requests).
-//! - [`server_requests`]: requests Codex sends rlab, and the replies to them.
+//! - [`server_requests`], [`user_input`], [`pending`]: requests Codex sends rlab, and
+//!   the replies to them.
 //! - [`notifications`], [`items`], [`rate_limits`]: Codex notifications as [`AgentEvent`]s.
 //! - [`state`], [`handshake`], [`turns`]: the handshake and turn state machine.
 //! - [`session`]: the process and its reader and writer threads.
@@ -12,12 +13,14 @@ mod handshake;
 mod items;
 mod models;
 mod notifications;
+mod pending;
 mod rate_limits;
 mod requests;
 mod server_requests;
 mod session;
 mod state;
 mod turns;
+mod user_input;
 
 pub use session::CodexSession;
 

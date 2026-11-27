@@ -4,13 +4,16 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
 use serde_json::Value;
 
 use super::models::ModelState;
 use super::notifications::NotificationMapper;
-use super::server_requests::{self, Resolution, ServerReplyTarget};
+use super::pending::PendingReplies;
+use super::server_requests::Resolution;
 use crate::agent::protocol::AgentEvent;
 use crate::agent::session::SessionConfig;
 
@@ -21,7 +24,10 @@ pub(super) enum Outgoing {
     ModelList,
     ThreadStart,
     ThreadResume,
-    TurnStart,
+    /// Which `turn/start` this was, so a late answer cannot name a newer turn.
+    TurnStart {
+        generation: u64,
+    },
     /// Kept so the message can be sent again as a new turn if steering fails.
     Steer {
         text: String,
@@ -33,8 +39,9 @@ pub(super) enum Outgoing {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum TurnState {
     Idle,
-    /// `turn/start` is written but Codex has not yet named the turn.
+    /// `turn/start` number `generation` is written but Codex has not yet named the turn.
     Starting {
+        generation: u64,
         interrupt_requested: bool,
     },
     Running {
@@ -42,23 +49,57 @@ pub(super) enum TurnState {
     },
 }
 
+/// The state's end of the writer thread. The writer sets `broken` when a write fails,
+/// so prompts that would only be queued are refused too.
+pub(super) struct LineSender {
+    lines: Sender<String>,
+    broken: Arc<AtomicBool>,
+}
+
+impl LineSender {
+    pub(super) fn new(lines: Sender<String>, broken: Arc<AtomicBool>) -> Self {
+        LineSender { lines, broken }
+    }
+
+    fn check(&self) -> io::Result<()> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(writer_stopped());
+        }
+        Ok(())
+    }
+
+    fn send(&self, line: String) -> io::Result<()> {
+        self.check()?;
+        self.lines.send(line).map_err(|_| writer_stopped())
+    }
+}
+
+fn writer_stopped() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::BrokenPipe,
+        "Codex is no longer reading input",
+    )
+}
+
 pub(super) struct CodexState {
-    writer: Sender<String>,
+    writer: LineSender,
     pub(super) config: SessionConfig,
     next_id: u64,
     requests: HashMap<u64, Outgoing>,
     pub(super) models: ModelState,
     pub(super) thread_id: Option<String>,
     pub(super) turn: TurnState,
+    /// Counts `turn/start` requests; see [`TurnState::Starting`].
+    pub(super) turn_generation: u64,
     pub(super) queued_prompts: VecDeque<String>,
-    pending_replies: HashMap<String, ServerReplyTarget>,
+    pending_replies: PendingReplies,
     notifications: NotificationMapper,
 }
 
 impl CodexState {
     /// A fresh state; `writer` feeds the writer thread. Nothing is sent until
     /// [`CodexState::begin`].
-    pub(super) fn new(config: &SessionConfig, writer: Sender<String>) -> Self {
+    pub(super) fn new(config: &SessionConfig, writer: LineSender) -> Self {
         let wanted_model = config
             .codex_model
             .as_deref()
@@ -76,8 +117,9 @@ impl CodexState {
             },
             thread_id: None,
             turn: TurnState::Idle,
+            turn_generation: 0,
             queued_prompts: VecDeque::new(),
-            pending_replies: HashMap::new(),
+            pending_replies: PendingReplies::default(),
             notifications: NotificationMapper::default(),
         }
     }
@@ -88,7 +130,7 @@ impl CodexState {
         let params = message.get("params").unwrap_or(&Value::Null);
         match (method, message.get("id")) {
             // A server request carries both `id` and `method`.
-            (Some(method), Some(id)) => vec![self.server_request(id.clone(), method, params)],
+            (Some(method), Some(id)) => self.pending_replies.register(id.clone(), method, params),
             (Some(method), None) => self.notification(method, params),
             (None, Some(id)) => self.response(id, message),
             (None, None) => Vec::new(),
@@ -97,10 +139,10 @@ impl CodexState {
 
     /// Answer a pending server request. Unknown ids were already answered.
     pub(super) fn resolve(&mut self, request_id: &str, resolution: Resolution) -> io::Result<()> {
-        let Some(target) = self.pending_replies.remove(request_id) else {
-            return Ok(());
-        };
-        self.write(server_requests::reply(&target, resolution))
+        match self.pending_replies.resolve(request_id, resolution) {
+            Some(line) => self.write(line),
+            None => Ok(()),
+        }
     }
 
     /// Send a client request, remembering what it was for its response.
@@ -117,25 +159,12 @@ impl CodexState {
     }
 
     pub(super) fn write(&self, line: String) -> io::Result<()> {
-        self.writer.send(line).map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::BrokenPipe,
-                "Codex is no longer reading input",
-            )
-        })
+        self.writer.send(line)
     }
 
-    fn server_request(&mut self, rpc_id: Value, method: &str, params: &Value) -> AgentEvent {
-        let (event, target) = server_requests::parse_server_request(rpc_id, method, params);
-        let request_id = match &event {
-            AgentEvent::Permission(request) => Some(request.request_id.clone()),
-            AgentEvent::UnsupportedRequest { request_id, .. } => Some(request_id.clone()),
-            _ => None,
-        };
-        if let Some(request_id) = request_id {
-            self.pending_replies.insert(request_id, target);
-        }
-        event
+    /// Fails once the writer thread has stopped.
+    pub(super) fn check_writer(&self) -> io::Result<()> {
+        self.writer.check()
     }
 
     fn notification(&mut self, method: &str, params: &Value) -> Vec<AgentEvent> {
@@ -165,7 +194,7 @@ impl CodexState {
             Outgoing::Initialize => self.after_initialize(),
             Outgoing::ModelList => self.after_model_list(result),
             Outgoing::ThreadStart | Outgoing::ThreadResume => self.after_thread(result),
-            Outgoing::TurnStart => self.after_turn_start(result),
+            Outgoing::TurnStart { generation } => self.after_turn_start(generation, result),
             Outgoing::Steer { .. } | Outgoing::Interrupt => Vec::new(),
         }
     }
@@ -175,7 +204,7 @@ impl CodexState {
             Outgoing::Initialize | Outgoing::ThreadStart => self.handshake_failed(reason),
             Outgoing::ModelList => self.model_list_failed(reason),
             Outgoing::ThreadResume => self.resume_failed(reason),
-            Outgoing::TurnStart => self.turn_start_failed(reason),
+            Outgoing::TurnStart { generation } => self.turn_start_failed(generation, reason),
             Outgoing::Steer { text } => self.steer_failed(text),
             // The turn has usually just ended on its own; there is nothing to stop.
             Outgoing::Interrupt => Vec::new(),

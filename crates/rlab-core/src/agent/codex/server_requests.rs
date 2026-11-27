@@ -1,28 +1,20 @@
 //! Requests Codex sends rlab (dynamic tool calls, approvals, questions) as studio
 //! events, and the JSON-RPC replies once the researcher has answered.
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::text_field;
 use crate::agent::protocol::{AgentEvent, PermissionRequest};
-use crate::agent::tools::{ASK_TOOL, ASK_USER_TOOL, prefixed_name};
+use crate::agent::tools::{ASK_TOOL, prefixed_name};
 
 /// What kind of server request a pending reply answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum PendingKind {
-    DynamicTool {
-        tool_name: String,
-    },
+    DynamicTool { tool_name: String },
     CommandApproval,
     FileChangeApproval,
-    /// Codex's own `request_user_input` tool; answers are keyed by question id.
-    UserInput {
-        question_ids: Vec<String>,
-    },
     Elicitation,
-    Unsupported {
-        method: String,
-    },
+    Unsupported { method: String },
 }
 
 /// The JSON-RPC id to answer and what kind of answer it needs.
@@ -42,7 +34,7 @@ pub(super) enum Resolution<'a> {
     Decline(&'a str),
 }
 
-/// Turn a server request into the studio event to show and the reply target to keep.
+/// Turn a server request (other than [`super::user_input`]) into the studio event to show and the reply target to keep.
 pub(super) fn parse_server_request(
     rpc_id: Value,
     method: &str,
@@ -53,7 +45,6 @@ pub(super) fn parse_server_request(
         "item/tool/call" => dynamic_tool_call(params, fallback_id),
         "item/commandExecution/requestApproval" => command_approval(params, fallback_id),
         "item/fileChange/requestApproval" => file_change_approval(params, fallback_id),
-        "item/tool/requestUserInput" => user_input_request(params, fallback_id),
         "mcpServer/elicitation/request" => (
             unsupported_event(fallback_id, method),
             PendingKind::Elicitation,
@@ -84,10 +75,6 @@ pub(super) fn reply(target: &ServerReplyTarget, resolution: Resolution) -> Strin
         (PendingKind::CommandApproval | PendingKind::FileChangeApproval, resolution) => {
             approval_response(rpc_id, matches!(resolution, Resolution::Allow(_)))
         }
-        (PendingKind::UserInput { question_ids }, Resolution::Allow(input)) => {
-            user_input_response(rpc_id, question_ids, answer_of(input))
-        }
-        (PendingKind::UserInput { .. }, _) => user_input_response(rpc_id, &[], ""),
         (PendingKind::Elicitation, _) => result_response(rpc_id, json!({ "action": "decline" })),
         (PendingKind::Unsupported { method }, _) => unsupported_error_response(rpc_id, method),
     }
@@ -126,33 +113,12 @@ fn file_change_approval(params: &Value, fallback_id: String) -> (AgentEvent, Pen
     (event, PendingKind::FileChangeApproval)
 }
 
-/// Codex's built-in question tool goes through the same ask flow as `ask_user`. Several
-/// questions are shown as one; a single question keeps its header and options.
-fn user_input_request(params: &Value, fallback_id: String) -> (AgentEvent, PendingKind) {
-    let request_id = id_or(&params["itemId"], fallback_id);
-    let questions: &[Value] = params["questions"].as_array().map_or(&[], Vec::as_slice);
-    let question_ids = questions.iter().map(|q| text_field(&q["id"])).collect();
-    let joined = questions
-        .iter()
-        .map(|q| text_field(&q["question"]))
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    let mut input = Map::new();
-    input.insert("question".to_string(), json!(joined));
-    if let [only] = questions {
-        input.insert("header".to_string(), only["header"].clone());
-        input.insert("options".to_string(), only["options"].clone());
-    }
-    let event = permission(
-        request_id,
-        ASK_USER_TOOL.to_string(),
-        ASK_TOOL,
-        Value::Object(input),
-    );
-    (event, PendingKind::UserInput { question_ids })
-}
-
-fn permission(request_id: String, tool_name: String, display: &str, input: Value) -> AgentEvent {
+pub(super) fn permission(
+    request_id: String,
+    tool_name: String,
+    display: &str,
+    input: Value,
+) -> AgentEvent {
     AgentEvent::Permission(PermissionRequest {
         request_id,
         tool_name,
@@ -183,7 +149,7 @@ fn dynamic_tool_text(tool_name: &str, input: &Value) -> String {
     }
 }
 
-fn answer_of(input: &Value) -> &str {
+pub(super) fn answer_of(input: &Value) -> &str {
     input["answer"].as_str().unwrap_or_default().trim()
 }
 
@@ -202,16 +168,6 @@ fn approval_response(rpc_id: &Value, accept: bool) -> String {
     result_response(rpc_id, json!({ "decision": decision }))
 }
 
-/// Every question gets the one answer; an empty answer (or a denial) answers nothing.
-fn user_input_response(rpc_id: &Value, question_ids: &[String], answer: &str) -> String {
-    let answers: Map<String, Value> = question_ids
-        .iter()
-        .filter(|_| !answer.is_empty())
-        .map(|id| (id.clone(), json!({ "answers": [answer] })))
-        .collect();
-    result_response(rpc_id, json!({ "answers": answers }))
-}
-
 fn unsupported_error_response(rpc_id: &Value, method: &str) -> String {
     json!({
         "jsonrpc": "2.0",
@@ -221,19 +177,19 @@ fn unsupported_error_response(rpc_id: &Value, method: &str) -> String {
     .to_string()
 }
 
-fn result_response(rpc_id: &Value, result: Value) -> String {
+pub(super) fn result_response(rpc_id: &Value, result: Value) -> String {
     json!({ "jsonrpc": "2.0", "id": rpc_id, "result": result }).to_string()
 }
 
 /// A non-empty string id from `value`, or `fallback`.
-fn id_or(value: &Value, fallback: String) -> String {
+pub(super) fn id_or(value: &Value, fallback: String) -> String {
     value
         .as_str()
         .filter(|id| !id.is_empty())
         .map_or(fallback, str::to_string)
 }
 
-fn rpc_id_string(rpc_id: &Value) -> String {
+pub(super) fn rpc_id_string(rpc_id: &Value) -> String {
     match rpc_id {
         Value::String(s) => s.clone(),
         other => other.to_string(),

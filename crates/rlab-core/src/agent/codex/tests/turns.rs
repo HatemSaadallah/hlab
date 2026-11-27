@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use serde_json::json;
 
 use super::{Harness, methods};
@@ -188,4 +190,46 @@ fn set_model_applies_to_the_next_turn() {
         harness.take_request("turn/start")["params"]["model"],
         "gpt-6.0"
     );
+}
+
+#[test]
+fn late_start_response_for_an_ended_turn_does_not_name_the_next_one() {
+    let mut harness = Harness::with_thread();
+    harness.state.send_user("A.".to_string()).unwrap();
+    let start_a = harness.take_request("turn/start");
+    harness.state.send_user("B.".to_string()).unwrap();
+    harness.notify(
+        "turn/started",
+        &json!({ "threadId": "thr_1", "turn": { "id": "turn_a" } }),
+    );
+    complete(&mut harness, "turn_a");
+    let start_b = harness.take_request("turn/start");
+    assert_eq!(start_b["params"]["input"][0]["text"], "B.");
+
+    harness.state.handle_message(&json!({
+        "jsonrpc": "2.0", "id": start_a["id"],
+        "result": { "turn": { "id": "turn_a", "status": "inProgress" } }
+    }));
+    assert!(matches!(harness.state.turn, TurnState::Starting { .. }));
+    harness.state.interrupt().unwrap();
+    assert!(harness.sent().is_empty());
+    harness.state.handle_message(&json!({
+        "jsonrpc": "2.0", "id": start_b["id"],
+        "result": { "turn": { "id": "turn_b", "status": "inProgress" } }
+    }));
+    assert_eq!(
+        harness.take_request("turn/interrupt")["params"]["turnId"],
+        "turn_b"
+    );
+}
+
+#[test]
+fn prompts_are_refused_once_the_writer_has_failed() {
+    let mut harness = Harness::with_thread();
+    harness.state.send_user("First.".to_string()).unwrap();
+    harness.writer_broken.store(true, Ordering::SeqCst);
+    // The turn is still starting, so this prompt would only have been queued.
+    let refused = harness.state.send_user("Second.".to_string());
+    assert_eq!(refused.unwrap_err().kind(), std::io::ErrorKind::BrokenPipe);
+    assert!(harness.state.queued_prompts.is_empty());
 }

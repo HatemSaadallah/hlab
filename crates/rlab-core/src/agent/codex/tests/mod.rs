@@ -5,12 +5,15 @@ mod notifications;
 mod server_requests;
 mod session;
 mod turns;
+mod user_input;
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver};
 
 use serde_json::{Value, json};
 
-use super::state::CodexState;
+use super::state::{CodexState, LineSender};
 use super::test_config;
 use crate::agent::protocol::AgentEvent;
 use crate::agent::session::SessionConfig;
@@ -20,14 +23,22 @@ use crate::agent::session::SessionConfig;
 struct Harness {
     state: CodexState,
     lines: Receiver<String>,
+    /// What the writer thread sets when a write fails.
+    writer_broken: Arc<AtomicBool>,
 }
 
 impl Harness {
     fn new(config: &SessionConfig) -> Self {
         let (writer, lines) = mpsc::channel();
+        let writer_broken = Arc::new(AtomicBool::new(false));
+        let writer = LineSender::new(writer, Arc::clone(&writer_broken));
         let mut state = CodexState::new(config, writer);
         state.begin().unwrap();
-        Harness { state, lines }
+        Harness {
+            state,
+            lines,
+            writer_broken,
+        }
     }
 
     /// A session with thread `thr_1` open and nothing left to read.
