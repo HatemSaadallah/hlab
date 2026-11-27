@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use rlab_core::project::Project;
 
 use crate::Waker;
-use live::{LiveSession, SessionChoice, handoff_message};
+use live::{LiveSession, SessionChoice, handoff_message_with_trace};
 use rlab_core::types::{AgentBackend, Billing, Effort, Model, Status};
 
 const KICKOFF: &str = "Begin work on this card from its current step.";
@@ -201,7 +201,11 @@ impl Agents {
                 }
                 let limit_reached = live.limit_hit || live.snooze_until.is_some();
                 let step_name = step.as_ref().map(|(_, s)| s.as_str());
-                let handoff = handoff_message(from, card_id, step_name, limit_reached);
+                let trace = ctx
+                    .project
+                    .and_then(|p| p.trace(card_id).ok())
+                    .unwrap_or_default();
+                let handoff = handoff_message_with_trace(from, card_id, step_name, limit_reached, &trace);
                 if let Err(err) = live.switch_backend(target, Some(&handoff), ctx.wake()) {
                     live.notice(&err, true);
                 }
@@ -259,7 +263,12 @@ impl Agents {
             let step_name = ctx.step_of(&card_id).map(|(_, s)| s);
             if let Some(live) = self.live.get_mut(&card_id) {
                 let from = live.backend();
-                let handoff = handoff_message(from, &card_id, step_name.as_deref(), true);
+                let trace = ctx
+                    .project
+                    .and_then(|p| p.trace(&card_id).ok())
+                    .unwrap_or_default();
+                let handoff =
+                    handoff_message_with_trace(from, &card_id, step_name.as_deref(), true, &trace);
                 match live.switch_backend(target, Some(&handoff), ctx.wake()) {
                     Ok(()) => switched += 1,
                     Err(err) => {

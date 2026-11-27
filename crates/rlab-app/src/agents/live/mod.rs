@@ -81,6 +81,7 @@ pub struct LiveSession {
     pub cost_usd: f64,
     pub draft: String,
     pub answer_draft: String,
+    pub(super) refusals: rlab_core::agent::harness_policy::RefusalTracker,
 }
 
 /// Where to find the binaries the session needs.
@@ -143,29 +144,17 @@ pub fn handoff_message(
     step: Option<&str>,
     limit_reached: bool,
 ) -> String {
-    let reason = if limit_reached {
-        format!("{} reached its usage limit", from.label())
-    } else {
-        format!("the researcher switched this work away from {}", from.label())
-    };
-    if card_id == rlab_core::agent::LEAD_ID {
-        return format!(
-            "You are taking over the project lead chat because {reason}. \
-             Call `workflow_status` and read `research/decision-log.md` if needed, \
-             then continue helping the researcher where {prev} left off.",
-            prev = from.label()
-        );
-    }
-    let step_note = step
-        .map(|s| format!(" on step `{s}`"))
-        .unwrap_or_default();
-    format!(
-        "You are taking over card `{card_id}`{step_note} because {reason}. \
-         Check the existing workspace files and recent events in \
-         `research/traces/{card_id}.jsonl`, then continue where {prev} left off \
-         without redoing completed work.",
-        prev = from.label()
-    )
+    handoff_message_with_trace(from, card_id, step, limit_reached, &[])
+}
+
+pub fn handoff_message_with_trace(
+    from: AgentBackend,
+    card_id: &str,
+    step: Option<&str>,
+    limit_reached: bool,
+    trace: &[TraceEvent],
+) -> String {
+    rlab_core::agent::harness_policy::handoff_prompt(from, card_id, step, limit_reached, trace)
 }
 
 impl LiveSession {
@@ -269,6 +258,7 @@ impl LiveSession {
             cost_usd: 0.0,
             draft: String::new(),
             answer_draft: String::new(),
+            refusals: Default::default(),
         })
     }
 

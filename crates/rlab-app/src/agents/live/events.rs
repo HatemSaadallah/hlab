@@ -175,6 +175,11 @@ impl LiveSession {
         if let Some(path) = file_path.filter(|_| !is_error) {
             self.record_file(Path::new(&path), root, trace_path, step);
         }
+        if !tool_name.is_empty()
+            && let Some(hint) = self.refusals.record(&tool_name, &text, is_error)
+        {
+            self.notice(&hint, true);
+        }
         tool_name == COMPLETE_TOOL || tool_name == BLOCKED_TOOL || tool_name == PROPOSE_TOOL
     }
 

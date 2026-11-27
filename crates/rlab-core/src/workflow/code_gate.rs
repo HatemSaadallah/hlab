@@ -64,16 +64,11 @@ pub fn run(root: &Path) -> Result<Vec<String>> {
         if output.status.success() {
             continue;
         }
-        let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-        text.push_str(&String::from_utf8_lossy(&output.stderr));
-        let tail: Vec<&str> = text
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .rev()
-            .take(6)
-            .collect();
-        let tail: Vec<&str> = tail.into_iter().rev().collect();
-        reasons.push(format!("`{command}` failed: {}", tail.join(" | ")));
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        reasons.push(crate::agent::harness_policy::format_code_gate_failure(
+            &command, &stdout, &stderr,
+        ));
     }
     Ok(reasons)
 }

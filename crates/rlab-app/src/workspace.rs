@@ -579,9 +579,10 @@ fn tell_agent(studio: &mut Workspace, card_id: &str, record: &CheckRecord) {
         );
         return;
     }
-    live.send(&format!(
-        "The checker failed this card (verdict {:03}). Read {report}, fix every blocker and major \
-         finding, then complete the `lint` step again so it goes back for review.",
-        record.number
-    ));
+    let current_step = Project::load(&studio.root)
+        .ok()
+        .and_then(|project| project.card(card_id).map(|card| card.meta.step.clone()))
+        .unwrap_or_else(|| "work".to_string());
+    let prompt = rlab_core::agent::harness_policy::remediation_prompt(card_id, &current_step, record);
+    live.send(&prompt);
 }
