@@ -6,7 +6,7 @@ use rlab_app::workspace::Workspace;
 #[test]
 fn reload_selects_a_remaining_card_when_the_selection_is_deleted() {
     let folder = tempfile::tempdir().unwrap();
-    let cards = folder.path().join("research/cards");
+    let cards = folder.path().join(".rlab/cards");
     fs::create_dir_all(&cards).unwrap();
     for id in ["first", "second"] {
         let fixture = format!(
@@ -29,8 +29,8 @@ fn reload_selects_a_remaining_card_when_the_selection_is_deleted() {
 fn resumable_agents_includes_interrupted_and_ready_substeps_without_duplicates() {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
-    fs::create_dir_all(root.join("research/cards")).unwrap();
-    fs::create_dir_all(root.join("research/generated")).unwrap();
+    fs::create_dir_all(root.join(".rlab/cards")).unwrap();
+    fs::create_dir_all(root.join(".rlab/generated")).unwrap();
     let manifest = serde_json::json!({
         "id": "workflow-1",
         "prompt": "Test",
@@ -52,20 +52,20 @@ fn resumable_agents_includes_interrupted_and_ready_substeps_without_duplicates()
         }
     });
     fs::write(
-        root.join("research/workflow.json"),
+        root.join(".rlab/workflow.json"),
         serde_json::to_string_pretty(&manifest).unwrap(),
     )
     .unwrap();
     for (id, status) in [("e0001-a", "implement"), ("e0002-b", "done"), ("e0003-c", "implement")] {
         fs::write(
-            root.join(format!("research/generated/{id}.toml")),
+            root.join(format!(".rlab/generated/{id}.toml")),
             format!(
                 "id = \"{id}\"\ntitle = \"{id}\"\nsummary = \"\"\n[[steps]]\nid = \"work\"\ntitle = \"Work\"\nkind = \"work\"\nsummary = \"\"\n[[steps]]\nid = \"check\"\ntitle = \"Check\"\nkind = \"check\"\nsummary = \"\"\n"
             ),
         )
         .unwrap();
         fs::write(
-            root.join(format!("research/cards/{id}.md")),
+            root.join(format!(".rlab/cards/{id}.md")),
             format!(
                 "---\nid: {id}\nkind: experiment\ntitle: {id}\nplaybook: {id}\nstep: work\nstatus: {status}\n---\n"
             ),
@@ -85,8 +85,8 @@ fn resumable_agents_includes_interrupted_and_ready_substeps_without_duplicates()
 fn tick_does_not_auto_spawn_cards_with_saved_sessions_or_pending_resume() {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
-    fs::create_dir_all(root.join("research/cards")).unwrap();
-    fs::create_dir_all(root.join("research/generated")).unwrap();
+    fs::create_dir_all(root.join(".rlab/cards")).unwrap();
+    fs::create_dir_all(root.join(".rlab/generated")).unwrap();
     let manifest = serde_json::json!({
         "id": "workflow-1",
         "prompt": "Test",
@@ -107,20 +107,20 @@ fn tick_does_not_auto_spawn_cards_with_saved_sessions_or_pending_resume() {
         }
     });
     fs::write(
-        root.join("research/workflow.json"),
+        root.join(".rlab/workflow.json"),
         serde_json::to_string_pretty(&manifest).unwrap(),
     )
     .unwrap();
     for id in ["e0001-a", "e0002-b"] {
         fs::write(
-            root.join(format!("research/generated/{id}.toml")),
+            root.join(format!(".rlab/generated/{id}.toml")),
             format!(
                 "id = \"{id}\"\ntitle = \"{id}\"\nsummary = \"\"\n[[steps]]\nid = \"work\"\ntitle = \"Work\"\nkind = \"work\"\nsummary = \"\"\n[[steps]]\nid = \"check\"\ntitle = \"Check\"\nkind = \"check\"\nsummary = \"\"\n"
             ),
         )
         .unwrap();
         fs::write(
-            root.join(format!("research/cards/{id}.md")),
+            root.join(format!(".rlab/cards/{id}.md")),
             format!(
                 "---\nid: {id}\nkind: experiment\ntitle: {id}\nplaybook: {id}\nstep: work\nstatus: implement\n---\n"
             ),
@@ -129,9 +129,9 @@ fn tick_does_not_auto_spawn_cards_with_saved_sessions_or_pending_resume() {
     }
     // e0001-a already has a saved Claude session; e0002-b is marked interrupted.
     let _ = rlab_core::agent::registry::session_for(root, "e0001-a").unwrap();
-    fs::create_dir_all(root.join("research/.rlab")).unwrap();
+    fs::create_dir_all(root.join(".rlab/state")).unwrap();
     fs::write(
-        root.join("research/.rlab/working.json"),
+        root.join(".rlab/state/working.json"),
         r#"["e0002-b"]"#,
     )
     .unwrap();
@@ -154,7 +154,7 @@ fn tick_does_not_auto_spawn_cards_with_saved_sessions_or_pending_resume() {
 fn stop_command_removes_card_from_queue_and_clears_first_prompt() {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
-    fs::create_dir_all(root.join("research/cards")).unwrap();
+    fs::create_dir_all(root.join(".rlab/cards")).unwrap();
     let mut workspace = Workspace::open(root, Arc::new(|| {}));
     workspace.agents.queue.push_back("e0001-a".to_string());
     workspace
@@ -172,7 +172,7 @@ fn stop_command_removes_card_from_queue_and_clears_first_prompt() {
 fn resume_prompt_includes_latest_failed_check_findings() {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
-    let checks_dir = root.join("research/checks/r0003");
+    let checks_dir = root.join(".rlab/checks/r0003");
     fs::create_dir_all(&checks_dir).unwrap();
     let record = rlab_core::checker::verdict::CheckRecord {
         number: 1,
@@ -220,7 +220,7 @@ fn resume_prompt_includes_latest_failed_check_findings() {
     };
 
     let prompt = rlab_app::agents::resume_prompt_for(root, &card);
-    assert!(prompt.contains("research/checks/r0003/001.md"), "{prompt}");
+    assert!(prompt.contains(".rlab/checks/r0003/001.md"), "{prompt}");
     assert!(prompt.contains("background-notes.md:400"), "{prompt}");
     assert!(prompt.contains("complete the `work` step"), "{prompt}");
 }

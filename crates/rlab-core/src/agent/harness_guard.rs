@@ -129,7 +129,7 @@ impl WeaknessReport {
 /// recurring process failures without compressing away raw failure reasons.
 pub fn mine_trace_weaknesses(root: &Path) -> Result<WeaknessReport> {
     let mut report = WeaknessReport::default();
-    let traces_dir = root.join("research/traces");
+    let traces_dir = crate::project::layout::traces_dir(root);
     if traces_dir.is_dir() {
         let mut entries: Vec<_> = std::fs::read_dir(&traces_dir)
             .map_err(Error::io(&traces_dir))?
@@ -160,7 +160,7 @@ pub fn mine_trace_weaknesses(root: &Path) -> Result<WeaknessReport> {
             }
         }
     }
-    let checks_dir = root.join("research/checks");
+    let checks_dir = crate::project::layout::checks_dir(root);
     if checks_dir.is_dir() {
         let mut card_dirs: Vec<_> = std::fs::read_dir(&checks_dir)
             .map_err(Error::io(&checks_dir))?
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn trace_miner_aggregates_gate_failures_and_checker_findings() {
         let dir = tempfile::tempdir().unwrap();
-        let trace_path = dir.path().join("research/traces/e0001.jsonl");
+        let trace_path = dir.path().join(".rlab/traces/e0001.jsonl");
         trace::append(
             &trace_path,
             &TraceEvent::now(
@@ -274,7 +274,7 @@ mod tests {
         )
         .unwrap();
 
-        let checks_dir = dir.path().join("research/checks/e0001");
+        let checks_dir = dir.path().join(".rlab/checks/e0001");
         std::fs::create_dir_all(&checks_dir).unwrap();
         let record = CheckRecord {
             number: 1,

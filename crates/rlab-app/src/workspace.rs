@@ -589,7 +589,7 @@ fn card_progress(project: &Project) -> (HashMap<String, Progress>, Vec<String>) 
 }
 const MAX_AUTO_ROUNDS: u32 = 3;
 fn tell_agent(studio: &mut Workspace, card_id: &str, record: &CheckRecord) {
-    let report = format!("research/checks/{card_id}/{:03}.md", record.number);
+    let report = format!(".rlab/checks/{card_id}/{:03}.md", record.number);
     if record.passed {
         if let Some(live) = studio.agents.live.get_mut(card_id) {
             live.notice(

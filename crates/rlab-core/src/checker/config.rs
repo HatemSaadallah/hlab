@@ -92,7 +92,7 @@ pub struct ProjectChecks {
 
 impl ProjectChecks {
     pub fn load(root: &Path) -> Result<ProjectChecks> {
-        let path = root.join("research").join("rlab.toml");
+        let path = crate::project::layout::config_path(root);
         let mut checks = crate::util::fs::read_toml(&path)?.unwrap_or_else(ProjectChecks::default);
         if checks.checkers.is_empty() {
             checks
@@ -235,9 +235,9 @@ mod tests {
     #[test]
     fn configured_checkers_are_read() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
         let toml = "[check]\ncheckers = [\"mine\"]\npolicy = \"any\"\n\n[checkers.mine]\nbackend = \"command\"\ncommand = [\"./check.sh\"]\n";
-        std::fs::write(dir.path().join("research/rlab.toml"), toml).unwrap();
+        std::fs::write(dir.path().join(".rlab/rlab.toml"), toml).unwrap();
         let checks = ProjectChecks::load(dir.path()).unwrap();
         let selected = checks.selected().unwrap();
         assert_eq!(selected[0].0, "mine");

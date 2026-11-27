@@ -228,10 +228,10 @@ fn make_executable(_path: &Path) -> Result<()> {
 /// Project files that hold its shared configuration: committed so every machine and
 /// collaborator gets the same playbooks, checkers, rules, targets and agent settings.
 pub const SHARED_CONFIG: [&str; 10] = [
-    "research/rlab.toml",
+    ".rlab/rlab.toml",
     "research/targets.toml",
-    "research/playbooks",
-    "research/checkers",
+    ".rlab/playbooks",
+    ".rlab/checkers",
     "research/data.toml",
     "research/program.md",
     "research/decks",
@@ -356,8 +356,8 @@ mod tests {
         init_if_needed(root).unwrap();
         git(root, &["config", "user.email", "test@example.com"]).unwrap();
         git(root, &["config", "user.name", "Test"]).unwrap();
-        std::fs::create_dir_all(root.join("research")).unwrap();
-        std::fs::write(root.join("research/rlab.toml"), "[agents]\n").unwrap();
+        std::fs::create_dir_all(root.join(".rlab")).unwrap();
+        std::fs::write(root.join(".rlab/rlab.toml"), "[agents]\n").unwrap();
         std::fs::write(root.join("scratch.py"), "x = 1\n").unwrap();
         assert!(
             commit_shared_config(root, "Update rlab settings")

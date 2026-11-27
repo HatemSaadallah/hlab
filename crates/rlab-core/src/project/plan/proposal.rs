@@ -16,7 +16,8 @@ const MAX_TITLE: usize = 120;
 
 /// Records rlab keeps for itself. A substep may never be asked to produce them, or the
 /// gate that checks its outputs would push the agent to forge them.
-const RESERVED_OUTPUTS: [&str; 7] = [
+const RESERVED_OUTPUTS: [&str; 8] = [
+    ".rlab",
     "research/traces",
     "research/checks",
     "research/cards",

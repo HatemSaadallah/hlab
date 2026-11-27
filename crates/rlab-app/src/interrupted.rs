@@ -12,7 +12,7 @@ pub const RESUME_MESSAGE: &str =
     "rlab was closed while you were working. Continue the current step where you stopped.";
 
 pub fn path(root: &Path) -> PathBuf {
-    root.join("research/.rlab/working.json")
+    rlab_core::project::layout::working_path(root)
 }
 
 #[derive(Debug, Default)]

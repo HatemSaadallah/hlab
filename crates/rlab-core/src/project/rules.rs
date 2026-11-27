@@ -123,7 +123,7 @@ pub fn personal_sections(text: &str) -> String {
 }
 
 pub fn project_packs(root: &Path) -> Result<Vec<String>> {
-    let path = root.join("research").join("rlab.toml");
+    let path = crate::project::layout::config_path(root);
     match crate::util::fs::read_toml::<RulesConfig>(&path)? {
         Some(config) => Ok(config.rules.packs),
         None => Ok(default_packs()),
@@ -235,9 +235,9 @@ mod tests {
     fn sync_keeps_text_outside_the_markers() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        std::fs::create_dir_all(root.join("research")).unwrap();
+        std::fs::create_dir_all(root.join(".rlab")).unwrap();
         std::fs::write(
-            root.join("research/rlab.toml"),
+            root.join(".rlab/rlab.toml"),
             "[rules]\npacks = [\"python-strict\"]\n",
         )
         .unwrap();
@@ -246,7 +246,7 @@ mod tests {
         let edited = std::fs::read_to_string(&agents).unwrap() + "\nMy own note.\n";
         std::fs::write(&agents, edited).unwrap();
         std::fs::write(
-            root.join("research/rlab.toml"),
+            root.join(".rlab/rlab.toml"),
             "[rules]\npacks = [\"research-honesty\"]\n",
         )
         .unwrap();

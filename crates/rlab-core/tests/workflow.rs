@@ -18,7 +18,7 @@ fn project_on_step(step: &str) -> tempfile::TempDir {
     let card = format!(
         "---\nid: {CARD}\nkind: experiment\ntitle: Warmup\nplaybook: experiment\nstep: {step}\nstatus: implement\n---\n"
     );
-    write(dir.path(), &format!("research/cards/{CARD}.md"), &card);
+    write(dir.path(), &format!(".rlab/cards/{CARD}.md"), &card);
     dir
 }
 
@@ -27,7 +27,7 @@ fn experiment_file(root: &Path, name: &str, text: &str) {
 }
 
 fn load_card(root: &Path) -> Card {
-    Card::load(&root.join(format!("research/cards/{CARD}.md"))).unwrap()
+    Card::load(&root.join(format!(".rlab/cards/{CARD}.md"))).unwrap()
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn completed_step_moves_the_card_and_is_traced() {
         .unwrap();
     assert_eq!(advanced.next_step, "baseline");
     assert_eq!(load_card(dir.path()).meta.step, "baseline");
-    let events = trace::read(&dir.path().join(format!("research/traces/{CARD}.jsonl"))).unwrap();
+    let events = trace::read(&dir.path().join(format!(".rlab/traces/{CARD}.jsonl"))).unwrap();
     let kinds: Vec<_> = events
         .iter()
         .map(|e| (e.step.as_str(), e.kind.clone()))
@@ -100,7 +100,7 @@ fn prereg_freezes_the_plan_and_lint_catches_later_edits() {
     card.meta.step = "lint".into();
     write(
         dir.path(),
-        &format!("research/cards/{CARD}.md"),
+        &format!(".rlab/cards/{CARD}.md"),
         &card.render().unwrap(),
     );
     let outcome = complete_step(dir.path(), CARD, "lint").unwrap();

@@ -113,8 +113,8 @@ mod tests {
     fn spent_budget_refuses_new_runs() {
         let dir = tempfile::tempdir().unwrap();
         let card = "---\nid: e1\nkind: experiment\ntitle: t\nplaybook: experiment\nstep: run\nstatus: implement\nbudget_hours: 0.0\n---\n";
-        std::fs::create_dir_all(dir.path().join("research/cards")).unwrap();
-        std::fs::write(dir.path().join("research/cards/e1.md"), card).unwrap();
+        std::fs::create_dir_all(dir.path().join(".rlab/cards")).unwrap();
+        std::fs::write(dir.path().join(".rlab/cards/e1.md"), card).unwrap();
         assert!(check(dir.path(), "e1").is_err());
         set(dir.path(), "e1", 3.0).unwrap();
         assert!(check(dir.path(), "e1").is_ok());

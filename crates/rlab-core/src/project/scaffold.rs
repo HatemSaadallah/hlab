@@ -17,18 +17,10 @@ const TRACKING_PY: &str = include_str!("../../../../assets/template/tracking.py"
 const TEST_PY: &str = include_str!("../../../../assets/template/test_template.py");
 const RLAB_TOML: &str = include_str!("../../../../assets/template/rlab.toml");
 const PROGRAM_MD: &str = include_str!("../../../../assets/template/program.md");
-const GITIGNORE: &str = ".venv/\n__pycache__/\nartifacts/\ndata/\nmodels/\nresearch/.rlab/\n";
+const GITIGNORE: &str = ".venv/\n__pycache__/\nartifacts/\ndata/\nmodels/\n.rlab/state/\n";
 
-const RESEARCH_DIRS: [&str; 8] = [
-    "cards",
-    "traces",
-    "checks",
-    "experiments",
-    "datasets",
-    "models",
-    "papers",
-    "checkers",
-];
+const META_DIRS: [&str; 4] = ["cards", "traces", "checks", "checkers"];
+const RESEARCH_DIRS: [&str; 4] = ["experiments", "datasets", "models", "papers"];
 
 /// A Python package name from a folder name: lower case, `_` for anything else.
 pub fn package_name(root: &Path) -> String {
@@ -57,6 +49,10 @@ pub fn package_name(root: &Path) -> String {
 pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
     let package = package_name(root);
     let mut created = Vec::new();
+    for dir in META_DIRS {
+        let path = crate::project::layout::meta_dir(root).join(dir);
+        std::fs::create_dir_all(&path).map_err(Error::io(&path))?;
+    }
     for dir in RESEARCH_DIRS {
         let path = root.join("research").join(dir);
         std::fs::create_dir_all(&path).map_err(Error::io(&path))?;
@@ -76,7 +72,7 @@ pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
             "tests/test_template.py".into(),
             TEST_PY.replace("{package}", &package),
         ),
-        ("research/rlab.toml".into(), RLAB_TOML.to_string()),
+        (".rlab/rlab.toml".into(), RLAB_TOML.to_string()),
         ("research/program.md".into(), PROGRAM_MD.to_string()),
         (".gitignore".into(), GITIGNORE.to_string()),
     ];

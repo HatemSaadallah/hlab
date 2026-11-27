@@ -42,8 +42,7 @@ pub fn run_check(root: &Path, card_id: &str) -> Result<CheckRecord> {
     let reviewed = reviewed_files(root, &card, &playbook)?;
     let number = next_number(&checks_dir(root, card_id))?;
     let prompt = review_prompt(root, &card, &playbook, &reviewed, &checks);
-    let work_dir = root
-        .join("research/.rlab/check")
+    let work_dir = crate::project::layout::check_work_dir(root)
         .join(card_id)
         .join(format!("{number:03}"));
     let files = backends::CheckFiles::write(&work_dir, &prompt)?;
@@ -83,7 +82,7 @@ pub fn latest_record(root: &Path, card_id: &str) -> Result<Option<CheckRecord>> 
 }
 
 pub fn checks_dir(root: &Path, card_id: &str) -> PathBuf {
-    root.join("research/checks").join(card_id)
+    crate::project::layout::checks_dir(root).join(card_id)
 }
 
 /// Every file the playbook's steps produced, with its hash.

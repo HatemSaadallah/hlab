@@ -40,7 +40,7 @@ fn default_code() -> Vec<String> {
 }
 
 pub fn commands(root: &Path) -> Result<Vec<String>> {
-    let path = root.join("research/rlab.toml");
+    let path = crate::project::layout::config_path(root);
     match crate::util::fs::read_toml::<GatesFile>(&path)? {
         Some(file) => Ok(file.gates.code),
         None => Ok(default_code()),
@@ -81,9 +81,9 @@ mod tests {
     fn failing_command_is_reported_with_its_output() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("pyproject.toml"), "").unwrap();
-        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
         std::fs::write(
-            dir.path().join("research/rlab.toml"),
+            dir.path().join(".rlab/rlab.toml"),
             "[gates]\ncode = [\"true\", \"echo 3 errors; exit 1\"]\n",
         )
         .unwrap();

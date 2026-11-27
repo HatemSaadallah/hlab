@@ -498,7 +498,7 @@ impl Studio {
         model: Option<&str>,
         cx: &mut Context<Self>,
     ) {
-        let path = self.workspace.root.join("research/rlab.toml");
+        let path = rlab_core::project::layout::config_path(&self.workspace.root);
         let existing = std::fs::read_to_string(&path).unwrap_or_default();
         let updated = match with_primary_checker(&existing, name, backend, model) {
             Ok(text) => text,

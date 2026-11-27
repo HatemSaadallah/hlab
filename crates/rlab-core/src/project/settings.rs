@@ -101,14 +101,14 @@ impl Default for GitSettings {
 }
 
 pub fn load_git(root: &Path) -> Result<GitSettings> {
-    let path = root.join("research/rlab.toml");
+    let path = crate::project::layout::config_path(root);
     Ok(crate::util::fs::read_toml::<File>(&path)?
         .map(|file| file.git)
         .unwrap_or_default())
 }
 
 pub fn load(root: &Path) -> Result<AgentSettings> {
-    let path = root.join("research/rlab.toml");
+    let path = crate::project::layout::config_path(root);
     match crate::util::fs::read_toml::<File>(&path)? {
         Some(file) => Ok(file.agents),
         None => Ok(AgentSettings::default()),
@@ -123,7 +123,7 @@ pub fn validate_toml(text: &str) -> std::result::Result<(), String> {
 }
 
 pub fn project_name(root: &Path) -> Result<Option<String>> {
-    let path = root.join("research/rlab.toml");
+    let path = crate::project::layout::config_path(root);
     let Some(text) = crate::util::fs::read_optional(&path)? else {
         return Ok(None);
     };
@@ -227,7 +227,7 @@ pub fn save_prefs(prefs: &AgentPrefs) -> Result<()> {
 /// comment in the file as it is. These settings are shared with the project.
 /// Change one table of `research/rlab.toml`, keeping every other line and comment.
 fn edit_table(root: &Path, name: &str, edit: impl FnOnce(&mut toml_edit::Item)) -> Result<()> {
-    let path = root.join("research/rlab.toml");
+    let path = crate::project::layout::config_path(root);
     let text = crate::util::fs::read_optional(&path)?.unwrap_or_default();
     let mut document: toml_edit::DocumentMut = text
         .parse()
@@ -336,17 +336,17 @@ mod tests {
     #[test]
     fn saving_agents_keeps_comments_and_other_tables() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
         let original =
             "# my notes\n[check]\npolicy = \"all\" # keep\n\n[agents]\nmax_sessions = 2\n";
-        std::fs::write(dir.path().join("research/rlab.toml"), original).unwrap();
+        std::fs::write(dir.path().join(".rlab/rlab.toml"), original).unwrap();
         let agents = AgentSettings {
             model: Model::Opus,
             effort: Effort::High,
             ..AgentSettings::default()
         };
         save_agents(dir.path(), &agents).unwrap();
-        let text = std::fs::read_to_string(dir.path().join("research/rlab.toml")).unwrap();
+        let text = std::fs::read_to_string(dir.path().join(".rlab/rlab.toml")).unwrap();
         assert!(text.contains("# my notes"));
         assert!(text.contains("policy = \"all\" # keep"));
         assert_eq!(load(dir.path()).unwrap(), agents);
@@ -370,12 +370,12 @@ mod tests {
     #[test]
     fn project_name_round_trips_without_rewriting_other_settings() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
         let original = "# keep this note\n[agents]\nmodel = \"fable\"\n";
         let updated = with_project_name(original, "My Research").unwrap();
         assert!(updated.contains("# keep this note"));
         assert!(updated.contains("model = \"fable\""));
-        std::fs::write(dir.path().join("research/rlab.toml"), updated).unwrap();
+        std::fs::write(dir.path().join(".rlab/rlab.toml"), updated).unwrap();
         assert_eq!(
             project_name(dir.path()).unwrap().as_deref(),
             Some("My Research")
@@ -390,8 +390,8 @@ mod tests {
     #[test]
     fn codex_backend_and_per_substep_overrides_round_trip() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("research")).unwrap();
-        std::fs::write(dir.path().join("research/rlab.toml"), "# header\n").unwrap();
+        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
+        std::fs::write(dir.path().join(".rlab/rlab.toml"), "# header\n").unwrap();
         let mut agents = AgentSettings {
             runs_on: crate::types::AgentBackend::Codex,
             codex_model: Some("gpt-6.1-sol".into()),
@@ -421,14 +421,14 @@ mod tests {
         agents.substeps.clear();
         let cleared = load(dir.path()).unwrap();
         assert_eq!(cleared, agents);
-        let raw = std::fs::read_to_string(dir.path().join("research/rlab.toml")).unwrap();
+        let raw = std::fs::read_to_string(dir.path().join(".rlab/rlab.toml")).unwrap();
         assert!(raw.contains("# header"));
     }
 
     #[test]
     fn agy_backend_and_model_round_trip() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
         let agents = AgentSettings {
             runs_on: crate::types::AgentBackend::Agy,
             agy_model: Some("gemini-4-neon-high".into()),

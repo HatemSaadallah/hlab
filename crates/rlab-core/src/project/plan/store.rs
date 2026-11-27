@@ -35,12 +35,11 @@ pub struct WorkflowManifest {
 }
 
 pub fn draft_path(root: &Path, planner_id: &str) -> PathBuf {
-    root.join("research/.rlab/plans")
-        .join(format!("{planner_id}.json"))
+    crate::project::layout::plans_dir(root).join(format!("{planner_id}.json"))
 }
 
 pub fn manifest_path(root: &Path) -> PathBuf {
-    root.join("research/workflow.json")
+    crate::project::layout::workflow_path(root)
 }
 
 /// Save a validated proposal as the planner's draft. Returns its revision.

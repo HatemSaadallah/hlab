@@ -20,7 +20,7 @@ const MAX_GATE_LINES: usize = 12;
 /// Build the remediation message sent to a card's agent after the independent checker
 /// fails it. Names the card's actual `current_step` and lists blocker/major findings inline.
 pub fn remediation_prompt(card_id: &str, current_step: &str, record: &CheckRecord) -> String {
-    let report = format!("research/checks/{card_id}/{:03}.md", record.number);
+    let report = format!(".rlab/checks/{card_id}/{:03}.md", record.number);
     let mut lines = vec![format!(
         "The independent checker failed card `{card_id}` (verdict {:03}). Read {report}, fix every blocker and major finding, then complete the `{current_step}` step again so it goes back for review.",
         record.number
@@ -87,7 +87,7 @@ pub fn handoff_prompt(
         parts.push(format!("Recent progress from trace:\n{summary}"));
     } else {
         parts.push(format!(
-            "Inspect existing workspace files and `research/traces/{card_id}.jsonl` if needed."
+            "Inspect existing workspace files and `.rlab/traces/{card_id}.jsonl` if needed."
         ));
     }
     parts.join("\n\n")
@@ -275,7 +275,7 @@ mod tests {
         let prompt = remediation_prompt("e0001-prep", "work", &sample_failed_record());
         assert!(prompt.contains("complete the `work` step"), "{prompt}");
         assert!(!prompt.contains("`lint`"), "{prompt}");
-        assert!(prompt.contains("research/checks/e0001-prep/002.md"), "{prompt}");
+        assert!(prompt.contains(".rlab/checks/e0001-prep/002.md"), "{prompt}");
         assert!(prompt.contains("src/prep.py:42"), "{prompt}");
         assert!(prompt.contains("Scaler fit on full dataset"), "{prompt}");
         assert!(!prompt.contains("Typo in heading"), "minor findings omitted");

@@ -18,7 +18,7 @@ const STALE_LOCK: Duration = Duration::from_secs(120);
 
 impl ProjectLock {
     pub fn acquire(root: &Path) -> Result<ProjectLock> {
-        let path = root.join("research/.rlab/lock");
+        let path = crate::project::layout::lock_path(root);
         let started = Instant::now();
         loop {
             if create_new(&path, &std::process::id().to_string())? {
@@ -63,9 +63,9 @@ mod tests {
     fn project_lock_is_exclusive_and_released_on_drop() {
         let dir = tempfile::tempdir().unwrap();
         let lock = ProjectLock::acquire(dir.path()).unwrap();
-        assert!(dir.path().join("research/.rlab/lock").exists());
+        assert!(crate::project::layout::lock_path(dir.path()).exists());
         drop(lock);
-        assert!(!dir.path().join("research/.rlab/lock").exists());
+        assert!(!crate::project::layout::lock_path(dir.path()).exists());
         assert!(ProjectLock::acquire(dir.path()).is_ok());
     }
 }

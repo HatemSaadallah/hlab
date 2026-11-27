@@ -1,9 +1,11 @@
-//! A research project on disk: `<root>/research/` holds cards, traces and overrides,
-//! and the pieces that describe it: cards, playbooks, traces, flows, settings and rules.
+//! A research project on disk: `<root>/.rlab/` holds cards, traces, checks, workflow
+//! metadata and settings, while `<root>/research/` holds papers, experiments, datasets
+//! and models.
 
 pub mod card;
 pub mod decisions;
 pub mod flow;
+pub mod layout;
 pub mod plan;
 pub mod playbook;
 pub mod rules;
@@ -28,7 +30,7 @@ pub struct Project {
 
 impl Project {
     pub fn load(root: &Path) -> Result<Project> {
-        let cards_dir = root.join(RESEARCH_DIR).join("cards");
+        let cards_dir = layout::cards_dir(root);
         let mut cards = Vec::new();
         for path in markdown_files(&cards_dir)? {
             cards.push(Card::load(&path)?);
@@ -40,14 +42,14 @@ impl Project {
         })
     }
 
+    /// Directory holding rlab's project metadata (`.rlab/`): cards, traces, checks,
+    /// generated playbooks, and overrides.
     pub fn research_dir(&self) -> PathBuf {
-        self.root.join(RESEARCH_DIR)
+        layout::meta_dir(&self.root)
     }
 
     pub fn trace_path(&self, card_id: &str) -> PathBuf {
-        self.research_dir()
-            .join("traces")
-            .join(format!("{card_id}.jsonl"))
+        layout::traces_dir(&self.root).join(format!("{card_id}.jsonl"))
     }
 
     pub fn trace(&self, card_id: &str) -> Result<Vec<TraceEvent>> {

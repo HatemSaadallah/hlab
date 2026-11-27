@@ -17,7 +17,7 @@ fn recent_path() -> Option<PathBuf> {
 }
 
 pub fn is_project(path: &Path) -> bool {
-    path.join("research").is_dir()
+    rlab_core::project::layout::is_project(path)
 }
 
 /// Recently opened projects, newest first, keeping only folders that still exist.

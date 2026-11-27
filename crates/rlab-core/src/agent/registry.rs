@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::error::{Error, Result};
 
 pub fn path(root: &Path) -> PathBuf {
-    root.join("research").join(".rlab").join("sessions.json")
+    crate::project::layout::sessions_path(root)
 }
 
 /// Key under which a Codex thread id is stored in `sessions.json`.

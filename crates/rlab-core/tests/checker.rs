@@ -21,7 +21,7 @@ fn project_with_checker(status: &str, script_body: &str) -> tempfile::TempDir {
     let card = format!(
         "---\nid: {CARD}\nkind: feature\ntitle: Loader\nplaybook: feature\nstep: review\nstatus: {status}\n---\n"
     );
-    write(root, &format!("research/cards/{CARD}.md"), &card);
+    write(root, &format!(".rlab/cards/{CARD}.md"), &card);
     write(
         root,
         &format!("research/features/{CARD}/criteria.md"),
@@ -34,7 +34,7 @@ fn project_with_checker(status: &str, script_body: &str) -> tempfile::TempDir {
     )
     .unwrap();
     let config = "[checkers.script]\nbackend = \"command\"\ncommand = [\"./check.sh\"]\n";
-    write(root, "research/rlab.toml", config);
+    write(root, ".rlab/rlab.toml", config);
     dir
 }
 
@@ -43,7 +43,7 @@ fn printing(json: &str) -> String {
 }
 
 fn card(root: &Path) -> Card {
-    Card::load(&root.join(format!("research/cards/{CARD}.md"))).unwrap()
+    Card::load(&root.join(format!(".rlab/cards/{CARD}.md"))).unwrap()
 }
 
 #[test]
@@ -65,10 +65,10 @@ fn passing_check_marks_the_card_done_and_binds_it() {
     assert!(card.meta.bound_hash.is_some());
     assert!(
         dir.path()
-            .join(format!("research/checks/{CARD}/001.md"))
+            .join(format!(".rlab/checks/{CARD}/001.md"))
             .exists()
     );
-    let events = trace::read(&dir.path().join(format!("research/traces/{CARD}.jsonl"))).unwrap();
+    let events = trace::read(&dir.path().join(format!(".rlab/traces/{CARD}.jsonl"))).unwrap();
     assert!(matches!(
         events.last().unwrap().kind,
         TraceKind::Verdict {
@@ -113,7 +113,7 @@ fn verdicts_are_numbered_in_order() {
     card.meta.status = Status::Check;
     write(
         dir.path(),
-        &format!("research/cards/{CARD}.md"),
+        &format!(".rlab/cards/{CARD}.md"),
         &card.render().unwrap(),
     );
     let second = run_check(dir.path(), CARD).unwrap();

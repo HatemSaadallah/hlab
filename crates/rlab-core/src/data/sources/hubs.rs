@@ -114,7 +114,7 @@ impl HubClient for Kaggle {
 
 /// The licence named in Kaggle's metadata for a dataset, if it can be fetched.
 fn kaggle_license(root: &Path, repo: &str) -> Option<String> {
-    let dir: PathBuf = root.join("research/.rlab/kaggle-metadata");
+    let dir: PathBuf = crate::project::layout::kaggle_metadata_dir(root);
     std::fs::create_dir_all(&dir).ok()?;
     run(
         "uvx",
