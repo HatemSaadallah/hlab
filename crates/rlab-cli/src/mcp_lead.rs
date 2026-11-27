@@ -19,7 +19,8 @@ pub fn is_lead(context: &Context) -> bool {
     context.card.as_deref() == Some(rlab_core::agent::LEAD_ID)
 }
 
-pub fn definitions(include_studio_tools: bool) -> Vec<Value> {
+/// The lead's tools, with the studio-handled ones the host should see in the middle.
+pub fn definitions(studio_tools: Vec<Value>) -> Vec<Value> {
     let substep = json!({ "type": "string", "description": "The substep id (or its task id)." });
     let mut tools = vec![
         json!({
@@ -33,9 +34,7 @@ pub fn definitions(include_studio_tools: bool) -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": { "substep": substep }, "required": ["substep"] }
         }),
     ];
-    if include_studio_tools {
-        tools.extend(rlab_core::agent::tools::studio_lead_tool_definitions());
-    }
+    tools.extend(studio_tools);
     tools.push(json!({
         "name": COMMIT_TOOL,
         "description": "Commit all changes in the project with a message, and push if asked.",

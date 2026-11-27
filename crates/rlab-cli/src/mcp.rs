@@ -4,18 +4,21 @@
 //! every call; the studio shows the question, and puts the researcher's answer into the
 //! tool input (`answer`) when it allows the call. The tool then hands that answer back.
 //! Every question and answer therefore passes through the studio, which records it in
-//! the card's trace.
+//! the card's trace. Under Codex the studio tools are Codex `dynamicTools` instead;
+//! under AGY, whose permission replies cannot carry an answer, the call goes to the
+//! studio through the AGY driver's bridge socket (see [`StudioRoute`]).
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
+use rlab_core::agent::agy::bridge::{self, BridgeReply, STUDIO_SOCKET_ENV};
 use rlab_core::project::Project;
 
 use rlab_core::project::decisions;
 use rlab_core::project::plan::{self, Proposal};
 use rlab_core::project::playbook::Playbook;
 
-use rlab_core::types::{Gate, Kind, StepKind};
+use rlab_core::types::{AgentBackend, Gate, Kind, StepKind};
 use rlab_core::workflow::{self, Advanced};
 use serde_json::{Value, json};
 
@@ -45,9 +48,23 @@ complete the checker step: an independent checker reviews the card.";
 pub struct Context {
     pub project: Option<PathBuf>,
     pub card: Option<String>,
-    /// Host backend (`codex` leaves studio-handled tools out so Codex's `dynamicTools`
-    /// own them without duplicating names).
-    pub host: Option<String>,
+    /// The agent that started this server; `None` is Claude Code.
+    pub host: Option<AgentBackend>,
+    /// The AGY driver's studio bridge, when the host is AGY.
+    pub studio_socket: Option<PathBuf>,
+}
+
+/// How the studio-handled tools (`ask_user` and the lead's substep tools) reach the studio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StudioRoute {
+    /// Claude Code asks the studio for permission, and the studio fills in the answer.
+    Permission,
+    /// Codex's own `dynamicTools` carry them, so this server leaves them out.
+    HostTools,
+    /// AGY: the call goes to the studio through the driver's bridge socket.
+    Bridge(PathBuf),
+    /// AGY without a bridge: there is no way to the studio, so they are left out.
+    Unavailable,
 }
 
 impl Context {
@@ -55,13 +72,32 @@ impl Context {
         Context {
             project: std::env::var_os("RLAB_PROJECT").map(PathBuf::from),
             card: std::env::var("RLAB_CARD").ok(),
-            host: std::env::var("RLAB_HOST").ok(),
+            host: parse_host(std::env::var("RLAB_HOST").ok()),
+            studio_socket: std::env::var_os(STUDIO_SOCKET_ENV).map(PathBuf::from),
         }
     }
 
-    pub fn omits_studio_tools(&self) -> bool {
-        matches!(self.host.as_deref(), Some("codex" | "agy"))
+    pub fn studio_route(&self) -> StudioRoute {
+        match (self.host, &self.studio_socket) {
+            (None | Some(AgentBackend::Claude), _) => StudioRoute::Permission,
+            (Some(AgentBackend::Codex), _) => StudioRoute::HostTools,
+            (Some(AgentBackend::Agy), Some(socket)) => StudioRoute::Bridge(socket.clone()),
+            (Some(AgentBackend::Agy), None) => StudioRoute::Unavailable,
+        }
     }
+}
+
+/// Read `RLAB_HOST`. An unknown value is reported on stderr (the MCP log) and treated
+/// as Claude Code, the host that needs no variable.
+fn parse_host(value: Option<String>) -> Option<AgentBackend> {
+    let value = value?;
+    let host = AgentBackend::ALL
+        .into_iter()
+        .find(|backend| backend.as_str() == value);
+    if host.is_none() {
+        eprintln!("rlab mcp: unknown RLAB_HOST `{value}`; serving as for Claude Code");
+    }
+    host
 }
 
 /// Serve JSON-RPC requests from stdin until it closes.
@@ -100,26 +136,49 @@ pub fn handle(context: &Context, request: &Value) -> Option<Value> {
     let result = match method {
         "initialize" => initialize(&params),
         "ping" => json!({}),
-        "tools/list" => {
-            let mut tools = Vec::new();
-            if !context.omits_studio_tools() {
-                tools.push(ask_tool_definition());
-            }
-            tools.extend([
-                complete_tool_definition(),
-                blocked_tool_definition(),
-                propose_tool_definition(),
-                decision_tool_definition(),
-            ]);
-            if crate::mcp_lead::is_lead(context) {
-                tools.extend(crate::mcp_lead::definitions(!context.omits_studio_tools()));
-            }
-            json!({ "tools": tools })
-        }
+        "tools/list" => json!({ "tools": tool_definitions(context) }),
         "tools/call" => call_tool(context, &params),
         _ => return Some(error_reply(id, -32601, &format!("unknown method {method}"))),
     };
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+}
+
+fn tool_definitions(context: &Context) -> Vec<Value> {
+    let is_lead = crate::mcp_lead::is_lead(context);
+    let (ask, lead_studio_tools) = studio_tool_definitions(&context.studio_route(), is_lead);
+    let mut tools: Vec<Value> = ask.into_iter().collect();
+    tools.extend([
+        complete_tool_definition(),
+        blocked_tool_definition(),
+        propose_tool_definition(),
+        decision_tool_definition(),
+    ]);
+    if is_lead {
+        tools.extend(crate::mcp_lead::definitions(lead_studio_tools));
+    }
+    tools
+}
+
+/// `ask_user` and the lead's studio tools as this host should see them. Through the
+/// bridge they come back as the tool result, so they have no studio-filled fields.
+fn studio_tool_definitions(route: &StudioRoute, is_lead: bool) -> (Option<Value>, Vec<Value>) {
+    match route {
+        StudioRoute::Permission => (
+            Some(ask_tool_definition()),
+            rlab_core::agent::tools::studio_lead_tool_definitions(),
+        ),
+        StudioRoute::Bridge(_) => {
+            let mut tools = rlab_core::agent::tools::codex_dynamic_tools(is_lead);
+            for tool in &mut tools {
+                if let Some(fields) = tool.as_object_mut() {
+                    fields.remove("type");
+                }
+            }
+            let ask = tools.iter().position(|tool| tool["name"] == ASK_TOOL);
+            (ask.map(|at| tools.remove(at)), tools)
+        }
+        StudioRoute::HostTools | StudioRoute::Unavailable => (None, Vec::new()),
+    }
 }
 
 fn initialize(params: &Value) -> Value {
@@ -158,6 +217,42 @@ fn call_tool(context: &Context, params: &Value) -> Value {
         .get("name")
         .and_then(Value::as_str)
         .unwrap_or_default();
+    if is_studio_tool(name)
+        && let StudioRoute::Bridge(socket) = context.studio_route()
+    {
+        return through_bridge(context, &socket, name, params);
+    }
+    run_tool(context, name, params)
+}
+
+fn is_studio_tool(name: &str) -> bool {
+    use crate::mcp_lead::{MESSAGE_TOOL, START_TOOL, STOP_TOOL};
+    [ASK_TOOL, MESSAGE_TOOL, START_TOOL, STOP_TOOL].contains(&name)
+}
+
+/// Hand a studio tool call to the studio and wait; once it answers, the tool runs on
+/// the input the studio filled in, exactly as it does under Claude Code.
+fn through_bridge(
+    context: &Context,
+    socket: &std::path::Path,
+    name: &str,
+    params: &Value,
+) -> Value {
+    let arguments = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    match bridge::ask_studio(socket, name, &arguments) {
+        Ok(BridgeReply::Allowed { input }) => {
+            let answered = json!({ "name": name, "arguments": input });
+            run_tool(context, name, &answered)
+        }
+        Ok(BridgeReply::Denied { message }) => tool_text(&message, true),
+        Err(err) => tool_text(&format!("rlab could not reach the studio: {err}"), true),
+    }
+}
+
+fn run_tool(context: &Context, name: &str, params: &Value) -> Value {
     match name {
         ASK_TOOL => ask(params),
         COMPLETE_TOOL => complete(context, params),
@@ -471,9 +566,8 @@ mod tests {
         let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
         let names = |card: &str| -> Vec<String> {
             let context = Context {
-                project: None,
                 card: Some(card.to_string()),
-                host: None,
+                ..Context::default()
             };
             handle(&context, &request).unwrap()["result"]["tools"]
                 .as_array()
@@ -491,9 +585,9 @@ mod tests {
         let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
         let names = |card: &str| -> Vec<String> {
             let context = Context {
-                project: None,
                 card: Some(card.to_string()),
-                host: Some("codex".to_string()),
+                host: Some(AgentBackend::Codex),
+                ..Context::default()
             };
             handle(&context, &request).unwrap()["result"]["tools"]
                 .as_array()
@@ -518,22 +612,93 @@ mod tests {
         assert!(lead_tools.contains(&"commit_and_push".to_string()));
     }
 
-    #[test]
-    fn agy_host_omits_ask_user_but_keeps_workflow_and_lead_tools() {
+    fn agy_lead_tools(studio_socket: Option<PathBuf>) -> Vec<Value> {
         let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
         let context = Context {
-            project: None,
             card: Some(rlab_core::agent::LEAD_ID.to_string()),
-            host: Some("agy".to_string()),
+            host: Some(AgentBackend::Agy),
+            studio_socket,
+            ..Context::default()
         };
-        let names: Vec<String> = handle(&context, &request).unwrap()["result"]["tools"]
+        handle(&context, &request).unwrap()["result"]["tools"]
             .as_array()
             .unwrap()
+            .clone()
+    }
+
+    fn names(tools: &[Value]) -> Vec<&str> {
+        tools
             .iter()
-            .map(|tool| tool["name"].as_str().unwrap().to_string())
-            .collect();
-        assert!(!names.contains(&ASK_TOOL.to_string()));
-        assert!(names.contains(&COMPLETE_TOOL.to_string()));
-        assert!(names.contains(&"workflow_status".to_string()));
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn agy_host_with_a_bridge_offers_studio_tools_without_studio_fields() {
+        let tools = agy_lead_tools(Some(PathBuf::from("/tmp/studio.sock")));
+        let offered = names(&tools);
+        for name in [
+            ASK_TOOL,
+            "message_substep",
+            "start_substep",
+            "stop_substep",
+            COMPLETE_TOOL,
+        ] {
+            assert!(offered.contains(&name), "{name} in {offered:?}");
+        }
+        for tool in &tools {
+            let properties = &tool["inputSchema"]["properties"];
+            assert!(properties.get("answer").is_none() && properties.get("result").is_none());
+            assert!(tool.get("type").is_none());
+        }
+    }
+
+    #[test]
+    fn agy_host_without_a_bridge_leaves_studio_tools_out() {
+        let tools = agy_lead_tools(None);
+        let offered = names(&tools);
+        assert!(!offered.contains(&ASK_TOOL));
+        assert!(!offered.contains(&"start_substep"));
+        assert!(offered.contains(&COMPLETE_TOOL));
+        assert!(offered.contains(&"workflow_status"));
+    }
+
+    #[test]
+    fn host_names_parse_to_backends() {
+        assert_eq!(parse_host(Some("agy".into())), Some(AgentBackend::Agy));
+        assert_eq!(parse_host(Some("codex".into())), Some(AgentBackend::Codex));
+        assert_eq!(parse_host(Some("gemini".into())), None);
+        assert_eq!(parse_host(None), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ask_user_through_the_bridge_returns_the_studio_answer() {
+        use rlab_core::agent::agy::bridge::{BridgeEvent, StudioBridge};
+
+        let studio = StudioBridge::listen(|event| {
+            if let BridgeEvent::Call { request, call } = event {
+                let mut input = request.arguments;
+                input["answer"] = json!("blue");
+                call.answer(&BridgeReply::Allowed { input }).unwrap();
+            }
+        })
+        .unwrap();
+        let context = Context {
+            card: Some("e0001-task".to_string()),
+            host: Some(AgentBackend::Agy),
+            studio_socket: Some(studio.socket().to_path_buf()),
+            ..Context::default()
+        };
+        let request = json!({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": { "name": ASK_TOOL, "arguments": { "question": "Red or blue?" } }
+        });
+        let result = handle(&context, &request).unwrap()["result"].clone();
+        assert_eq!(result["isError"], false);
+        assert_eq!(
+            result["content"][0]["text"],
+            "The researcher answered: blue"
+        );
     }
 }
