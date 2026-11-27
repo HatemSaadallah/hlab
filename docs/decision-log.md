@@ -64,6 +64,16 @@ changes; distinguish confirmed requirements from assumptions.
   one protocol's data (errors, refusals, agent events, trace events) and view-local tab
   enums stay next to their code.
 
+- **Agent activity is always visible (2026-11-27):** a running agent shows a spinner,
+  what it is doing in plain words and for how long, in the agent panel, the top bar and
+  on its workflow card. Agent replies are rendered as Markdown, never raw.
+- **Plan review with step notes (2026-11-27):** Approve and Discard stay pinned above the
+  proposed workflow. The researcher can select one or more steps (major steps or
+  substeps) and send a shared sticky note; the planner receives the exact step ids and
+  revises the proposal with `propose_flow`.
+- **Pickers never block the window (2026-11-27):** file and folder dialogs use the
+  desktop portal through GPUI and answer asynchronously.
+
 ## Working agreements
 
 - While another agent (Copilot or Codex) is editing the tree, Claude reviews read-only and
