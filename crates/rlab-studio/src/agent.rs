@@ -5,7 +5,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::*;
 use gpui_kit::*;
 use rlab_app::agents::AgentCommand;
-use rlab_app::agents::live::{ASK_TOOL, ChatItem, LiveSession, prompt_with_attachments};
+use rlab_app::agents::live::{ASK_TOOL, LiveSession, prompt_with_attachments};
 use rlab_core::agent::PermissionRequest;
 
 use crate::Studio;
@@ -45,16 +45,9 @@ impl Studio {
         let live = self.workspace.agents.live.get(card);
         let queued = self.workspace.agents.is_queued(card);
         let running = live.is_some_and(LiveSession::running);
-        let status = match live {
-            _ if queued => "Waiting for a session slot",
-            Some(live) if !live.pending.is_empty() => "Waiting for your response",
-            Some(live) if live.limit_hit => "Usage limit reached",
-            Some(live) if live.busy => "Working",
-            _ if running => "Ready",
-            Some(_) => "Stopped",
-            None => "Ready to start",
-        };
-        let mut panel = panel.child(div().flex_shrink_0().text_sm().child(status));
+        let state = self.workspace.agents.state(card);
+        let who = if planning { "The planner" } else { "The agent" };
+        let mut panel = panel.child(crate::activity::status_card(&state, who, cx));
         let mut session_controls = div().v_flex().gap_2().flex_shrink_0();
         if let Some(card_meta) = self.workspace.project.as_ref().and_then(|p| p.card(card))
             && card_meta.meta.kind == rlab_core::types::Kind::Sweep
@@ -78,8 +71,10 @@ impl Studio {
         panel = panel.child(session_controls);
         let mut conversation = div().v_flex().gap_3();
         if let Some(live) = live {
-            for item in &live.chat {
-                conversation = conversation.child(chat_message(item, cx));
+            for (index, item) in live.chat.iter().enumerate() {
+                if let Some(element) = crate::chat::chat_item(card, index, item, cx) {
+                    conversation = conversation.child(element);
+                }
             }
         }
         let panel = panel.child(
@@ -110,7 +105,7 @@ impl Studio {
             cx,
         ));
         if running {
-            if live.is_some_and(|session| session.busy) {
+            if live.is_some_and(|session| session.busy_since.is_some()) {
                 controls = controls.child(self.command_button(
                     card,
                     "Interrupt",
@@ -366,39 +361,4 @@ pub(super) fn is_image(path: &std::path::Path) -> bool {
                 "avif" | "bmp" | "gif" | "jpeg" | "jpg" | "png" | "svg" | "tif" | "tiff" | "webp"
             )
         })
-}
-
-fn chat_message(item: &ChatItem, cx: &App) -> Div {
-    let (label, body) = match item {
-        ChatItem::User(text) => ("You", text.clone()),
-        ChatItem::Agent(text) => ("Agent", text.clone()),
-        ChatItem::Question { text, answer } => ("Question", format!("{text}\n{answer}")),
-        ChatItem::Notice { text, error } => {
-            (if *error { "Error" } else { "Session" }, text.clone())
-        }
-        ChatItem::Tool {
-            name,
-            summary,
-            nested,
-            result,
-            ..
-        } => {
-            let mut detail = format!("{name} · {summary}");
-            if let Some((output, failed)) = result {
-                detail.push_str(if *failed { "\nError · " } else { "\n" });
-                detail.push_str(output);
-            }
-            (if *nested { "Subagent tool" } else { "Tool" }, detail)
-        }
-    };
-    div()
-        .v_flex()
-        .gap_1()
-        .child(
-            div()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(label),
-        )
-        .child(div().text_sm().child(body))
 }

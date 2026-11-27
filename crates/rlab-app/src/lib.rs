@@ -9,6 +9,7 @@ pub mod agents;
 pub mod checks;
 pub mod monitor;
 pub mod projects;
+pub mod review;
 pub mod time;
 pub mod workspace;
 

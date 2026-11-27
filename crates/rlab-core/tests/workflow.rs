@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rlab_core::project::card::Card;
 use rlab_core::project::trace::{self, TraceKind};
-use rlab_core::types::{Gate, GateState, Kind, Status, StepKind};
+use rlab_core::types::{Gate, GateState, Status};
 use rlab_core::workflow::{Refusal, complete_step};
 
 const CARD: &str = "e0001-warmup";

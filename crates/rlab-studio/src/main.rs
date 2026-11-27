@@ -1,10 +1,13 @@
 //! Desktop project board, playbook and agent conversation.
+mod activity;
 mod agent;
 mod appearance;
+mod chat;
 mod create;
 mod inspect;
 mod limit;
 mod pickers;
+mod plan_review;
 mod settings;
 mod tray;
 
@@ -36,6 +39,7 @@ struct Studio {
     settings: SettingsPanel,
     inspector: Inspector,
     limit: LimitForm,
+    review: plan_review::PlanReview,
     tray_icon: Option<tray_icon::TrayIcon>,
     chat_scroll: ScrollHandle,
     /// Chat length when last drawn, to follow new messages.
@@ -66,9 +70,33 @@ impl Studio {
                 let _ = wake.try_send(());
             }),
         );
+        // Agent output wakes the studio; a one-second timer covers runs, checks and
+        // snoozes, and keeps elapsed times current. Neither runs inside render.
         cx.spawn(async move |this, cx| {
             while updates.recv().await.is_ok() {
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                let alive = this.update(cx, |studio, cx| {
+                    studio.workspace.tick();
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(1))
+                    .await;
+                let alive = this.update(cx, |studio, cx| {
+                    let changed = studio.workspace.tick();
+                    let (working, _) = studio.workspace.agents.summary();
+                    if changed || working > 0 {
+                        cx.notify();
+                    }
+                });
+                if alive.is_err() {
                     break;
                 }
             }
@@ -92,6 +120,7 @@ impl Studio {
             settings: SettingsPanel::new(window, cx),
             inspector: Inspector::default(),
             limit: LimitForm::new(window, cx),
+            review: plan_review::PlanReview::new(window, cx),
             tray_icon: None,
             chat_scroll: ScrollHandle::new(),
             chat_seen: (None, 0),
@@ -168,7 +197,19 @@ impl Studio {
                             .p_2()
                             .bg(if selected { accent } else { muted })
                             .child(step.title.clone())
-                            .child(div().text_xs().text_color(subtle).child(state))
+                            .child(
+                                div()
+                                    .h_flex()
+                                    .gap_2()
+                                    .items_center()
+                                    .text_xs()
+                                    .text_color(subtle)
+                                    .children(activity::card_marker(
+                                        &self.workspace.agents.state(&id),
+                                        cx,
+                                    ))
+                                    .child(state),
+                            )
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.workspace.select_card(&id);
                                 this.composer
@@ -211,7 +252,16 @@ impl Studio {
                     .rounded_md()
                     .p_2()
                     .bg(if selected { accent } else { muted })
-                    .child(div().text_xs().text_color(primary).child(label))
+                    .child(
+                        div()
+                            .h_flex()
+                            .gap_2()
+                            .items_center()
+                            .text_xs()
+                            .text_color(primary)
+                            .children(activity::card_marker(&self.workspace.agents.state(&id), cx))
+                            .child(label),
+                    )
                     .child(card.meta.title.clone())
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.workspace.select_card(&id);
@@ -243,83 +293,7 @@ impl Studio {
             .and_then(|project| project.card(&view.card_id))
             .is_some_and(rlab_core::project::plan::is_planner);
         if is_planning {
-            pane = pane
-                .child(div().text_xl().child("Planning"))
-                .child(div().text_sm().child(view.card_id.clone()));
-            let Some(draft) = &self.workspace.plan_draft else {
-                return pane.child(
-                    "The planner has not submitted a workflow yet. Start planning or send more context in chat.",
-                );
-            };
-            let proposal = &draft.proposal;
-            let revision = draft.revision.clone();
-            pane = pane
-                .child(div().text_lg().child(proposal.title.clone()))
-                .child(proposal.summary.clone());
-            for phase in &proposal.major_steps {
-                pane = pane
-                    .child(div().pt_2().text_lg().child(phase.title.clone()))
-                    .child(div().text_sm().child(phase.summary.clone()));
-                for step in &phase.substeps {
-                    let dependency = if step.depends_on.is_empty() {
-                        "Independent; can run concurrently".to_string()
-                    } else {
-                        let names = step
-                            .depends_on
-                            .iter()
-                            .map(|id| {
-                                proposal
-                                    .substeps()
-                                    .find(|(_, candidate)| &candidate.id == id)
-                                    .map_or(id.as_str(), |(_, candidate)| candidate.title.as_str())
-                            })
-                            .collect::<Vec<_>>();
-                        format!("After: {}", names.join(", "))
-                    };
-                    pane = pane.child(
-                        div()
-                            .rounded_md()
-                            .p_3()
-                            .bg(cx.theme().muted)
-                            .child(format!("{} · {:?}", step.title, step.kind))
-                            .child(div().text_sm().child(step.summary.clone()))
-                            .child(div().text_xs().child(dependency)),
-                    );
-                }
-            }
-            let card_id = view.card_id.clone();
-            return pane
-                .child(
-                    div()
-                        .text_sm()
-                        .child("Request changes in the planner chat, or approve to start work."),
-                )
-                .child(
-                    div()
-                        .h_flex()
-                        .gap_2()
-                        .child(
-                            Button::new("approve-workflow")
-                                .primary()
-                                .label("Approve workflow & start")
-                                .on_click(cx.listener({
-                                    let card_id = card_id.clone();
-                                    move |studio, _, _, cx| {
-                                        studio.workspace.approve_plan(&card_id, &revision);
-                                        cx.notify();
-                                    }
-                                })),
-                        )
-                        .child(
-                            Button::new("discard-plan")
-                                .ghost()
-                                .label("Discard plan")
-                                .on_click(cx.listener(move |studio, _, _, cx| {
-                                    studio.workspace.discard_plan(&card_id);
-                                    cx.notify();
-                                })),
-                        ),
-                );
+            return self.plan_review(&view.card_id, cx);
         }
         pane = pane
             .child(div().text_xl().child("Workflow & substeps"))
@@ -427,14 +401,8 @@ impl Studio {
         );
         let mut status = Vec::new();
         let agents = &self.workspace.agents;
-        if agents.running_count() > 0 {
-            status.push(format!("{} agent(s) running", agents.running_count()));
-        }
         if !agents.queue.is_empty() {
             status.push(format!("{} queued", agents.queue.len()));
-        }
-        if agents.waiting_count() > 0 {
-            status.push(format!("{} waiting for you", agents.waiting_count()));
         }
         if self.workspace.checks.running_count() > 0 {
             status.push(format!(
@@ -493,12 +461,12 @@ impl Studio {
                     })),
             )
             .child(self.create_controls(cx))
+            .child(div().flex_1())
+            .child(crate::activity::top_bar_status(&self.workspace.agents, cx))
             .child(
                 div()
-                    .flex_1()
                     .text_sm()
                     .text_color(muted)
-                    .text_right()
                     .child(status.join("  ·  ")),
             )
             .child({
@@ -531,7 +499,6 @@ impl Studio {
 
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.workspace.tick();
         self.appearance.layout(window);
         let theme = cx.theme();
         let (background, foreground, danger) = (theme.background, theme.foreground, theme.danger);

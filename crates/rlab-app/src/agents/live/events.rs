@@ -96,7 +96,7 @@ impl LiveSession {
                 text,
                 cost_usd,
             } => {
-                self.busy = false;
+                self.busy_since = None;
                 self.cost_usd += cost_usd;
                 if is_error {
                     self.limit_hit |= text.to_lowercase().contains("limit");
@@ -106,7 +106,7 @@ impl LiveSession {
             }
             AgentEvent::Exited { stderr_tail, .. } => {
                 self.session = None;
-                self.busy = false;
+                self.busy_since = None;
                 let detail = if stderr_tail.is_empty() {
                     String::new()
                 } else {
@@ -218,7 +218,7 @@ impl LiveSession {
             return;
         }
         history.push(ChatItem::Notice {
-            text: "History above is from the trace.".to_string(),
+            text: "Earlier conversation, restored from the project trace.".to_string(),
             error: false,
         });
         history.append(&mut self.chat);

@@ -253,9 +253,11 @@ impl Workspace {
         self.checks.start(&self.root, card_id, &self.waker);
     }
 
-    pub fn tick(&mut self) {
+    /// Collect agent output, finished runs and checks. Returns whether anything changed
+    /// that the window should show.
+    pub fn tick(&mut self) -> bool {
         if !self.has_project() {
-            return;
+            return false;
         }
         let monitor = self
             .monitor
@@ -291,6 +293,7 @@ impl Workspace {
             .collect::<Vec<_>>();
         self.checks.auto_start(&self.root, &waiting, &self.waker);
         self.start_ready_workflow_tasks();
+        changed
     }
 
     fn start_ready_workflow_tasks(&mut self) {

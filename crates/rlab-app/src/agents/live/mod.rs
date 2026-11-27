@@ -69,7 +69,8 @@ pub struct LiveSession {
     /// Requests waiting for the researcher, oldest first. The agent may ask several
     /// things at once, and each needs its own answer.
     pub pending: VecDeque<PermissionRequest>,
-    pub busy: bool,
+    /// When the current turn started; `None` while the agent waits.
+    pub busy_since: Option<std::time::Instant>,
     pub usage: Option<Usage>,
     pub limit_hit: bool,
     /// The researcher closed the limit dialog; the top bar still shows the limit.
@@ -175,7 +176,7 @@ impl LiveSession {
                 error: false,
             }],
             pending: VecDeque::new(),
-            busy: false,
+            busy_since: None,
             usage: None,
             limit_hit: false,
             limit_dismissed: false,
@@ -195,7 +196,7 @@ impl LiveSession {
         self.session = None;
         self.config.resume = true;
         self.pending.clear();
-        self.busy = false;
+        self.busy_since = None;
         self.limit_hit = false;
         self.snooze_until = None;
         let session = AgentSession::spawn(&self.config, wake)
@@ -207,7 +208,7 @@ impl LiveSession {
 
     pub fn stop(&mut self) {
         self.session = None;
-        self.busy = false;
+        self.busy_since = None;
         self.pending.clear();
         self.notice(
             "Session stopped. Start it again to resume the conversation.",
@@ -218,20 +219,31 @@ impl LiveSession {
     /// Stop the process until `until` (Unix seconds); `tick` resumes it afterwards.
     pub fn snooze(&mut self, until: u64) {
         self.session = None;
-        self.busy = false;
+        self.busy_since = None;
         self.pending.clear();
         self.snooze_until = Some(until);
         self.notice("Snoozed until the usage limit resets.", false);
     }
 
     pub fn send(&mut self, text: &str) {
+        self.send_with_note(text, "");
+    }
+
+    /// Send the researcher's `text` plus a `note` for the agent only; the chat shows
+    /// just what the researcher wrote.
+    pub fn send_with_note(&mut self, text: &str, note: &str) {
         let Some(session) = self.session.as_mut() else {
             return;
         };
-        match session.send_user(text) {
+        let message = if note.is_empty() {
+            text.to_string()
+        } else {
+            format!("{text}\n\n{note}")
+        };
+        match session.send_user(&message) {
             Ok(()) => {
                 self.chat.push(ChatItem::User(text.to_string()));
-                self.busy = true;
+                self.busy_since.get_or_insert_with(std::time::Instant::now);
             }
             Err(err) => self.notice(&format!("Could not send: {err}"), true),
         }

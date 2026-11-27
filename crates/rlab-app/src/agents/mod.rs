@@ -3,6 +3,7 @@
 
 pub mod api_key;
 pub mod live;
+pub mod state;
 pub mod summaries;
 
 use std::collections::{HashMap, VecDeque};
@@ -242,9 +243,11 @@ impl Agents {
             }
         }
         match self.first_prompts.remove(card_id) {
-            Some(prompt) => live.send(&format!(
-                "{prompt}\n\n(Work on this card from its current step, following the playbook.)"
-            )),
+            Some(prompt) if rlab_core::project::plan::is_planner(card) => live.send(&prompt),
+            Some(prompt) => live.send_with_note(
+                &prompt,
+                "(Work on this card from its current step, following the playbook.)",
+            ),
             None if !live.config.resume => live.send(KICKOFF),
             None => {}
         }
