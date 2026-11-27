@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=rlab
+GenericName=AI research studio
+Comment=Run coding agents on AI research: plan, run, check and present
+Exec=rlab-studio %f
+Icon=rlab
+Terminal=false
+Categories=Development;
+Keywords=research;agents;experiments;machine learning;
+StartupWMClass=rlab
+StartupNotify=true
