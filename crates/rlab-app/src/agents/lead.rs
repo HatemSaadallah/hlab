@@ -91,9 +91,9 @@ impl Agents {
                 Err(err) => live.notice(&format!("Could not read the trace: {err}"), true),
             }
         }
-        if let Some(prompt) = self.first_prompts.remove(LEAD_ID) {
-            live.send(&prompt);
-        }
+        self.hand_over_if_moved(ctx, LEAD_ID, &mut live);
+        let prompt = self.first_prompts.remove(LEAD_ID);
+        super::starting::deliver_prompt(&mut live, prompt);
         self.live.insert(LEAD_ID.to_string(), live);
         None
     }
@@ -140,7 +140,10 @@ impl Agents {
                 } else if let Some(error) = self.apply(
                     ctx,
                     &task,
-                    AgentCommand::StartWith(format!("Message from the project lead: {message}")),
+                    AgentCommand::StartAutomatic {
+                        message: format!("Message from the project lead: {message}"),
+                        shown: format!("From the lead: {message}"),
+                    },
                 ) {
                     return format!("Could not start “{title}”: {error}");
                 }

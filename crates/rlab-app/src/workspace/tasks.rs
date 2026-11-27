@@ -1,0 +1,211 @@
+//! Background work on every tick: agent output, finished runs and checks, freeing and
+//! filling session slots, and starting workflow substeps as they become ready.
+
+use rlab_core::checker::verdict::CheckRecord;
+use rlab_core::types::Status;
+
+use super::Workspace;
+use crate::agents::live::ChatItem;
+use crate::agents::{AgentCommand, AgentContext};
+use crate::monitor::Monitor;
+
+/// Failed checks the agent is sent back to fix on its own before the researcher decides.
+const MAX_AUTO_ROUNDS: u32 = 3;
+
+impl Workspace {
+    /// Collect agent output, finished runs and checks. Returns whether anything changed
+    /// that the window should show.
+    pub fn tick(&mut self) -> bool {
+        if !self.has_project() {
+            return false;
+        }
+        let monitor = self
+            .monitor
+            .get_or_insert_with(|| Monitor::start(self.root.clone(), self.waker.clone()));
+        let finished = monitor.drain();
+        let mut changed = !finished.is_empty();
+        for (card, run, code) in finished {
+            self.agents.run_finished(&card, &run, code);
+        }
+        changed |= self.pump_agents();
+        let records = self.checks.finished();
+        changed |= !records.is_empty();
+        for (card, record) in records {
+            self.tell_agent(&card, &record);
+            if record.passed
+                && let Err(err) = crate::autocommit::after_check_passed(&self.root, &card)
+            {
+                self.error = Some(format!("Automatic commit of {card} failed: {err}"));
+            }
+        }
+        if changed {
+            self.reload();
+        }
+        changed |= self.free_slots();
+        self.run_checks();
+        self.start_ready_workflow_tasks();
+        let working = self.agents.working_cards();
+        if let Err(err) = self.interrupted.track(&self.root, working) {
+            self.error = Some(format!("Cannot record what is working: {err}"));
+        }
+        changed
+    }
+
+    fn pump_agents(&mut self) -> bool {
+        let ctx = AgentContext {
+            root: &self.root,
+            project: self.project.as_ref(),
+            waker: &self.waker,
+        };
+        let (changed, error) = self.agents.pump(&ctx);
+        let error = self.agents.drain_queue(&ctx).or(error);
+        if let Some(error) = error {
+            self.error = Some(error);
+        }
+        changed
+    }
+
+    /// Give the slots of agents whose cards went to review or finished to queued work.
+    fn free_slots(&mut self) -> bool {
+        let Some(project) = &self.project else {
+            return false;
+        };
+        if self.agents.release_inactive_slots(project) == 0 {
+            return false;
+        }
+        let ctx = AgentContext {
+            root: &self.root,
+            project: self.project.as_ref(),
+            waker: &self.waker,
+        };
+        if let Some(error) = self.agents.drain_queue(&ctx) {
+            self.error = Some(error);
+        }
+        true
+    }
+
+    fn run_checks(&mut self) {
+        let waiting = self
+            .project
+            .iter()
+            .flat_map(|project| &project.cards)
+            .filter(|card| card.meta.status == Status::Check)
+            .map(|card| card.meta.id.clone())
+            .collect::<Vec<_>>();
+        if !waiting.is_empty() && !self.checks_enabled() {
+            for card in &waiting {
+                self.skip_check(card, "checks are turned off for this project");
+            }
+        } else {
+            self.checks.auto_start(&self.root, &waiting, &self.waker);
+        }
+    }
+
+    /// Start agents for ready substeps that never had a session. The sessions file is
+    /// only read for substeps not already known to have one, not on every tick.
+    pub(super) fn start_ready_workflow_tasks(&mut self) {
+        let mut candidates = self.ready_without_agent();
+        candidates.retain(|card| !self.saved_sessions.contains(card));
+        if candidates.is_empty() {
+            return;
+        }
+        let saved = match rlab_core::agent::registry::load(&self.root) {
+            Ok(saved) => saved,
+            Err(err) => {
+                self.error = Some(format!("Cannot read the saved agent sessions: {err}"));
+                return;
+            }
+        };
+        let has_session = |card: &str| {
+            saved.contains_key(card)
+                || saved.contains_key(&rlab_core::agent::registry::codex_key(card))
+                || saved.contains_key(&rlab_core::agent::registry::agy_key(card))
+        };
+        let (resumable, fresh): (Vec<String>, Vec<String>) =
+            candidates.into_iter().partition(|card| has_session(card));
+        self.saved_sessions.extend(resumable);
+        let ctx = AgentContext {
+            root: &self.root,
+            project: self.project.as_ref(),
+            waker: &self.waker,
+        };
+        let mut error = None;
+        for card_id in fresh {
+            error = self.agents.request_start(&ctx, &card_id).or(error);
+        }
+        if let Some(error) = error {
+            self.error = Some(error);
+        }
+    }
+
+    /// Ready substeps whose cards are unfinished and have no live, queued or
+    /// interrupted agent.
+    fn ready_without_agent(&self) -> Vec<String> {
+        let (Some(project), Some(workflow)) = (&self.project, &self.workflow) else {
+            return Vec::new();
+        };
+        let completed = workflow.completed(project);
+        workflow
+            .ready_substeps(&completed)
+            .filter_map(|step| workflow.task_of(&step.id))
+            .filter(|card_id| {
+                project.card(card_id).is_some_and(|card| {
+                    matches!(card.meta.status, Status::Plan | Status::Implement)
+                }) && !self.agents.live.contains_key(*card_id)
+                    && !self.agents.is_queued(card_id)
+                    && !self.interrupted.pending.iter().any(|p| p == card_id)
+            })
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Tell a card's agent how its independent check went.
+    fn tell_agent(&mut self, card_id: &str, record: &CheckRecord) {
+        let report = format!(".rlab/checks/{card_id}/{:03}.md", record.number);
+        if record.passed {
+            if let Some(live) = self.agents.live.get_mut(card_id) {
+                let text = format!("Checker passed the card ({report}). It is done.");
+                live.notice(&text, false);
+                live.release_slot();
+            }
+            return;
+        }
+        if record.number > MAX_AUTO_ROUNDS {
+            if let Some(live) = self.agents.live.get_mut(card_id) {
+                let text = format!("Checker failed the card ({report}). Decide how to proceed.");
+                live.notice(&text, true);
+            }
+            return;
+        }
+        let step = match rlab_core::project::Project::load(&self.root) {
+            Ok(project) => project.card(card_id).map(|card| card.meta.step.clone()),
+            Err(err) => {
+                self.error = Some(format!("Cannot send {card_id} its check findings: {err}"));
+                return;
+            }
+        };
+        let Some(step) = step else {
+            self.error = Some(format!(
+                "Cannot send {card_id} its check findings: no such card"
+            ));
+            return;
+        };
+        let prompt = rlab_core::agent::harness_policy::remediation_prompt(card_id, &step, record);
+        let shown = format!("Checker failed the card ({report}); rlab sent the findings.");
+        if let Some(live) = self.agents.live.get_mut(card_id)
+            && live.running()
+        {
+            let item = ChatItem::Notice {
+                text: shown,
+                error: true,
+            };
+            live.send_when_free(prompt, item);
+        } else {
+            let command = AgentCommand::StartAutomatic {
+                message: prompt,
+                shown,
+            };
+            self.command(card_id, command);
+        }
+    }
+}

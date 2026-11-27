@@ -31,25 +31,23 @@ impl StepNote {
 }
 
 impl Studio {
-    /// Selected substep header with its title and a per-substep "Runs on: Claude | Codex" choice.
+    /// Selected substep header with its title, a per-substep "Runs on" backend choice, and
+    /// a switch that waits for the current turn.
     pub fn substep_header(&self, task: &str, title: &str, cx: &mut Context<Self>) -> Div {
-        let current = self
-            .workspace
-            .agents
-            .live
-            .get(task)
-            .map(LiveSession::backend)
-            .unwrap_or_else(|| self.status_bar.backend_for(task));
-        let mut runs_on = div()
-            .h_flex()
-            .gap_1()
-            .items_center()
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child("Runs on"),
-            );
+        let live = self.workspace.agents.live.get(task);
+        // A stopped agent moves to its configured backend when it next starts.
+        let current = live
+            .filter(|live| live.running())
+            .map_or_else(|| self.backend_to_start(task), LiveSession::backend);
+        let pending = live
+            .and_then(|live| live.deferred.as_ref())
+            .map(|deferred| deferred.describe());
+        let mut runs_on = div().h_flex().gap_1().items_center().child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child("Runs on"),
+        );
         for backend in AgentBackend::ALL {
             let selected = backend == current;
             let task_id = task.to_string();
@@ -63,17 +61,26 @@ impl Studio {
             let button = if selected { button.primary() } else { button };
             runs_on = runs_on.child(button.on_click(cx.listener(move |studio, _, _, cx| {
                 studio.workspace.set_substep_backend(&task_id, backend);
-                studio.status_bar.invalidate();
+                studio.reload_status_bar();
                 cx.notify();
             })));
         }
+        let muted = cx.theme().muted_foreground;
+        runs_on =
+            runs_on.children(pending.map(|note| div().text_xs().text_color(muted).child(note)));
         div()
             .h_flex()
             .flex_wrap()
             .pt_3()
             .gap_2()
             .items_center()
-            .child(div().flex_1().min_w(px(140.)).text_lg().child(title.to_string()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(140.))
+                    .text_lg()
+                    .child(title.to_string()),
+            )
             .child(runs_on)
     }
 
@@ -109,16 +116,7 @@ impl Studio {
                 .primary()
                 .label("Continue")
                 .on_click(cx.listener(move |studio, _, _, cx| {
-                    let prompt = studio
-                        .workspace
-                        .project
-                        .as_ref()
-                        .and_then(|p| p.card(&task_id))
-                        .map(|card| rlab_app::agents::resume_prompt_for(&studio.workspace.root, card))
-                        .unwrap_or_else(|| "Continue where you left off.".to_string());
-                    studio
-                        .workspace
-                        .command(&task_id, AgentCommand::StartWith(prompt));
+                    studio.workspace.command(&task_id, AgentCommand::Continue);
                     cx.notify();
                 }))
         });

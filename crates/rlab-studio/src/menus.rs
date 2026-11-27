@@ -123,9 +123,9 @@ impl Studio {
             cx.notify();
         }))
         .on_action(cx.listener(|studio, _: &ResumeAllAgents, window, cx| {
-            let count = studio.workspace.resume_all_agents();
-            if count == 0 {
-                window.push_notification("No stopped or ready agents to resume.", cx);
+            let outcome = studio.workspace.resume_all_agents();
+            if let Some(message) = resume_message(&outcome) {
+                window.push_notification(message, cx);
             }
             cx.notify();
         }))
@@ -163,4 +163,19 @@ impl Studio {
             },
         );
     }
+}
+
+/// What to tell the researcher after "Resume all agents", if anything needs saying.
+fn resume_message(outcome: &rlab_app::workspace::ResumeOutcome) -> Option<String> {
+    if outcome.at_limit.is_empty() {
+        return (outcome.resumed == 0).then(|| "No stopped or ready agents to resume.".to_string());
+    }
+    let mut backends: Vec<&str> = outcome.at_limit.iter().map(|(_, b)| b.label()).collect();
+    backends.dedup();
+    Some(format!(
+        "Resumed {} agent(s). {} more wait because {} is at its usage limit.",
+        outcome.resumed,
+        outcome.at_limit.len(),
+        backends.join(" and ")
+    ))
 }

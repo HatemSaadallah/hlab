@@ -1,8 +1,14 @@
 //! Shared project state and background work for studio frontends.
+
+mod backend;
+mod resume;
+mod tasks;
+
+pub use resume::ResumeOutcome;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rlab_core::checker::verdict::CheckRecord;
 use rlab_core::project::Project;
 
 use rlab_core::project::flow::{self, FlowNode, NodeState};
@@ -13,9 +19,7 @@ use rlab_core::project::trace::TraceEvent;
 use crate::Waker;
 use crate::agents::{AgentCommand, AgentContext, Agents};
 use crate::checks::Checks;
-use crate::monitor::Monitor;
 use crate::projects::{self, Request};
-use rlab_core::types::Status;
 
 /// The selected card, with everything needed to draw its flow.
 pub struct CardView {
@@ -51,9 +55,12 @@ pub struct Workspace {
     pub error: Option<String>,
     pub agents: Agents,
     pub checks: Checks,
-    pub monitor: Option<Monitor>,
+    pub monitor: Option<crate::monitor::Monitor>,
     /// Work cut off when rlab last closed, offered for resuming.
     pub interrupted: crate::interrupted::Interrupted,
+    /// Ready substeps already found to have a saved session, so the sessions file is not
+    /// read again for them on every tick.
+    saved_sessions: std::collections::HashSet<String>,
     waker: Waker,
 }
 
@@ -72,6 +79,7 @@ impl Workspace {
             checks: Checks::default(),
             monitor: None,
             interrupted: Default::default(),
+            saved_sessions: Default::default(),
             waker,
         };
         workspace.reload();
@@ -80,114 +88,14 @@ impl Workspace {
                 Ok(interrupted) => workspace.interrupted = interrupted,
                 Err(err) => workspace.error = Some(format!("Cannot read what was working: {err}")),
             }
-        }
-        workspace
-    }
-
-    /// Resume `cards`, which were working when rlab last closed.
-    pub fn resume_interrupted(&mut self, cards: &[String]) {
-        for card in cards {
-            self.command(
-                card,
-                AgentCommand::StartWith(crate::interrupted::RESUME_MESSAGE.to_string()),
-            );
-        }
-        self.interrupted.settle(cards);
-    }
-
-    /// Forget the interrupted work without resuming it.
-    pub fn dismiss_interrupted(&mut self) {
-        let all = self.interrupted.pending.clone();
-        self.interrupted.settle(&all);
-    }
-
-    /// Cards that can be resumed or started now: interrupted sessions, stopped/snoozed/idle
-    /// live sessions for unfinished work, and ready unfinished workflow substeps.
-    pub fn resumable_agents(&self) -> Vec<String> {
-        use crate::agents::state::AgentState;
-        let mut cards = Vec::new();
-        let mut push_unique = |id: String| {
-            if !cards.contains(&id) {
-                cards.push(id);
-            }
-        };
-        let is_active_or_waiting = |card: &str| {
-            matches!(
-                self.agents.state(card),
-                AgentState::Working { .. } | AgentState::NeedsYou | AgentState::Queued
-            )
-        };
-        let is_unfinished = |card: &str| {
-            card == crate::agents::LEAD_ID
-                || self
-                    .project
-                    .as_ref()
-                    .and_then(|p| p.card(card))
-                    .is_some_and(|c| matches!(c.meta.status, Status::Plan | Status::Implement))
-        };
-        for card in &self.interrupted.pending {
-            if !is_active_or_waiting(card) && is_unfinished(card) {
-                push_unique(card.clone());
-            }
-        }
-        let mut resumable_live: Vec<String> = self
-            .agents
-            .live
-            .iter()
-            .filter(|(id, live)| {
-                !self.agents.is_queued(id)
-                    && is_unfinished(id)
-                    && (!live.running()
-                        || live.snooze_until.is_some()
-                        || (id.as_str() != crate::agents::LEAD_ID && live.is_idle()))
-            })
-            .map(|(id, _)| id.clone())
-            .collect();
-        resumable_live.sort();
-        for card in resumable_live {
-            push_unique(card);
-        }
-        if let (Some(project), Some(workflow)) = (&self.project, &self.workflow) {
-            let completed = workflow.completed(project);
-            for step in workflow.ready_substeps(&completed) {
-                let Some(card_id) = workflow.task_of(&step.id) else {
-                    continue;
-                };
-                let Some(card) = project.card(card_id) else {
-                    continue;
-                };
-                if matches!(card.meta.status, Status::Plan | Status::Implement)
-                    && !is_active_or_waiting(card_id)
-                {
-                    push_unique(card_id.to_string());
+            match crate::agents::backends::BackendState::load(root) {
+                Ok(backends) => workspace.agents.backends = backends,
+                Err(err) => {
+                    workspace.error = Some(format!("Cannot read which backends agents use: {err}"));
                 }
             }
         }
-        cards
-    }
-
-    /// Resume every interrupted, stopped, snoozed, idle, or ready workflow agent. Returns how
-    /// many agents were resumed or queued.
-    pub fn resume_all_agents(&mut self) -> usize {
-        let targets = self.resumable_agents();
-        for card in &targets {
-            let was_interrupted = self.interrupted.pending.iter().any(|p| p == card);
-            if let Some(live) = self.agents.live.get_mut(card) {
-                live.snooze_until = None;
-            }
-            let command = if card == crate::agents::LEAD_ID && !was_interrupted {
-                AgentCommand::Start
-            } else if was_interrupted {
-                AgentCommand::StartWith(crate::interrupted::RESUME_MESSAGE.to_string())
-            } else if let Some(c) = self.project.as_ref().and_then(|p| p.card(card)) {
-                AgentCommand::StartWith(crate::agents::resume_prompt_for(&self.root, c))
-            } else {
-                AgentCommand::StartWith("Continue where you left off.".to_string())
-            };
-            self.command(card, command);
-        }
-        self.interrupted.settle(&targets);
-        targets.len()
+        workspace
     }
 
     pub fn reload(&mut self) {
@@ -299,32 +207,6 @@ impl Workspace {
         }
     }
 
-    /// Save a per-substep backend override (clearing it when it matches the project
-    /// default) and switch any live session for `card_id` to `backend`.
-    pub fn set_substep_backend(
-        &mut self,
-        card_id: &str,
-        backend: rlab_core::types::AgentBackend,
-    ) {
-        let project_default = rlab_core::project::settings::load(&self.root)
-            .map(|settings| settings.runs_on)
-            .unwrap_or_default();
-        let override_value = (backend != project_default).then_some(backend);
-        if let Err(err) = rlab_core::project::settings::save_substep_backend(
-            &self.root,
-            card_id,
-            override_value,
-        ) {
-            self.error = Some(err.to_string());
-            return;
-        }
-        if let Some(live) = self.agents.live.get(card_id)
-            && live.backend() != backend
-        {
-            self.command(card_id, AgentCommand::SwitchBackend(backend));
-        }
-    }
-
     pub fn create_plan(&mut self, prompt: &str) -> bool {
         match plan::start_planning(&self.root, prompt) {
             Ok(card) => {
@@ -392,110 +274,6 @@ impl Workspace {
 
     pub fn start_check(&mut self, card_id: &str) {
         self.checks.start(&self.root, card_id, &self.waker);
-    }
-
-    /// Collect agent output, finished runs and checks. Returns whether anything changed
-    /// that the window should show.
-    pub fn tick(&mut self) -> bool {
-        if !self.has_project() {
-            return false;
-        }
-        let monitor = self
-            .monitor
-            .get_or_insert_with(|| Monitor::start(self.root.clone(), self.waker.clone()));
-        let finished = monitor.drain();
-        let mut changed = !finished.is_empty();
-        for (card, run, code) in finished {
-            self.agents.run_finished(&card, &run, code);
-        }
-        let ctx = AgentContext {
-            root: &self.root,
-            project: self.project.as_ref(),
-            waker: &self.waker,
-        };
-        changed |= self.agents.pump(&ctx);
-        if let Some(error) = self.agents.drain_queue(&ctx) {
-            self.error = Some(error);
-        }
-        let records = self.checks.finished();
-        changed |= !records.is_empty();
-        for (card, record) in records {
-            tell_agent(self, &card, &record);
-            if record.passed
-                && let Err(err) = crate::autocommit::after_check_passed(&self.root, &card)
-            {
-                self.error = Some(format!("Automatic commit of {card} failed: {err}"));
-            }
-        }
-        if changed {
-            self.reload();
-        }
-        if let Some(project) = &self.project
-            && self.agents.release_inactive_slots(project) > 0
-        {
-            let ctx = AgentContext {
-                root: &self.root,
-                project: self.project.as_ref(),
-                waker: &self.waker,
-            };
-            if let Some(error) = self.agents.drain_queue(&ctx) {
-                self.error = Some(error);
-            }
-            changed = true;
-        }
-        let waiting = self
-            .project
-            .iter()
-            .flat_map(|project| &project.cards)
-            .filter(|card| card.meta.status == Status::Check)
-            .map(|card| card.meta.id.clone())
-            .collect::<Vec<_>>();
-        if !waiting.is_empty() && !self.checks_enabled() {
-            for card in &waiting {
-                self.skip_check(card, "checks are turned off for this project");
-            }
-        } else {
-            self.checks.auto_start(&self.root, &waiting, &self.waker);
-        }
-        self.start_ready_workflow_tasks();
-        let working = self.agents.working_cards();
-        if let Err(err) = self.interrupted.track(&self.root, working) {
-            self.error = Some(format!("Cannot record what is working: {err}"));
-        }
-        changed
-    }
-
-    fn start_ready_workflow_tasks(&mut self) {
-        let (Some(project), Some(workflow)) = (&self.project, &self.workflow) else {
-            return;
-        };
-        let completed = workflow.completed(project);
-        let ready = workflow
-            .ready_substeps(&completed)
-            .filter_map(|step| {
-                let card_id = workflow.task_of(&step.id)?;
-                let card = project.card(card_id)?;
-                let has_session = rlab_core::agent::registry::has_saved_session(&self.root, card_id)
-                    .unwrap_or(false);
-                let pending_resume = self.interrupted.pending.iter().any(|p| p == card_id);
-                (matches!(card.meta.status, Status::Plan | Status::Implement)
-                    && !self.agents.live.contains_key(card_id)
-                    && !self.agents.is_queued(card_id)
-                    && !has_session
-                    && !pending_resume)
-                .then(|| card_id.to_string())
-            })
-            .collect::<Vec<_>>();
-        let ctx = AgentContext {
-            root: &self.root,
-            project: self.project.as_ref(),
-            waker: &self.waker,
-        };
-        for card_id in ready {
-            if let Some(error) = self.agents.request_start(&ctx, &card_id) {
-                self.error = Some(error);
-            }
-        }
     }
 
     pub fn select_card(&mut self, card_id: &str) {
@@ -586,40 +364,4 @@ fn card_progress(project: &Project) -> (HashMap<String, Progress>, Vec<String>) 
         );
     }
     (progress, problems)
-}
-const MAX_AUTO_ROUNDS: u32 = 3;
-fn tell_agent(studio: &mut Workspace, card_id: &str, record: &CheckRecord) {
-    let report = format!(".rlab/checks/{card_id}/{:03}.md", record.number);
-    if record.passed {
-        if let Some(live) = studio.agents.live.get_mut(card_id) {
-            live.notice(
-                &format!("Checker passed the card ({report}). It is done."),
-                false,
-            );
-            live.release_slot();
-        }
-        return;
-    }
-    if record.number > MAX_AUTO_ROUNDS {
-        if let Some(live) = studio.agents.live.get_mut(card_id) {
-            live.notice(
-                &format!("Checker failed the card ({report}). Decide how to proceed."),
-                true,
-            );
-        }
-        return;
-    }
-    let current_step = Project::load(&studio.root)
-        .ok()
-        .and_then(|project| project.card(card_id).map(|card| card.meta.step.clone()))
-        .unwrap_or_else(|| "work".to_string());
-    let prompt =
-        rlab_core::agent::harness_policy::remediation_prompt(card_id, &current_step, record);
-    if let Some(live) = studio.agents.live.get_mut(card_id)
-        && live.running()
-    {
-        live.send(&prompt);
-    } else {
-        studio.command(card_id, AgentCommand::StartWith(prompt));
-    }
 }

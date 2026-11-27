@@ -104,6 +104,7 @@ impl Studio {
             while updates.recv().await.is_ok() {
                 let alive = this.update(cx, |studio, cx| {
                     studio.workspace.tick();
+                    studio.refresh_status_bar();
                     cx.notify();
                 });
                 if alive.is_err() {
@@ -119,6 +120,7 @@ impl Studio {
                     .await;
                 let alive = this.update(cx, |studio, cx| {
                     let changed = studio.workspace.tick();
+                    studio.refresh_status_bar();
                     let (working, _) = studio.workspace.agents.summary();
                     if changed || working > 0 {
                         cx.notify();
@@ -139,7 +141,7 @@ impl Studio {
             }
         })
         .detach();
-        Self {
+        let mut studio = Self {
             workspace,
             composer,
             attachments: Vec::new(),
@@ -161,7 +163,9 @@ impl Studio {
             tray_icon: None,
             chat_scroll: ScrollHandle::new(),
             chat_seen: (None, 0),
-        }
+        };
+        studio.refresh_status_bar();
+        studio
     }
 
     fn board(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -286,7 +290,15 @@ impl Studio {
                                         &self.workspace.agents.state(&id),
                                         cx,
                                     ))
-                                    .child(state),
+                                    .child(state)
+                                    .children(self.backend_badge(&id).map(|backend| {
+                                        div()
+                                            .px_1()
+                                            .rounded_sm()
+                                            .border_1()
+                                            .border_color(subtle)
+                                            .child(backend)
+                                    })),
                             )
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.workspace.select_card(&id);

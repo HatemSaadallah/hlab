@@ -1,0 +1,167 @@
+//! Picking work up again: agents cut off when rlab closed, and "Resume all agents" for
+//! stopped, snoozed, idle and ready-but-unstarted substeps.
+
+use rlab_core::types::{AgentBackend, Status};
+
+use super::Workspace;
+use crate::agents::state::AgentState;
+use crate::agents::{AgentCommand, LEAD_ID};
+
+/// What "Resume all agents" did.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ResumeOutcome {
+    /// Agents started, nudged or queued.
+    pub resumed: usize,
+    /// Agents left alone because their backend is at its usage limit.
+    pub at_limit: Vec<(String, AgentBackend)>,
+}
+
+impl Workspace {
+    /// Resume `cards`, which were working when rlab last closed. Cards that could not be
+    /// started stay on the list.
+    pub fn resume_interrupted(&mut self, cards: &[String]) {
+        for card in cards {
+            self.command(card, resume_after_close());
+        }
+        let started = self.started_or_queued(cards);
+        self.interrupted.settle(&started);
+    }
+
+    /// Forget the interrupted work without resuming it.
+    pub fn dismiss_interrupted(&mut self) {
+        let all = self.interrupted.pending.clone();
+        self.interrupted.settle(&all);
+    }
+
+    /// Cards that can be resumed or started now: interrupted sessions, stopped/snoozed/idle
+    /// live sessions for unfinished work, and ready unfinished workflow substeps.
+    pub fn resumable_agents(&self) -> Vec<String> {
+        let mut cards: Vec<String> = Vec::new();
+        let candidates = self
+            .interrupted
+            .pending
+            .iter()
+            .filter(|card| !self.is_active_or_waiting(card) && self.is_unfinished(card))
+            .cloned()
+            .chain(self.resumable_live())
+            .chain(self.ready_unstarted());
+        for card in candidates {
+            if !cards.contains(&card) {
+                cards.push(card);
+            }
+        }
+        cards
+    }
+
+    /// Resume every interrupted, stopped, snoozed, idle, or ready workflow agent, except
+    /// those whose backend is at its usage limit.
+    pub fn resume_all_agents(&mut self) -> ResumeOutcome {
+        let settings = match rlab_core::project::settings::load(&self.root) {
+            Ok(settings) => settings,
+            Err(err) => {
+                self.error = Some(format!("Cannot resume agents: {err}"));
+                return ResumeOutcome::default();
+            }
+        };
+        let mut outcome = ResumeOutcome::default();
+        let mut attempted = Vec::new();
+        for card in self.resumable_agents() {
+            let backend = match self.agents.live.get(&card).filter(|live| live.running()) {
+                Some(live) => live.backend(),
+                None => self.agents.backend_to_start(settings.backend_for(&card)),
+            };
+            if self.agents.backend_at_limit(backend) {
+                outcome.at_limit.push((card, backend));
+                continue;
+            }
+            let interrupted = self.interrupted.pending.contains(&card);
+            let command = if interrupted {
+                resume_after_close()
+            } else {
+                AgentCommand::Continue
+            };
+            self.command(&card, command);
+            attempted.push(card);
+        }
+        let started = self.started_or_queued(&attempted);
+        outcome.resumed = started.len();
+        self.interrupted.settle(&started);
+        outcome
+    }
+
+    /// The cards among `cards` whose agent is now running or waiting for a slot.
+    fn started_or_queued(&self, cards: &[String]) -> Vec<String> {
+        cards
+            .iter()
+            .filter(|card| {
+                self.agents.is_queued(card)
+                    || self
+                        .agents
+                        .live
+                        .get(*card)
+                        .is_some_and(|live| live.running())
+            })
+            .cloned()
+            .collect()
+    }
+
+    fn is_active_or_waiting(&self, card: &str) -> bool {
+        matches!(
+            self.agents.state(card),
+            AgentState::Working { .. } | AgentState::NeedsYou | AgentState::Queued
+        )
+    }
+
+    fn is_unfinished(&self, card: &str) -> bool {
+        card == LEAD_ID
+            || self
+                .project
+                .as_ref()
+                .and_then(|project| project.card(card))
+                .is_some_and(|card| matches!(card.meta.status, Status::Plan | Status::Implement))
+    }
+
+    /// Live sessions for unfinished work that are stopped, snoozed or idle, sorted.
+    fn resumable_live(&self) -> Vec<String> {
+        let mut cards: Vec<String> = self
+            .agents
+            .live
+            .iter()
+            .filter(|(id, live)| {
+                !self.agents.is_queued(id)
+                    && self.is_unfinished(id)
+                    && (!live.running()
+                        || live.snooze_until.is_some()
+                        || (id.as_str() != LEAD_ID && live.is_idle()))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        cards.sort();
+        cards
+    }
+
+    /// Ready workflow substeps with unfinished cards and no active agent.
+    fn ready_unstarted(&self) -> Vec<String> {
+        let (Some(project), Some(workflow)) = (&self.project, &self.workflow) else {
+            return Vec::new();
+        };
+        let completed = workflow.completed(project);
+        workflow
+            .ready_substeps(&completed)
+            .filter_map(|step| workflow.task_of(&step.id))
+            .filter(|card_id| {
+                project.card(card_id).is_some_and(|card| {
+                    matches!(card.meta.status, Status::Plan | Status::Implement)
+                }) && !self.is_active_or_waiting(card_id)
+            })
+            .map(str::to_string)
+            .collect()
+    }
+}
+
+fn resume_after_close() -> AgentCommand {
+    AgentCommand::StartAutomatic {
+        message: crate::interrupted::RESUME_MESSAGE.to_string(),
+        shown: "rlab was closed while this agent worked; rlab resumed it.".to_string(),
+    }
+}

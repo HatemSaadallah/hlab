@@ -2,6 +2,7 @@ use std::fs;
 use std::sync::Arc;
 
 use rlab_app::workspace::Workspace;
+use rlab_core::types::AgentBackend;
 
 #[test]
 fn reload_selects_a_remaining_card_when_the_selection_is_deleted() {
@@ -56,7 +57,11 @@ fn resumable_agents_includes_interrupted_and_ready_substeps_without_duplicates()
         serde_json::to_string_pretty(&manifest).unwrap(),
     )
     .unwrap();
-    for (id, status) in [("e0001-a", "implement"), ("e0002-b", "done"), ("e0003-c", "implement")] {
+    for (id, status) in [
+        ("e0001-a", "implement"),
+        ("e0002-b", "done"),
+        ("e0003-c", "implement"),
+    ] {
         fs::write(
             root.join(format!(".rlab/generated/{id}.toml")),
             format!(
@@ -130,11 +135,7 @@ fn tick_does_not_auto_spawn_cards_with_saved_sessions_or_pending_resume() {
     // e0001-a already has a saved Claude session; e0002-b is marked interrupted.
     let _ = rlab_core::agent::registry::session_for(root, "e0001-a").unwrap();
     fs::create_dir_all(root.join(".rlab/state")).unwrap();
-    fs::write(
-        root.join(".rlab/state/working.json"),
-        r#"["e0002-b"]"#,
-    )
-    .unwrap();
+    fs::write(root.join(".rlab/state/working.json"), r#"["e0002-b"]"#).unwrap();
 
     let mut workspace = Workspace::open(root, Arc::new(|| {}));
     workspace.tick();
@@ -157,10 +158,10 @@ fn stop_command_removes_card_from_queue_and_clears_first_prompt() {
     fs::create_dir_all(root.join(".rlab/cards")).unwrap();
     let mut workspace = Workspace::open(root, Arc::new(|| {}));
     workspace.agents.queue.push_back("e0001-a".to_string());
-    workspace
-        .agents
-        .first_prompts
-        .insert("e0001-a".to_string(), "Continue".to_string());
+    workspace.agents.first_prompts.insert(
+        "e0001-a".to_string(),
+        rlab_app::agents::FirstPrompt::Researcher("Continue".to_string()),
+    );
 
     workspace.command("e0001-a", rlab_app::agents::AgentCommand::Stop);
 
@@ -223,4 +224,66 @@ fn resume_prompt_includes_latest_failed_check_findings() {
     assert!(prompt.contains(".rlab/checks/r0003/001.md"), "{prompt}");
     assert!(prompt.contains("background-notes.md:400"), "{prompt}");
     assert!(prompt.contains("complete the `work` step"), "{prompt}");
+}
+
+fn project_with_config(config: &str) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    fs::create_dir_all(folder.path().join(".rlab/cards")).unwrap();
+    fs::write(folder.path().join(".rlab/rlab.toml"), config).unwrap();
+    folder
+}
+
+#[test]
+fn a_substep_backend_is_saved_as_an_override_and_logged() {
+    let folder = project_with_config("[agents]\nruns_on = \"claude\"\n");
+    let mut workspace = Workspace::open(folder.path(), Arc::new(|| {}));
+
+    workspace.set_substep_backend("e0001-a", AgentBackend::Codex);
+
+    assert_eq!(workspace.error, None);
+    let settings = rlab_core::project::settings::load(folder.path()).unwrap();
+    assert_eq!(settings.backend_for("e0001-a"), AgentBackend::Codex);
+    assert_eq!(settings.backend_for("e0002-b"), AgentBackend::Claude);
+    let log = fs::read_to_string(rlab_core::project::decisions::path(folder.path())).unwrap();
+    assert!(
+        log.contains("Set this agent to run on Codex (was Claude)"),
+        "{log}"
+    );
+}
+
+#[test]
+fn choosing_the_project_default_for_a_substep_clears_its_override() {
+    let folder = project_with_config("[agents.substeps]\ne0001-a = \"agy\"\n");
+    let mut workspace = Workspace::open(folder.path(), Arc::new(|| {}));
+
+    workspace.set_substep_backend("e0001-a", AgentBackend::Claude);
+
+    let settings = rlab_core::project::settings::load(folder.path()).unwrap();
+    assert!(settings.substeps.is_empty());
+}
+
+#[test]
+fn an_unreadable_settings_file_stops_a_backend_change_and_is_kept() {
+    let broken = "[agents\nruns_on = \"claude\"\n";
+    let folder = project_with_config(broken);
+    let mut workspace = Workspace::open(folder.path(), Arc::new(|| {}));
+
+    workspace.set_substep_backend("e0001-a", AgentBackend::Codex);
+    workspace.set_project_backend(AgentBackend::Codex);
+
+    assert!(workspace.error.is_some());
+    let text = fs::read_to_string(folder.path().join(".rlab/rlab.toml")).unwrap();
+    assert_eq!(text, broken);
+}
+
+#[test]
+fn the_project_default_backend_changes_without_touching_overrides() {
+    let folder = project_with_config("[agents.substeps]\ne0001-a = \"agy\"\n");
+    let mut workspace = Workspace::open(folder.path(), Arc::new(|| {}));
+
+    workspace.set_project_backend(AgentBackend::Codex);
+
+    let settings = rlab_core::project::settings::load(folder.path()).unwrap();
+    assert_eq!(settings.runs_on, AgentBackend::Codex);
+    assert_eq!(settings.backend_for("e0001-a"), AgentBackend::Agy);
 }

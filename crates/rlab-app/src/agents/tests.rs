@@ -1,0 +1,316 @@
+//! Session slots, backend switches and the usage-limit fallback, with a stand-in agent
+//! program that accepts messages and never answers.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+use rlab_core::agent::{LimitStatus, Usage, registry};
+use rlab_core::project::Project;
+use rlab_core::types::AgentBackend;
+
+use super::backends::BackendState;
+use super::live::{AgentBinaries, ChatItem};
+use super::{AgentCommand, AgentContext, Agents};
+use crate::Waker;
+
+struct Fixture {
+    dir: tempfile::TempDir,
+    waker: Waker,
+    agents: Agents,
+}
+
+impl Fixture {
+    /// A project whose cards have the given statuses, and `max_sessions` slots.
+    fn new(cards: &[(&str, &str)], max_sessions: usize) -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for folder in [".rlab/cards", ".rlab/generated", "research", "bin"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        let config = format!("[agents]\nmax_sessions = {max_sessions}\n");
+        std::fs::write(root.join(".rlab/rlab.toml"), config).unwrap();
+        for (id, status) in cards {
+            write_card(root, id, status);
+        }
+        let agent = root.join("bin/agent");
+        // The shell keeps stdout open (an exec'd `cat` would close it and look like an
+        // exit) while `cat` swallows every message.
+        std::fs::write(&agent, "#!/bin/sh\ncat > /dev/null\n").unwrap();
+        std::fs::set_permissions(&agent, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let agents = Agents {
+            binaries: AgentBinaries {
+                claude: agent.clone(),
+                codex: agent.clone(),
+                agy: agent,
+            },
+            ..Agents::default()
+        };
+        Fixture {
+            dir,
+            waker: Arc::new(|| {}),
+            agents,
+        }
+    }
+
+    fn root(&self) -> PathBuf {
+        self.dir.path().to_path_buf()
+    }
+
+    fn apply(&mut self, card: &str, command: AgentCommand) -> Option<String> {
+        let root = self.root();
+        let project = Project::load(&root).unwrap();
+        let ctx = AgentContext {
+            root: &root,
+            project: Some(&project),
+            waker: &self.waker,
+        };
+        self.agents.apply(&ctx, card, command)
+    }
+
+    fn pump(&mut self) {
+        let root = self.root();
+        let project = Project::load(&root).unwrap();
+        let ctx = AgentContext {
+            root: &root,
+            project: Some(&project),
+            waker: &self.waker,
+        };
+        let (_, error) = self.agents.pump(&ctx);
+        assert_eq!(error, None);
+    }
+
+    fn release_and_drain(&mut self) {
+        let root = self.root();
+        let project = Project::load(&root).unwrap();
+        let ctx = AgentContext {
+            root: &root,
+            project: Some(&project),
+            waker: &self.waker,
+        };
+        self.agents.release_inactive_slots(&project);
+        assert_eq!(self.agents.drain_queue(&ctx), None);
+    }
+
+    /// Start `card` and wait for nothing: the stand-in is between turns at once.
+    fn start_between_turns(&mut self, card: &str) {
+        assert_eq!(self.apply(card, AgentCommand::Start), None);
+        self.live(card).busy_since = None;
+    }
+
+    fn live(&mut self, card: &str) -> &mut super::live::LiveSession {
+        self.agents.live.get_mut(card).unwrap()
+    }
+
+    fn hit_limit(&mut self, card: &str, resets_at: u64) {
+        let live = self.live(card);
+        live.limit_hit = true;
+        live.usage = Some(Usage {
+            status: LimitStatus::Rejected,
+            resets_at,
+            five_hour: Some(1.0),
+            seven_day: None,
+        });
+    }
+
+    fn decision_log(&self) -> String {
+        std::fs::read_to_string(self.dir.path().join("research/decision-log.md"))
+            .unwrap_or_default()
+    }
+}
+
+fn write_card(root: &Path, id: &str, status: &str) {
+    let playbook = format!(
+        "id = \"{id}\"\ntitle = \"{id}\"\nsummary = \"\"\n[[steps]]\nid = \"work\"\ntitle = \"Work\"\nkind = \"work\"\nsummary = \"\"\n"
+    );
+    std::fs::write(root.join(format!(".rlab/generated/{id}.toml")), playbook).unwrap();
+    let card = format!(
+        "---\nid: {id}\nkind: experiment\ntitle: {id}\nplaybook: {id}\nstep: work\nstatus: {status}\n---\n"
+    );
+    std::fs::write(root.join(format!(".rlab/cards/{id}.md")), card).unwrap();
+}
+
+fn far_future() -> u64 {
+    super::live::unix_now() + 3600
+}
+
+#[test]
+fn switching_a_stopped_session_starts_nothing() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    fx.start_between_turns("e1");
+    fx.apply("e1", AgentCommand::Stop);
+
+    assert_eq!(
+        fx.apply("e1", AgentCommand::SwitchBackend(AgentBackend::Codex)),
+        None
+    );
+
+    assert!(!fx.live("e1").running());
+    assert_eq!(fx.agents.running_count(), 0);
+}
+
+#[test]
+fn switching_a_snoozed_session_neither_starts_it_nor_takes_a_slot() {
+    let mut fx = Fixture::new(&[("e1", "implement"), ("e2", "implement")], 1);
+    fx.start_between_turns("e1");
+    fx.live("e1").snooze(far_future());
+    fx.start_between_turns("e2");
+
+    fx.apply("e1", AgentCommand::SwitchBackend(AgentBackend::Codex));
+
+    assert!(!fx.live("e1").running());
+    assert_eq!(fx.live("e1").snooze_until, None);
+    assert_eq!(fx.agents.running_count(), 1);
+}
+
+#[test]
+fn a_session_between_turns_switches_backend_at_once_and_logs_it() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    fx.start_between_turns("e1");
+
+    assert_eq!(
+        fx.apply("e1", AgentCommand::SwitchBackend(AgentBackend::Codex)),
+        None
+    );
+
+    assert_eq!(fx.live("e1").backend(), AgentBackend::Codex);
+    assert!(fx.live("e1").running());
+    assert!(
+        fx.decision_log()
+            .contains("Moved this agent from Claude to Codex")
+    );
+}
+
+#[test]
+fn a_working_session_switches_backend_only_when_its_turn_ends() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    fx.start_between_turns("e1");
+    fx.live("e1").busy_since = Some(Instant::now());
+
+    fx.apply("e1", AgentCommand::SwitchBackend(AgentBackend::Codex));
+    assert_eq!(fx.live("e1").backend(), AgentBackend::Claude);
+    assert!(fx.live("e1").deferred.is_some());
+
+    fx.live("e1").busy_since = None;
+    fx.pump();
+    assert_eq!(fx.live("e1").backend(), AgentBackend::Codex);
+    assert!(fx.live("e1").deferred.is_none());
+}
+
+#[test]
+fn a_backend_switch_keeps_within_the_session_limit() {
+    let mut fx = Fixture::new(&[("e1", "implement"), ("e2", "implement")], 1);
+    fx.start_between_turns("e1");
+    fx.apply("e2", AgentCommand::Start);
+    assert!(fx.agents.is_queued("e2"));
+
+    fx.apply("e1", AgentCommand::SwitchBackend(AgentBackend::Agy));
+
+    assert_eq!(fx.agents.running_count(), 1);
+    assert!(fx.agents.is_queued("e2"));
+}
+
+#[test]
+fn continuing_with_codex_also_moves_queued_cards_and_is_saved() {
+    let mut fx = Fixture::new(&[("e1", "implement"), ("e2", "implement")], 1);
+    fx.start_between_turns("e1");
+    fx.apply("e2", AgentCommand::Start);
+    fx.hit_limit("e1", far_future());
+
+    assert_eq!(
+        fx.apply("e1", AgentCommand::ContinueWith(AgentBackend::Codex)),
+        None
+    );
+    assert_eq!(fx.live("e1").backend(), AgentBackend::Codex);
+
+    fx.apply("e1", AgentCommand::Stop);
+    fx.release_and_drain();
+    assert_eq!(fx.live("e2").backend(), AgentBackend::Codex);
+    let saved = BackendState::load(&fx.root()).unwrap();
+    assert_eq!(saved.fallback.map(|f| f.to), Some(AgentBackend::Codex));
+    assert!(
+        fx.decision_log()
+            .contains("Moved this agent from Claude to Codex")
+    );
+}
+
+#[test]
+fn an_expired_fallback_starts_new_agents_on_their_own_backend() {
+    let mut fx = Fixture::new(&[("e1", "implement"), ("e2", "implement")], 2);
+    fx.start_between_turns("e1");
+    fx.hit_limit("e1", 1);
+    fx.apply("e1", AgentCommand::ContinueWith(AgentBackend::Codex));
+    fx.pump();
+
+    fx.apply("e2", AgentCommand::Start);
+
+    assert_eq!(fx.agents.backends.fallback, None);
+    assert_eq!(fx.live("e2").backend(), AgentBackend::Claude);
+}
+
+#[test]
+fn a_conversation_moved_to_codex_and_back_resumes_its_claude_session() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    fx.start_between_turns("e1");
+    let claude_session = fx.live("e1").config.session_id.clone();
+    fx.apply("e1", AgentCommand::SwitchBackend(AgentBackend::Codex));
+    registry::save_codex_thread(&fx.root(), "e1", "thread-1").unwrap();
+    fx.live("e1").busy_since = None;
+
+    fx.apply("e1", AgentCommand::SwitchBackend(AgentBackend::Claude));
+
+    let config = &fx.live("e1").config;
+    assert_eq!(config.session_id, claude_session);
+    assert!(config.resume);
+    assert_eq!(
+        registry::codex_thread(&fx.root(), "e1").unwrap().as_deref(),
+        Some("thread-1")
+    );
+}
+
+#[test]
+fn idle_agents_on_reviewed_cards_give_their_slots_to_the_queue() {
+    let mut fx = Fixture::new(&[("e1", "implement"), ("e2", "implement")], 1);
+    fx.start_between_turns("e1");
+    fx.apply("e2", AgentCommand::Start);
+    write_card(&fx.root(), "e1", "check");
+
+    fx.release_and_drain();
+
+    assert!(!fx.live("e1").running());
+    assert!(fx.live("e2").running());
+}
+
+#[test]
+fn an_agent_stopped_by_its_limit_on_a_done_card_frees_its_slot() {
+    let mut fx = Fixture::new(&[("e1", "implement"), ("e2", "implement")], 1);
+    fx.start_between_turns("e1");
+    fx.apply("e2", AgentCommand::Start);
+    fx.hit_limit("e1", far_future());
+    write_card(&fx.root(), "e1", "done");
+
+    fx.release_and_drain();
+
+    assert!(fx.live("e2").running());
+}
+
+#[test]
+fn a_message_for_a_busy_agent_waits_for_its_turn_to_end() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 1);
+    fx.start_between_turns("e1");
+    fx.live("e1").busy_since = Some(Instant::now());
+
+    fx.apply("e1", AgentCommand::StartWith("Also plot the loss.".into()));
+    assert_eq!(fx.live("e1").outbox.len(), 1);
+
+    fx.live("e1").busy_since = None;
+    fx.pump();
+    let live = fx.live("e1");
+    assert!(live.outbox.is_empty());
+    let delivered = live
+        .chat
+        .iter()
+        .any(|item| matches!(item, ChatItem::User(text) if text == "Also plot the loss."));
+    assert!(delivered);
+}

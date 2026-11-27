@@ -48,6 +48,7 @@ impl LiveSession {
                     false,
                 );
                 self.running_model = Some(model);
+                self.requested_model = None;
             }
             AgentEvent::Text { uuid, text } => {
                 let summary = first_line(&text, 100);
@@ -127,6 +128,7 @@ impl LiveSession {
             } => {
                 self.busy_since = None;
                 self.cost_usd += cost_usd;
+                self.confirm_requested_model(is_error, &text);
                 if is_error {
                     self.limit_hit |= text.to_lowercase().contains("limit");
                     self.notice(&text, true);
@@ -178,12 +180,46 @@ impl LiveSession {
         if let Some(path) = file_path.filter(|_| !is_error) {
             self.record_file(Path::new(&path), root, trace_path, step);
         }
+        // AGY gets no `ask_user` tool, so its hint must not suggest one.
+        let can_ask_user = self.backend() != AgentBackend::Agy;
         if !tool_name.is_empty()
-            && let Some(hint) = self.refusals.record(&tool_name, &text, is_error)
+            && let Some(hint) = self
+                .refusals
+                .record(&tool_name, &text, is_error, can_ask_user)
         {
-            self.notice(&hint, true);
+            // The agent is the one looping, so the hint goes to it straight away (every
+            // backend accepts a message mid-turn); the researcher sees that it was sent.
+            self.send_automatic(
+                &hint,
+                &format!("Loop detected. rlab told the agent: {hint}"),
+            );
         }
         tool_name == COMPLETE_TOOL || tool_name == BLOCKED_TOOL || tool_name == PROPOSE_TOOL
+    }
+
+    /// A model switch mid-session (Codex, AGY) takes effect on the next turn: a turn that
+    /// ends cleanly confirms it, an error means the backend refused it.
+    fn confirm_requested_model(&mut self, is_error: bool, text: &str) {
+        let Some(requested) = self.requested_model.take() else {
+            return;
+        };
+        if is_error {
+            self.notice(
+                &format!(
+                    "{} did not switch to {requested}: {text}",
+                    self.backend().label()
+                ),
+                true,
+            );
+            return;
+        }
+        if requested.is_empty() {
+            self.notice("Now on the default model.", false);
+            self.running_model = None;
+            return;
+        }
+        self.notice(&format!("Now on model {requested}."), false);
+        self.running_model = Some(requested);
     }
 
     fn record_file(&mut self, path: &Path, root: &Path, trace_path: &Path, step: &str) {
