@@ -115,6 +115,12 @@ changes; distinguish confirmed requirements from assumptions.
 - **AGY backend (2026-11-27):** Antigravity CLI (`agy acp`) is supported as a third agent
   and checker backend alongside Claude Code and Codex, with `[agents] agy_model`, session
   resume under `agy/<agent>` in `sessions.json`, and `RLAB_HOST=agy` on `rlab mcp`.
+- **Offline self-improving harness boundaries (2026-11-27):** mutable orchestration
+  policies live in `rlab-core/src/agent/harness_policy.rs` (remediation prompts,
+  distilled handoffs, code-gate diagnostic excerpts, refusal-loop hints), separated from
+  protected gates, checkers, budgets and guardrails (`harness_guard.rs`). `rlab harness
+  mine` mines raw traces and verdicts for failure clusters, and `rlab harness check-diff`
+  enforces the mutable allowlist and RRSI prompt parsimony ceiling offline before PRs.
 
 ## Working agreements
 

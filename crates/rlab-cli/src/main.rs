@@ -1,6 +1,7 @@
 //! `rlab`: the command line the research agent, the checker and the researcher share.
 
 mod actions;
+mod harness;
 mod hub;
 mod mcp;
 mod mcp_lead;
@@ -134,6 +135,11 @@ enum Command {
         #[command(subcommand)]
         action: TargetsAction,
     },
+    /// Offline harness weakness mining and candidate-diff guardrails.
+    Harness {
+        #[command(subcommand)]
+        action: HarnessAction,
+    },
 }
 
 #[derive(Subcommand)]
@@ -255,6 +261,26 @@ pub enum RulesAction {
     },
 }
 
+#[derive(Subcommand)]
+enum HarnessAction {
+    /// Mine raw traces and checker verdicts in a project for recurring harness failures.
+    Mine {
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify a candidate harness git diff stays inside the mutable allowlist and prompt budget.
+    CheckDiff {
+        #[arg(long, default_value = "HEAD")]
+        base: String,
+        #[arg(long, default_value_t = rlab_core::agent::harness_guard::MAX_PROMPT_GROWTH_RATIO)]
+        max_growth: f64,
+        #[arg(long, default_value = ".")]
+        repo: PathBuf,
+    },
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
@@ -346,5 +372,16 @@ fn main() -> ExitCode {
             TargetsAction::List { project } => research::targets_list(&project),
             TargetsAction::Test { name, project } => research::targets_test(&project, &name),
         }),
+        Command::Harness { action } => actions::report(
+            match action {
+                HarnessAction::Mine { project, json } => harness::mine(&project, json),
+                HarnessAction::CheckDiff {
+                    base,
+                    max_growth,
+                    repo,
+                } => harness::check_diff(&repo, &base, max_growth),
+            }
+            .map_err(|err| err.to_string()),
+        ),
     }
 }
