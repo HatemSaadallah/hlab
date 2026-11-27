@@ -7,6 +7,7 @@ pub mod approve;
 pub mod generate;
 pub mod planning;
 pub mod proposal;
+pub mod report;
 pub mod store;
 
 pub use approve::approve;

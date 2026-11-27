@@ -1,0 +1,139 @@
+//! The selected substep's live activity, shown read-only under the workflow graph: its
+//! status, what its agent did most recently, a note to it, and stop or start.
+
+use gpui_kit::component::button::*;
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::*;
+use gpui_kit::*;
+use rlab_app::agents::AgentCommand;
+use rlab_app::agents::live::LiveSession;
+
+use crate::Studio;
+
+/// Most recent activity items shown; the full history stays in the trace.
+const FEED_ITEMS: usize = 40;
+
+pub struct StepNote {
+    input: Entity<InputState>,
+    open: bool,
+}
+
+impl StepNote {
+    pub fn new(window: &mut Window, cx: &mut Context<Studio>) -> Self {
+        StepNote {
+            input: cx.new(|cx| {
+                InputState::new(window, cx).placeholder("A note for this substep's agent")
+            }),
+            open: false,
+        }
+    }
+}
+
+impl Studio {
+    pub fn substep_feed(&self, task: &str, cx: &mut Context<Self>) -> Div {
+        let state = self.workspace.agents.state(task);
+        let live = self.workspace.agents.live.get(task);
+        let running = live.is_some_and(LiveSession::running);
+        let task_id = task.to_string();
+        let toggle = if running {
+            Button::new("feed-stop")
+                .ghost()
+                .label("Stop")
+                .on_click(cx.listener(move |studio, _, _, cx| {
+                    studio.workspace.command(&task_id, AgentCommand::Stop);
+                    cx.notify();
+                }))
+        } else {
+            Button::new("feed-start")
+                .ghost()
+                .label("Start")
+                .on_click(cx.listener(move |studio, _, _, cx| {
+                    studio.workspace.command(&task_id, AgentCommand::Start);
+                    cx.notify();
+                }))
+        };
+        let note_button = Button::new("feed-note")
+            .label("Note to this step")
+            .on_click(cx.listener(|studio, _, _, cx| {
+                studio.step_note.open = !studio.step_note.open;
+                cx.notify();
+            }));
+        let mut feed = div()
+            .v_flex()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().secondary)
+            .child(
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().flex_1().child(crate::activity::status_card(
+                        &state,
+                        "Its agent",
+                        cx,
+                    )))
+                    .child(note_button)
+                    .child(toggle),
+            );
+        if self.step_note.open {
+            let task_id = task.to_string();
+            feed = feed.child(
+                div()
+                    .h_flex()
+                    .gap_2()
+                    .child(div().flex_1().child(Input::new(&self.step_note.input)))
+                    .child(
+                        Button::new("feed-note-send")
+                            .primary()
+                            .label("Send")
+                            .on_click(cx.listener(move |studio, _, window, cx| {
+                                studio.send_step_note(&task_id, window, cx);
+                            })),
+                    ),
+            );
+        }
+        let Some(live) = live else {
+            return feed.child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child("No activity yet."),
+            );
+        };
+        let start = live.chat.len().saturating_sub(FEED_ITEMS);
+        for (index, item) in live.chat.iter().enumerate().skip(start) {
+            if let Some(element) = crate::chat::chat_item(task, index, item, cx) {
+                feed = feed.child(element);
+            }
+        }
+        feed
+    }
+
+    fn send_step_note(&mut self, task: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let note = self.step_note.input.read(cx).value().trim().to_string();
+        if note.is_empty() {
+            return;
+        }
+        let running = self
+            .workspace
+            .agents
+            .live
+            .get(task)
+            .is_some_and(LiveSession::running);
+        let command = if running {
+            AgentCommand::Send(note)
+        } else {
+            AgentCommand::StartWith(note)
+        };
+        self.workspace.command(task, command);
+        self.step_note
+            .input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        self.step_note.open = false;
+        cx.notify();
+    }
+}

@@ -8,3 +8,7 @@ pub mod subagents;
 
 pub use protocol::{AgentEvent, LimitStatus, PermissionRequest, Usage};
 pub use session::{AgentSession, SessionConfig};
+
+/// The agent id of the project lead, the agent behind the project chat. Its session and
+/// trace are keyed by this id, like a card's.
+pub const LEAD_ID: &str = "lead";

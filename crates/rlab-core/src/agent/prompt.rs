@@ -6,6 +6,12 @@ use crate::types::StepKind;
 
 const TEMPLATE: &str = include_str!("../../../../assets/prompts/agent.md");
 const PLANNING_TEMPLATE: &str = include_str!("../../../../assets/prompts/planning.md");
+const LEAD_TEMPLATE: &str = include_str!("../../../../assets/prompts/lead.md");
+
+/// The project lead's system prompt.
+pub fn render_lead() -> String {
+    LEAD_TEMPLATE.to_string()
+}
 
 pub fn render_planning(card: &Card) -> String {
     PLANNING_TEMPLATE.replace("{request}", &card.body)

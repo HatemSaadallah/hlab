@@ -2,6 +2,7 @@
 //! researcher's commands, and feeding session events into the trace.
 
 pub mod api_key;
+pub mod lead;
 pub mod live;
 pub mod state;
 pub mod summaries;
@@ -22,8 +23,7 @@ const CONTINUE: &str = "Continue where you left off.";
 /// Margin after the reported reset time before resuming.
 const SNOOZE_MARGIN_SECS: u64 = 60;
 
-/// The agent id of the project lead, the agent behind the project chat.
-pub const LEAD_ID: &str = "lead";
+pub use rlab_core::agent::LEAD_ID;
 
 /// Something the researcher asked the card's agent to do.
 #[derive(Clone)]
@@ -66,6 +66,9 @@ impl AgentContext<'_> {
 
     fn step_of(&self, card_id: &str) -> Option<(PathBuf, String)> {
         let project = self.project?;
+        if card_id == LEAD_ID {
+            return Some((project.trace_path(LEAD_ID), "lead".to_string()));
+        }
         let card = project.card(card_id)?;
         Some((project.trace_path(card_id), card.meta.step.clone()))
     }
@@ -83,8 +86,13 @@ pub struct Agents {
 }
 
 impl Agents {
+    /// Running substep and planner agents. The lead is not substep work, so it never
+    /// takes one of the `[agents] max_sessions` slots.
     pub fn running_count(&self) -> usize {
-        self.live.values().filter(|live| live.running()).count()
+        self.live
+            .iter()
+            .filter(|(id, live)| id.as_str() != LEAD_ID && live.running())
+            .count()
     }
 
     pub fn waiting_count(&self) -> usize {
@@ -164,6 +172,20 @@ impl Agents {
         }
     }
 
+    /// Model, permissions and billing for a new session. A settings file rlab cannot read
+    /// stops the start: falling back to the defaults would silently ignore the
+    /// researcher's choices (e.g. the permission mode).
+    fn session_choice(&self, ctx: &AgentContext) -> Result<SessionChoice, String> {
+        let shared = rlab_core::project::settings::load(ctx.root)
+            .map_err(|err| format!("Cannot start the agent: {err}"))?;
+        let personal = rlab_core::project::settings::load_prefs();
+        Ok(SessionChoice::from_settings(
+            &shared,
+            &personal,
+            self.panel_model.clone(),
+        ))
+    }
+
     fn session_limit(root: &Path) -> usize {
         rlab_core::project::settings::load(root).map_or(2, |settings| settings.max_sessions)
     }
@@ -173,7 +195,7 @@ impl Agents {
         if self.live.get(card_id).is_some_and(LiveSession::running) || self.is_queued(card_id) {
             return None;
         }
-        if self.running_count() >= Self::session_limit(ctx.root) {
+        if card_id != LEAD_ID && self.running_count() >= Self::session_limit(ctx.root) {
             self.queue.push_back(card_id.to_string());
             return None;
         }
@@ -226,20 +248,22 @@ impl Agents {
             }
             return None;
         }
+        if card_id == LEAD_ID {
+            return match self.session_choice(ctx) {
+                Ok(choice) => self.start_lead(ctx, choice),
+                Err(err) => Some(err),
+            };
+        }
         let project = ctx.project?;
         let card = project.card(card_id)?;
         let playbook = match project.playbook(card) {
             Ok(playbook) => playbook,
             Err(err) => return Some(err.to_string()),
         };
-        // A settings file rlab cannot read must stop the start: falling back to the
-        // defaults would silently ignore the researcher's choices (e.g. permission mode).
-        let shared = match rlab_core::project::settings::load(ctx.root) {
-            Ok(shared) => shared,
-            Err(err) => return Some(format!("Cannot start the agent: {err}")),
+        let choice = match self.session_choice(ctx) {
+            Ok(choice) => choice,
+            Err(err) => return Some(err),
         };
-        let personal = rlab_core::project::settings::load_prefs();
-        let choice = SessionChoice::from_settings(&shared, &personal, self.panel_model.clone());
         let mut live = match LiveSession::start(ctx.root, card, &playbook, choice, ctx.wake()) {
             Ok(live) => live,
             Err(err) => return Some(err),
@@ -291,6 +315,7 @@ impl Agents {
             changed |= live.pump(ctx.root, &trace_path, &step);
             live.tick(ctx.wake());
         }
+        changed |= self.run_lead_actions(ctx);
         changed
     }
 

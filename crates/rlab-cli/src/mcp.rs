@@ -98,7 +98,17 @@ pub fn handle(context: &Context, request: &Value) -> Option<Value> {
         "initialize" => initialize(&params),
         "ping" => json!({}),
         "tools/list" => {
-            json!({ "tools": [ask_tool_definition(), complete_tool_definition(), blocked_tool_definition(), propose_tool_definition(), decision_tool_definition()] })
+            let mut tools = vec![
+                ask_tool_definition(),
+                complete_tool_definition(),
+                blocked_tool_definition(),
+                propose_tool_definition(),
+                decision_tool_definition(),
+            ];
+            if crate::mcp_lead::is_lead(context) {
+                tools.extend(crate::mcp_lead::definitions());
+            }
+            json!({ "tools": tools })
         }
         "tools/call" => call_tool(context, &params),
         _ => return Some(error_reply(id, -32601, &format!("unknown method {method}"))),
@@ -171,7 +181,8 @@ fn call_tool(context: &Context, params: &Value) -> Value {
         BLOCKED_TOOL => blocked(context, params),
         DECISION_TOOL => record_decision(context, params),
         PROPOSE_TOOL => propose(context, params),
-        _ => tool_text(&format!("unknown tool {name}"), true),
+        other => crate::mcp_lead::call(context, other, params)
+            .unwrap_or_else(|| tool_text(&format!("unknown tool {other}"), true)),
     }
 }
 
@@ -286,7 +297,11 @@ fn record_decision(context: &Context, params: &Value) -> Value {
         return tool_text("Say what you decided.", true);
     }
     let entry = decisions::Entry {
-        author: decisions::Author::Agent,
+        author: if crate::mcp_lead::is_lead(context) {
+            decisions::Author::Lead
+        } else {
+            decisions::Author::Agent
+        },
         task: context.card.as_deref(),
         what: &decision,
         why: Some(&reason),
@@ -398,7 +413,7 @@ fn ask(params: &Value) -> Value {
     tool_text(&format!("The researcher answered: {answer}"), false)
 }
 
-fn tool_text(text: &str, is_error: bool) -> Value {
+pub fn tool_text(text: &str, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
 }
 
@@ -466,5 +481,24 @@ mod tests {
                 .iter()
                 .any(|value| value == "depends_on")
         );
+    }
+
+    #[test]
+    fn only_the_lead_is_offered_the_lead_tools() {
+        let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let names = |card: &str| -> Vec<String> {
+            let context = Context {
+                project: None,
+                card: Some(card.to_string()),
+            };
+            handle(&context, &request).unwrap()["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|tool| tool["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert!(names(rlab_core::agent::LEAD_ID).contains(&"workflow_status".to_string()));
+        assert!(!names("e0001-task").contains(&"workflow_status".to_string()));
     }
 }

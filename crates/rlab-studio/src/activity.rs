@@ -37,6 +37,9 @@ fn hint(state: &AgentState, who: &str) -> String {
         AgentState::Idle => format!("{who} finished its turn and waits for you."),
         AgentState::Queued => "It starts when a session slot frees up.".into(),
         AgentState::Stopped => "Start it again to continue the same conversation.".into(),
+        AgentState::NotStarted if who == "The lead" => {
+            "Ask anything about the work, or tell it what to change.".into()
+        }
         AgentState::NotStarted => "Start it below.".into(),
     }
 }

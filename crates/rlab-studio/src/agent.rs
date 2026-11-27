@@ -4,27 +4,30 @@ use gpui_kit::component::button::*;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::*;
 use gpui_kit::*;
-use rlab_app::agents::AgentCommand;
 use rlab_app::agents::live::{ASK_TOOL, LiveSession, prompt_with_attachments};
+use rlab_app::agents::{AgentCommand, LEAD_ID};
 use rlab_core::agent::PermissionRequest;
 
 use crate::Studio;
 
 impl Studio {
+    /// Whose conversation the right panel holds: the planner while one is selected
+    /// (planning stays its own conversation), otherwise the project lead.
+    pub fn chat_target(&self) -> String {
+        let planner = self.workspace.selection.card.as_ref().filter(|card| {
+            self.workspace
+                .project
+                .as_ref()
+                .and_then(|project| project.card(card))
+                .is_some_and(rlab_core::project::plan::is_planner)
+        });
+        planner.cloned().unwrap_or_else(|| LEAD_ID.to_string())
+    }
+
     pub fn agent_panel(&mut self, cx: &mut Context<Self>) -> Div {
         self.follow_chat();
-        let planning = self
-            .workspace
-            .selection
-            .card
-            .as_deref()
-            .and_then(|card| {
-                self.workspace
-                    .project
-                    .as_ref()
-                    .and_then(|project| project.card(card))
-            })
-            .is_some_and(rlab_core::project::plan::is_planner);
+        let target = self.chat_target();
+        let planning = target != LEAD_ID;
         let panel = div()
             .v_flex()
             .w(px(380.))
@@ -37,16 +40,24 @@ impl Studio {
             .child(div().text_lg().child(if planning {
                 "Workflow planner"
             } else {
-                "Substep agent"
+                "Project chat"
             }));
-        let Some(card) = self.workspace.selection.card.as_deref() else {
-            return panel.child("Select a substep to open its conversation.");
+        let panel = if planning {
+            panel
+        } else {
+            panel.child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child("The lead answers questions about all the work and acts on it for you."),
+            )
         };
+        let card = target.as_str();
         let live = self.workspace.agents.live.get(card);
         let queued = self.workspace.agents.is_queued(card);
         let running = live.is_some_and(LiveSession::running);
         let state = self.workspace.agents.state(card);
-        let who = if planning { "The planner" } else { "The agent" };
+        let who = if planning { "The planner" } else { "The lead" };
         let mut panel = panel.child(crate::activity::status_card(&state, who, cx));
         let mut session_controls = div().v_flex().gap_2().flex_shrink_0();
         if let Some(card_meta) = self.workspace.project.as_ref().and_then(|p| p.card(card))
@@ -99,7 +110,7 @@ impl Studio {
             } else if planning {
                 "Start planning"
             } else {
-                "Start substep"
+                "Send"
             },
             false,
             cx,
@@ -136,7 +147,7 @@ impl Studio {
     /// Keep the chat at its newest message while the researcher hasn't scrolled up, and
     /// jump there when a message arrives or another card is selected.
     fn follow_chat(&mut self) {
-        let card = self.workspace.selection.card.clone();
+        let card = Some(self.chat_target());
         let length = card
             .as_ref()
             .and_then(|card| self.workspace.agents.live.get(card))
@@ -170,9 +181,7 @@ impl Studio {
     /// Send the composer's text to the selected card's agent: an answer to its
     /// pending question, a message, or the first instruction when starting it.
     pub fn submit_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(card) = self.workspace.selection.card.clone() else {
-            return;
-        };
+        let card = self.chat_target();
         let Some(live) = self.workspace.agents.live.get(&card) else {
             return self.submit(&card, false, window, cx);
         };

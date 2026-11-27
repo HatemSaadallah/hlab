@@ -3,6 +3,7 @@
 mod actions;
 mod hub;
 mod mcp;
+mod mcp_lead;
 mod research;
 
 use std::path::PathBuf;

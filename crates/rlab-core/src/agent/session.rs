@@ -15,13 +15,23 @@ use super::protocol::{self, AgentEvent};
 /// rlab's question tool, as the agent CLI names it.
 pub const ASK_USER_TOOL: &str = "mcp__rlab__ask_user";
 
+/// The lead's tools that the studio carries out (it owns the other agents).
+pub const STUDIO_TOOLS: [&str; 3] = [
+    "mcp__rlab__message_substep",
+    "mcp__rlab__start_substep",
+    "mcp__rlab__stop_substep",
+];
+
 /// rlab's own tools never need the researcher's approval. `ask_user` is not here: its
 /// ask rule is how the question reaches the studio.
-const RLAB_TOOLS: [&str; 4] = [
+const RLAB_TOOLS: [&str; 7] = [
     "mcp__rlab__complete_step",
     "mcp__rlab__report_blocked",
     "mcp__rlab__propose_flow",
     "mcp__rlab__record_decision",
+    "mcp__rlab__workflow_status",
+    "mcp__rlab__substep_details",
+    "mcp__rlab__commit_and_push",
 ];
 use crate::types::{Billing, Effort, Model, PermissionMode};
 
@@ -100,6 +110,9 @@ impl SessionConfig {
     /// prompts drops them.
     fn ask_rules(&self) -> Vec<&'static str> {
         let mut rules = vec![ASK_USER_TOOL];
+        // The lead's actions on other agents run in the studio, reached through the same
+        // prompt route as questions, so they work whatever the permission mode.
+        rules.extend(STUDIO_TOOLS);
         if self.permission_mode != PermissionMode::BypassPermissions {
             rules.extend(["Bash(rlab run --target:*)", "Bash(rlab budget:*)"]);
         }
@@ -310,11 +323,10 @@ mod tests {
         let settings: Value =
             serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
         assert!(settings.get("apiKeyHelper").is_none());
-        assert_eq!(settings["permissions"]["ask"][0], ASK_USER_TOOL);
-        assert_eq!(
-            settings["permissions"]["ask"][1],
-            "Bash(rlab run --target:*)"
-        );
+        let ask = settings["permissions"]["ask"].as_array().unwrap();
+        assert_eq!(ask[0], ASK_USER_TOOL);
+        assert!(ask.contains(&json!("Bash(rlab run --target:*)")));
+        assert!(ask.contains(&json!("mcp__rlab__message_substep")));
     }
 
     #[test]
@@ -328,7 +340,9 @@ mod tests {
         );
         let settings: Value =
             serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
-        assert_eq!(settings["permissions"]["ask"], json!([ASK_USER_TOOL]));
+        let ask = settings["permissions"]["ask"].as_array().unwrap();
+        assert_eq!(ask[0], ASK_USER_TOOL);
+        assert!(!ask.contains(&json!("Bash(rlab run --target:*)")));
     }
 
     #[test]

@@ -17,6 +17,7 @@ mod plan_review;
 mod question_popup;
 mod resume_banner;
 mod settings;
+mod substep_feed;
 mod tray;
 
 use gpui_kit::{
@@ -56,6 +57,7 @@ struct Studio {
     log_view: decision_log_view::DecisionLogView,
     question: question_popup::QuestionPopup,
     resume: resume_banner::ResumeBanner,
+    step_note: substep_feed::StepNote,
     menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
     /// Keeps menu actions routed to the studio when no input has focus.
     focus: FocusHandle,
@@ -145,6 +147,7 @@ impl Studio {
             log_view: decision_log_view::DecisionLogView::default(),
             question: question_popup::QuestionPopup::new(window, cx),
             resume: resume_banner::ResumeBanner::default(),
+            step_note: substep_feed::StepNote::new(window, cx),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
             tray_icon: None,
@@ -362,6 +365,7 @@ impl Studio {
                 if !step.summary.is_empty() {
                     pane = pane.child(div().text_sm().child(step.summary.clone()));
                 }
+                pane = pane.child(self.substep_feed(&view.card_id, cx));
             }
         }
         for node in &view.nodes {

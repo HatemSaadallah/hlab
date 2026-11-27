@@ -136,29 +136,48 @@ impl LiveSession {
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
         let planning = plan::is_planner(card);
+        let (permission, prompt) = if planning {
+            (PermissionMode::Plan, prompt::render_planning(card))
+        } else {
+            (choice.permission_mode, prompt::render(card, playbook))
+        };
+        Self::start_session(root, &card.meta.id, permission, prompt, choice, wake)
+    }
+
+    /// Start the project lead's session.
+    pub fn start_lead(
+        root: &Path,
+        choice: SessionChoice,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<LiveSession, String> {
+        let permission = choice.permission_mode;
+        let id = rlab_core::agent::LEAD_ID;
+        Self::start_session(root, id, permission, prompt::render_lead(), choice, wake)
+    }
+
+    fn start_session(
+        root: &Path,
+        agent_id: &str,
+        permission_mode: PermissionMode,
+        system_prompt: String,
+        choice: SessionChoice,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<LiveSession, String> {
         let (session_id, resume) =
-            registry::session_for(root, &card.meta.id).map_err(|err| err.to_string())?;
+            registry::session_for(root, agent_id).map_err(|err| err.to_string())?;
         let config = SessionConfig {
             claude: PathBuf::from("claude"),
             rlab: rlab_binary(),
             project: root.to_path_buf(),
-            card_id: card.meta.id.clone(),
+            card_id: agent_id.to_string(),
             session_id,
             resume,
             model: choice.model,
             effort: choice.effort,
-            permission_mode: if planning {
-                PermissionMode::Plan
-            } else {
-                choice.permission_mode
-            },
+            permission_mode,
             backend: choice.backend,
             mcp_servers: choice.mcp_servers,
-            system_prompt: if planning {
-                prompt::render_planning(card)
-            } else {
-                prompt::render(card, playbook)
-            },
+            system_prompt,
         };
         let session = AgentSession::spawn(&config, wake)
             .map_err(|err| format!("cannot start claude: {err}"))?;
@@ -168,7 +187,7 @@ impl LiveSession {
             "Started a new session for this card."
         };
         Ok(LiveSession {
-            card_id: card.meta.id.clone(),
+            card_id: agent_id.to_string(),
             config,
             session: Some(session),
             chat: vec![ChatItem::Notice {
@@ -189,6 +208,10 @@ impl LiveSession {
 
     pub fn running(&self) -> bool {
         self.session.is_some()
+    }
+
+    pub(crate) fn session_mut(&mut self) -> Option<&mut AgentSession> {
+        self.session.as_mut()
     }
 
     /// Restart the process on the same conversation, e.g. with another model or backend.
