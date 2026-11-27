@@ -75,8 +75,7 @@ pub struct ProjectChecks {
 impl ProjectChecks {
     pub fn load(root: &Path) -> Result<ProjectChecks> {
         let path = root.join("research").join("rlab.toml");
-        let mut checks =
-            crate::util::fs::read_toml(&path)?.unwrap_or_else(|| ProjectChecks::default());
+        let mut checks = crate::util::fs::read_toml(&path)?.unwrap_or_else(ProjectChecks::default);
         if checks.checkers.is_empty() {
             checks
                 .checkers
@@ -127,7 +126,7 @@ pub fn with_primary_checker(
         .as_table_mut()
         .ok_or_else(|| "[checkers] must be a TOML table.".to_string())?;
     if !checkers.contains_key(name) {
-        checkers.insert(name, toml_edit::table().into());
+        checkers.insert(name, toml_edit::table());
     }
     let checker = checkers
         .get_mut(name)

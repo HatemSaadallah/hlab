@@ -194,7 +194,7 @@ impl Studio {
                     .workspace
                     .workflow
                     .as_ref()
-                    .map_or(true, |workflow| card.meta.id != workflow.id)
+                    .is_none_or(|workflow| card.meta.id != workflow.id)
         }) {
             let id = card.meta.id.clone();
             let selected = self.workspace.selection.card.as_ref() == Some(&id);

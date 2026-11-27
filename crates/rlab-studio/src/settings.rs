@@ -21,7 +21,7 @@ use rlab_core::{
     agent::Usage,
     checker::config::ProjectChecks,
     project::settings::{AgentPrefs, AgentSettings},
-    types::CheckerBackend,
+    types::{CheckerBackend, Effort, Model, PermissionMode},
 };
 use serde_json::{Value, json};
 
@@ -180,7 +180,7 @@ impl SettingsPanel {
     }
 
     fn sync_inputs(&mut self, window: &mut Window, cx: &mut Context<Studio>) {
-        let model = self.shared.model.clone();
+        let model = self.shared.model.as_str().to_string();
         self.model.update(cx, |state, cx| {
             state.set_value(model, window, cx);
         });
@@ -250,17 +250,12 @@ impl SettingsPanel {
             ));
 
         let mut models = div().h_flex().gap_2().flex_wrap();
-        for (model, label) in [
-            ("default", "Default"),
-            ("fable", "Fable"),
-            ("opus", "Opus"),
-            ("sonnet", "Sonnet"),
-            ("haiku", "Haiku"),
-        ] {
-            let selected = self.model.read(cx).value() == model;
-            let button = Button::new(SharedString::from(format!("model-{model}"))).label(label);
+        for choice in Model::CHOICES {
+            let model = choice.as_str().to_string();
+            let selected = self.model.read(cx).value() == model.as_str();
+            let button =
+                Button::new(SharedString::from(format!("model-{model}"))).label(choice.label());
             let button = if selected { button.primary() } else { button };
-            let model = model.to_string();
             models = models.child(button.on_click(cx.listener(move |studio, _, window, cx| {
                 studio.settings.model.update(cx, |state, cx| {
                     state.set_value(model.clone(), window, cx);
@@ -292,13 +287,13 @@ impl SettingsPanel {
             });
 
         let mut effort = div().h_flex().gap_2().flex_wrap();
-        for value in ["default", "low", "medium", "high", "xhigh", "max"] {
+        for value in Effort::ALL {
             let selected = self.shared.effort == value;
-            let button = Button::new(SharedString::from(format!("effort-{value}"))).label(value);
+            let button = Button::new(SharedString::from(format!("effort-{}", value.as_str())))
+                .label(value.label());
             let button = if selected { button.primary() } else { button };
-            let value = value.to_string();
             effort = effort.child(button.on_click(cx.listener(move |studio, _, _, cx| {
-                studio.settings.shared.effort = value.clone();
+                studio.settings.shared.effort = value;
                 cx.notify();
             })));
         }
@@ -310,18 +305,14 @@ impl SettingsPanel {
             ));
 
         let mut permissions = div().h_flex().gap_2().flex_wrap();
-        for (mode, label) in [
-            ("acceptEdits", "Accept edits"),
-            ("default", "Ask before edits"),
-            ("plan", "Read-only plan"),
-        ] {
+        for mode in PermissionMode::ALL {
             let selected = self.shared.permission_mode == mode;
-            let button = Button::new(SharedString::from(format!("permission-{mode}"))).label(label);
+            let button = Button::new(SharedString::from(format!("permission-{}", mode.flag())))
+                .label(mode.label());
             let button = if selected { button.primary() } else { button };
-            let mode = mode.to_string();
             permissions =
                 permissions.child(button.on_click(cx.listener(move |studio, _, _, cx| {
-                    studio.settings.shared.permission_mode = mode.clone();
+                    studio.settings.shared.permission_mode = mode;
                     cx.notify();
                 })));
         }
@@ -702,7 +693,7 @@ impl SettingsPanel {
         }
 
         let mut shared = self.shared.clone();
-        shared.model = model;
+        shared.model = Model::parse(&model);
         if let Err(err) = rlab_core::project::settings::save_agents(root, &shared) {
             self.message = Some((err.to_string(), true));
             cx.notify();

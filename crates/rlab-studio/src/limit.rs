@@ -7,8 +7,9 @@ use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::component::*;
 use gpui_kit::*;
 use rlab_app::agents::live::{LiveSession, unix_now};
-use rlab_app::agents::{AgentCommand, EFFORTS, MODELS, api_key};
+use rlab_app::agents::{AgentCommand, api_key};
 use rlab_core::agent::Usage;
+use rlab_core::types::{Effort, Model};
 
 use crate::Studio;
 
@@ -74,18 +75,18 @@ pub fn usage_meters(usage: &Usage, cx: &App) -> Div {
                 .child("Usage limits have not been reported yet."),
         );
     }
-    if usage.resets_at > 0 {
-        if let Some(local_time) = rlab_app::time::local_clock(usage.resets_at) {
-            row = row.child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(format!(
-                        "resets at {local_time} (in {})",
-                        countdown(usage.resets_at)
-                    )),
-            );
-        }
+    if usage.resets_at > 0
+        && let Some(local_time) = rlab_app::time::local_clock(usage.resets_at)
+    {
+        row = row.child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(format!(
+                    "resets at {local_time} (in {})",
+                    countdown(usage.resets_at)
+                )),
+        );
     }
     row
 }
@@ -93,27 +94,27 @@ pub fn usage_meters(usage: &Usage, cx: &App) -> Div {
 impl Studio {
     /// Buttons that switch the running session to another model or effort.
     pub fn session_choices(&self, card: &str, live: &LiveSession, cx: &mut Context<Self>) -> Div {
-        let current_model = live.config.model.as_deref().unwrap_or(MODELS[0]);
-        let current_effort = live.config.effort.as_deref().unwrap_or(EFFORTS[0]);
         let mut models = div().h_flex().gap_1().flex_wrap().text_xs().child("Model");
-        for model in MODELS {
+        for model in Model::CHOICES {
+            let selected = model == live.config.model;
+            let id = format!("model-{}", model.as_str());
             models = models.child(self.choice_button(
                 card,
-                "model",
-                model,
-                model == current_model,
-                AgentCommand::SwitchModel,
+                id,
+                model.label().to_string(),
+                selected,
+                AgentCommand::SwitchModel(model),
                 cx,
             ));
         }
         let mut efforts = div().h_flex().gap_1().flex_wrap().text_xs().child("Effort");
-        for effort in EFFORTS {
+        for effort in Effort::ALL {
             efforts = efforts.child(self.choice_button(
                 card,
-                "effort",
-                effort,
-                effort == current_effort,
-                AgentCommand::SwitchEffort,
+                format!("effort-{}", effort.as_str()),
+                effort.label().to_string(),
+                effort == live.config.effort,
+                AgentCommand::SwitchEffort(effort),
                 cx,
             ));
         }
@@ -123,21 +124,19 @@ impl Studio {
     fn choice_button(
         &self,
         card: &str,
-        group: &str,
-        value: &'static str,
+        id: String,
+        label: String,
         selected: bool,
-        command: fn(String) -> AgentCommand,
+        command: AgentCommand,
         cx: &mut Context<Self>,
     ) -> Button {
         let card = card.to_owned();
-        let button = Button::new(SharedString::from(format!("{group}-{value}")))
-            .small()
-            .label(value);
+        let button = Button::new(SharedString::from(id)).small().label(label);
         if selected {
             return button.primary();
         }
         button.on_click(cx.listener(move |studio, _, _, cx| {
-            studio.workspace.command(&card, command(value.to_owned()));
+            studio.workspace.command(&card, command.clone());
             cx.notify();
         }))
     }

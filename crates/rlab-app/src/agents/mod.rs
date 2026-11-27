@@ -14,17 +14,15 @@ use crate::Waker;
 use live::{LiveSession, SessionChoice};
 use rlab_core::types::Billing;
 use rlab_core::types::Status;
+use rlab_core::types::{Effort, Model};
 
 const KICKOFF: &str = "Begin work on this card from its current step.";
 const CONTINUE: &str = "Continue where you left off.";
 /// Margin after the reported reset time before resuming.
 const SNOOZE_MARGIN_SECS: u64 = 60;
 
-/// Models offered in pickers. `default` lets Claude Code choose.
-pub const MODELS: [&str; 5] = ["default", "fable", "opus", "sonnet", "haiku"];
-pub const EFFORTS: [&str; 6] = ["default", "low", "medium", "high", "xhigh", "max"];
-
 /// Something the researcher asked the card's agent to do.
+#[derive(Clone)]
 pub enum AgentCommand {
     Start,
     /// Start with the researcher's own first instruction.
@@ -39,8 +37,8 @@ pub enum AgentCommand {
         allow: bool,
         answer: Option<String>,
     },
-    SwitchModel(String),
-    SwitchEffort(String),
+    SwitchModel(Model),
+    SwitchEffort(Effort),
     UseApi {
         key: String,
         key_command: String,
@@ -77,11 +75,7 @@ pub struct Agents {
     /// First instructions for cards whose agent is about to start.
     pub first_prompts: HashMap<String, String>,
     /// A model chosen in the panel for new sessions, overriding the project setting.
-    pub panel_model: Option<String>,
-}
-
-fn explicit(choice: &str) -> Option<String> {
-    (choice != MODELS[0] && !choice.is_empty()).then(|| choice.to_string())
+    pub panel_model: Option<Model>,
 }
 
 impl Agents {
@@ -149,11 +143,11 @@ impl Agents {
                 }
             }
             AgentCommand::SwitchModel(model) => {
-                live.config.model = explicit(&model);
+                live.config.model = model;
                 restart_and_continue(live, ctx);
             }
             AgentCommand::SwitchEffort(effort) => {
-                live.config.effort = explicit(&effort);
+                live.config.effort = effort;
                 restart_and_continue(live, ctx);
             }
             AgentCommand::UseApi { key, key_command } => use_api(live, &key, &key_command, ctx),
@@ -236,7 +230,7 @@ impl Agents {
         };
         let shared = rlab_core::project::settings::load(ctx.root).unwrap_or_default();
         let personal = rlab_core::project::settings::load_prefs();
-        let choice = SessionChoice::from_settings(&shared, &personal, self.panel_model.as_deref());
+        let choice = SessionChoice::from_settings(&shared, &personal, self.panel_model.clone());
         let mut live = match LiveSession::start(ctx.root, card, &playbook, choice, ctx.wake()) {
             Ok(live) => live,
             Err(err) => return Some(err),

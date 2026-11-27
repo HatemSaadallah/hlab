@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use super::protocol::{self, AgentEvent};
-use crate::types::Billing;
+use crate::types::{Billing, Effort, Model, PermissionMode};
 
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
@@ -21,11 +21,9 @@ pub struct SessionConfig {
     pub card_id: String,
     pub session_id: String,
     pub resume: bool,
-    pub model: Option<String>,
-    /// Claude Code `--effort` level; `None` uses Claude Code's default.
-    pub effort: Option<String>,
-    /// Claude Code permission mode (acceptEdits, default, plan).
-    pub permission_mode: String,
+    pub model: Model,
+    pub effort: Effort,
+    pub permission_mode: PermissionMode,
     pub backend: Billing,
     pub mcp_servers: BTreeMap<String, Value>,
     pub system_prompt: String,
@@ -48,7 +46,7 @@ impl SessionConfig {
         .to_vec();
         args.extend([
             "--permission-mode".to_string(),
-            self.permission_mode.clone(),
+            self.permission_mode.flag().to_string(),
         ]);
         let session_flag = if self.resume {
             "--resume"
@@ -73,11 +71,11 @@ impl SessionConfig {
             "--append-system-prompt".to_string(),
             self.system_prompt.clone(),
         ]);
-        if let Some(model) = &self.model {
-            args.extend(["--model".to_string(), model.clone()]);
+        if let Some(model) = self.model.flag() {
+            args.extend(["--model".to_string(), model.to_string()]);
         }
-        if let Some(effort) = &self.effort {
-            args.extend(["--effort".to_string(), effort.clone()]);
+        if let Some(effort) = self.effort.flag() {
+            args.extend(["--effort".to_string(), effort.to_string()]);
         }
         if let Billing::Api { key_command } = &self.backend {
             settings["apiKeyHelper"] = json!(key_command);
@@ -259,9 +257,9 @@ mod tests {
             card_id: "e0001".into(),
             session_id: "abc".into(),
             resume,
-            model: Some("sonnet".into()),
-            effort: Some("high".into()),
-            permission_mode: "acceptEdits".into(),
+            model: Model::Sonnet,
+            effort: Effort::High,
+            permission_mode: PermissionMode::AcceptEdits,
             backend,
             mcp_servers: BTreeMap::new(),
             system_prompt: "contract".into(),

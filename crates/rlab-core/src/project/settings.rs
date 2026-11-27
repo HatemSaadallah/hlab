@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, path::Path};
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
+use crate::types::{Effort, Model, PermissionMode};
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AgentSettings {
@@ -12,14 +13,14 @@ pub struct AgentSettings {
     #[serde(default = "default_max_sessions")]
     pub max_sessions: usize,
     /// Model for new sessions: a Claude Code alias such as `fable`, or a model ID.
-    #[serde(default = "default_model")]
-    pub model: String,
-    /// Claude Code effort level for new sessions, or `default`.
-    #[serde(default = "default_model")]
-    pub effort: String,
+    #[serde(default)]
+    pub model: Model,
+    /// Claude Code effort level for new sessions.
+    #[serde(default)]
+    pub effort: Effort,
     /// Claude Code permission mode for new sessions.
-    #[serde(default = "default_permission_mode")]
-    pub permission_mode: String,
+    #[serde(default)]
+    pub permission_mode: PermissionMode,
     /// Bill sessions to an API key. The key itself is personal and never in the project.
     #[serde(default)]
     pub use_api_key: bool,
@@ -29,17 +30,13 @@ fn default_max_sessions() -> usize {
     2
 }
 
-fn default_model() -> String {
-    "default".to_string()
-}
-
 impl Default for AgentSettings {
     fn default() -> Self {
         AgentSettings {
             max_sessions: default_max_sessions(),
-            model: default_model(),
-            effort: default_model(),
-            permission_mode: default_permission_mode(),
+            model: Model::Default,
+            effort: Effort::Default,
+            permission_mode: PermissionMode::AcceptEdits,
             use_api_key: false,
         }
     }
@@ -115,15 +112,12 @@ pub fn with_project_name(text: &str, name: &str) -> std::result::Result<String, 
 /// `~/.config/rlab/agent.json`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
 pub struct AgentPrefs {
-    /// `default`, an alias (`fable`, `opus`, `sonnet`, `haiku`) or a full model id.
-    #[serde(default = "default_model")]
-    pub model: String,
-    /// `default`, or a Claude Code effort level: low, medium, high, xhigh, max.
-    #[serde(default = "default_model")]
-    pub effort: String,
-    /// Claude Code permission mode: acceptEdits, default or plan.
-    #[serde(default = "default_permission_mode")]
-    pub permission_mode: String,
+    #[serde(default)]
+    pub model: Model,
+    #[serde(default)]
+    pub effort: Effort,
+    #[serde(default)]
+    pub permission_mode: PermissionMode,
     /// Bill new sessions to an API key instead of the subscription.
     #[serde(default)]
     pub use_api_key: bool,
@@ -135,16 +129,12 @@ pub struct AgentPrefs {
     pub mcp_servers: BTreeMap<String, serde_json::Value>,
 }
 
-fn default_permission_mode() -> String {
-    "acceptEdits".to_string()
-}
-
 impl Default for AgentPrefs {
     fn default() -> Self {
         AgentPrefs {
-            model: default_model(),
-            effort: default_model(),
-            permission_mode: default_permission_mode(),
+            model: Model::Default,
+            effort: Effort::Default,
+            permission_mode: PermissionMode::AcceptEdits,
             use_api_key: false,
             api_key_command: String::new(),
             mcp_servers: BTreeMap::new(),
@@ -189,7 +179,7 @@ pub fn save_agents(root: &Path, agents: &AgentSettings) -> Result<()> {
     table["max_sessions"] = toml_edit::value(agents.max_sessions as i64);
     table["model"] = toml_edit::value(agents.model.as_str());
     table["effort"] = toml_edit::value(agents.effort.as_str());
-    table["permission_mode"] = toml_edit::value(agents.permission_mode.as_str());
+    table["permission_mode"] = toml_edit::value(agents.permission_mode.flag());
     table["use_api_key"] = toml_edit::value(agents.use_api_key);
     crate::util::fs::write_atomic(&path, document.to_string())
 }
@@ -206,8 +196,8 @@ mod tests {
             "# my notes\n[check]\npolicy = \"all\" # keep\n\n[agents]\nmax_sessions = 2\n";
         std::fs::write(dir.path().join("research/rlab.toml"), original).unwrap();
         let agents = AgentSettings {
-            model: "opus".into(),
-            effort: "high".into(),
+            model: Model::Opus,
+            effort: Effort::High,
             ..AgentSettings::default()
         };
         save_agents(dir.path(), &agents).unwrap();

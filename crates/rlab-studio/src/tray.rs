@@ -39,10 +39,10 @@ pub fn create(actions: Sender<TrayAction>) -> Result<TrayIcon, String> {
                 } else {
                     None
                 };
-                if let Some(action) = action {
-                    if menu_actions.send_blocking(action).is_err() {
-                        break;
-                    }
+                if let Some(action) = action
+                    && menu_actions.send_blocking(action).is_err()
+                {
+                    break;
                 }
             }
         })
@@ -59,10 +59,9 @@ pub fn create(actions: Sender<TrayAction>) -> Result<TrayIcon, String> {
                         button: tray_icon::MouseButton::Left,
                         ..
                     }
-                ) {
-                    if icon_actions.send_blocking(TrayAction::Show).is_err() {
-                        break;
-                    }
+                ) && icon_actions.send_blocking(TrayAction::Show).is_err()
+                {
+                    break;
                 }
             }
         })

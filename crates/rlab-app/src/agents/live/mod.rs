@@ -12,7 +12,7 @@ use rlab_core::project::card::Card;
 use rlab_core::project::plan;
 use rlab_core::project::playbook::Playbook;
 use rlab_core::project::trace::{self, TraceEvent, TraceKind};
-use rlab_core::types::Billing;
+use rlab_core::types::{Billing, Effort, Model, PermissionMode};
 use serde_json::Value;
 
 pub const ASK_TOOL: &str = "mcp__rlab__ask_user";
@@ -92,9 +92,9 @@ pub fn rlab_binary() -> PathBuf {
 
 /// How a new session runs: model, effort, permissions and billing.
 pub struct SessionChoice {
-    pub model: Option<String>,
-    pub effort: Option<String>,
-    pub permission_mode: String,
+    pub model: Model,
+    pub effort: Effort,
+    pub permission_mode: PermissionMode,
     pub backend: Billing,
     pub mcp_servers: BTreeMap<String, Value>,
 }
@@ -105,10 +105,8 @@ impl SessionChoice {
     pub fn from_settings(
         shared: &rlab_core::project::settings::AgentSettings,
         personal: &rlab_core::project::settings::AgentPrefs,
-        model_override: Option<&str>,
+        model_override: Option<Model>,
     ) -> SessionChoice {
-        let explicit =
-            |value: &str| (value != "default" && !value.is_empty()).then(|| value.to_string());
         let backend = if shared.use_api_key && !personal.api_key_command.is_empty() {
             Billing::Api {
                 key_command: personal.api_key_command.clone(),
@@ -118,10 +116,10 @@ impl SessionChoice {
         };
         SessionChoice {
             model: model_override
-                .and_then(explicit)
-                .or_else(|| explicit(&shared.model)),
-            effort: explicit(&shared.effort),
-            permission_mode: shared.permission_mode.clone(),
+                .filter(|model| *model != Model::Default)
+                .unwrap_or_else(|| shared.model.clone()),
+            effort: shared.effort,
+            permission_mode: shared.permission_mode,
             backend,
             mcp_servers: personal.mcp_servers.clone(),
         }
@@ -149,7 +147,7 @@ impl LiveSession {
             model: choice.model,
             effort: choice.effort,
             permission_mode: if planning {
-                "plan".to_string()
+                PermissionMode::Plan
             } else {
                 choice.permission_mode
             },
