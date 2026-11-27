@@ -29,6 +29,16 @@ pub(super) struct CreateForm {
 }
 
 impl CreateForm {
+    /// Show the new-project form (File > New Project).
+    pub(super) fn show_new_project(&mut self) {
+        self.mode = Form::Project;
+    }
+
+    /// Show the plan-from-prompt page (Workflow > New Plan from Prompt).
+    pub(super) fn show_prompt(&mut self) {
+        self.mode = Form::Prompt;
+    }
+
     pub(super) fn new(window: &mut Window, cx: &mut Context<Studio>) -> Self {
         Self {
             mode: Form::Closed,
@@ -45,11 +55,7 @@ impl CreateForm {
 
 impl Studio {
     pub(super) fn create_controls(&self, cx: &mut Context<Self>) -> Div {
-        let controls =
-            div()
-                .h_flex()
-                .gap_2()
-                .child(self.form_button(Form::Project, "New project", cx));
+        let controls = div().h_flex().gap_2();
         if self.workspace.has_project() && !self.empty_project() {
             controls.child(
                 Button::new("plan-from-prompt")

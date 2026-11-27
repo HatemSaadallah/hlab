@@ -9,6 +9,7 @@ mod create;
 mod graph;
 mod inspect;
 mod limit;
+mod menus;
 mod pickers;
 mod plan_review;
 mod settings;
@@ -47,6 +48,9 @@ struct Studio {
     limit: LimitForm,
     review: plan_review::PlanReview,
     graph_view: graph::GraphView,
+    menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
+    /// Keeps menu actions routed to the studio when no input has focus.
+    focus: FocusHandle,
     tray_icon: Option<tray_icon::TrayIcon>,
     chat_scroll: ScrollHandle,
     /// Chat length when last drawn, to follow new messages.
@@ -129,6 +133,8 @@ impl Studio {
             limit: LimitForm::new(window, cx),
             review: plan_review::PlanReview::new(window, cx),
             graph_view: graph::GraphView::default(),
+            menu_bar: menus::install(cx),
+            focus: cx.focus_handle(),
             tray_icon: None,
             chat_scroll: ScrollHandle::new(),
             chat_seen: (None, 0),
@@ -441,28 +447,8 @@ impl Studio {
             .border_b_1()
             .border_color(border)
             .child(div().text_lg().text_color(primary).child("rlab"))
+            .child(self.menu_bar.clone())
             .child(project_name)
-            .child(
-                Button::new("open")
-                    .label("Open project")
-                    .on_click(cx.listener(|_, _, window, cx| {
-                        pickers::pick(
-                            window,
-                            cx,
-                            pickers::Pick::Folder,
-                            "Open project",
-                            |studio, mut folders, window, cx| {
-                                let Some(folder) = folders.pop() else {
-                                    return;
-                                };
-                                studio.workspace.handle(projects::request_for(folder));
-                                studio
-                                    .composer
-                                    .update(cx, |input, cx| input.set_value("", window, cx));
-                            },
-                        );
-                    })),
-            )
             .child(self.create_controls(cx))
             .child(div().flex_1())
             .child(crate::activity::top_bar_status(&self.workspace.agents, cx))
@@ -533,9 +519,9 @@ impl Render for Studio {
                 .child(agent)
                 .into_any_element()
         };
-        let mut layout = div()
-            .size_full()
-            .v_flex()
+        let root = div().size_full().v_flex().track_focus(&self.focus);
+        let mut layout = self
+            .menu_actions(root, cx)
             .bg(background)
             .text_color(foreground)
             .on_action(cx.listener(|this, _: &IncreaseFont, _, cx| {
