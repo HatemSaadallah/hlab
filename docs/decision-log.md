@@ -74,6 +74,18 @@ changes; distinguish confirmed requirements from assumptions.
 - **Pickers never block the window (2026-11-27):** file and folder dialogs use the
   desktop portal through GPUI and answer asynchronously.
 
+- **Workflow graph (2026-11-27):** the approved workflow and the plan under review are
+  drawn as a dependency graph (columns by depth, a colour per major step, live status per
+  substep); clicking a node opens the substep, or selects it for a note during review.
+- **Skip-all-prompts mode (2026-11-27):** a fourth permission mode runs agents with
+  `bypassPermissions`, chosen for the neuroscience project. Questions to the researcher
+  still arrive (an ask rule keeps `ask_user` routed in every mode); the remote-run and
+  budget approvals are dropped in this mode only.
+- **Brand and releases (2026-11-27):** the rlab logo lives in `assets/brand/`. Linux,
+  macOS (Apple silicon `.dmg`, unsigned) and Windows (installer and zip) packages are
+  built by `.github/workflows/release.yml` on version tags and published as GitHub
+  Releases; ordinary pushes run nothing, to save Actions minutes.
+
 ## Working agreements
 
 - While another agent (Copilot or Codex) is editing the tree, Claude reviews read-only and
