@@ -16,6 +16,32 @@ pub enum TrayAction {
     Quit,
 }
 
+/// Whether the desktop shows tray icons. On Linux that needs a StatusNotifier host;
+/// stock GNOME has none until the AppIndicator extension is enabled.
+#[cfg(target_os = "linux")]
+pub fn host_available() -> bool {
+    let reply = std::process::Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.NameHasOwner",
+            "org.kde.StatusNotifierWatcher",
+        ])
+        .output();
+    reply.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("true"))
+}
+
+/// macOS and Windows always show tray icons.
+#[cfg(not(target_os = "linux"))]
+pub fn host_available() -> bool {
+    true
+}
+
 pub fn create(actions: Sender<TrayAction>) -> Result<TrayIcon, String> {
     let show = MenuItem::with_id("show-rlab", "Show rlab", true, None);
     let quit = MenuItem::with_id("quit-rlab", "Quit", true, None);

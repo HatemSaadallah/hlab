@@ -17,6 +17,65 @@ const COLUMN_GAP: f32 = 52.;
 const ROW_GAP: f32 = 16.;
 const PADDING: f32 = 20.;
 
+/// Taller graphs scroll, and can be dragged, inside this height.
+const GRAPH_MAX_HEIGHT: f32 = 460.;
+/// Moving less than this between press and release is a click, not a drag.
+const DRAG_THRESHOLD: f32 = 4.;
+
+/// Scroll position and drag-to-pan state of the graph.
+#[derive(Default)]
+pub struct GraphView {
+    pub scroll: ScrollHandle,
+    pan: Option<Pan>,
+}
+
+struct Pan {
+    start: Point<Pixels>,
+    offset: Point<Pixels>,
+    moved: bool,
+}
+
+impl GraphView {
+    fn start_pan(&mut self, position: Point<Pixels>) {
+        self.pan = Some(Pan {
+            start: position,
+            offset: self.scroll.offset(),
+            moved: false,
+        });
+    }
+
+    /// Follow the pointer while the button is held. Returns whether the view moved.
+    fn pan_to(&mut self, event: &MouseMoveEvent) -> bool {
+        let Some(pan) = &mut self.pan else {
+            return false;
+        };
+        if event.pressed_button != Some(MouseButton::Left) {
+            self.pan = None;
+            return false;
+        }
+        let delta = event.position - pan.start;
+        if delta.x.abs() + delta.y.abs() > px(DRAG_THRESHOLD) {
+            pan.moved = true;
+        }
+        if !pan.moved {
+            return false;
+        }
+        // Offsets grow negative as the content scrolls; keep them inside the content.
+        let max = self.scroll.max_offset();
+        let wanted = pan.offset + delta;
+        self.scroll.set_offset(point(
+            wanted.x.clamp(-max.x, px(0.)),
+            wanted.y.clamp(-max.y, px(0.)),
+        ));
+        true
+    }
+
+    /// Whether the current press turned into a drag, so it must not count as a click.
+    fn dragged(&self) -> bool {
+        self.pan.as_ref().is_some_and(|pan| pan.moved)
+    }
+}
+
 /// Hues for major steps, in plan order.
 const MAJOR_HUES: [f32; 8] = [0.53, 0.08, 0.76, 0.36, 0.94, 0.15, 0.62, 0.45];
 
@@ -96,11 +155,36 @@ impl Studio {
         div().v_flex().gap_2().child(legend(proposal, cx)).child(
             div()
                 .id(SharedString::from(id.to_string()))
-                .overflow_x_scroll()
+                .max_h(px(GRAPH_MAX_HEIGHT))
+                .overflow_scroll()
+                .track_scroll(&self.graph_view.scroll)
                 .rounded_lg()
                 .border_1()
                 .border_color(cx.theme().border)
                 .bg(cx.theme().background)
+                .cursor(if self.graph_view.dragged() {
+                    CursorStyle::ClosedHand
+                } else {
+                    CursorStyle::OpenHand
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|studio, event: &MouseDownEvent, _, _| {
+                        studio.graph_view.start_pan(event.position);
+                    }),
+                )
+                .on_mouse_move(cx.listener(|studio, event: &MouseMoveEvent, _, cx| {
+                    if studio.graph_view.pan_to(event) {
+                        cx.notify();
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|studio, _, _, cx| {
+                        studio.graph_view.pan = None;
+                        cx.notify();
+                    }),
+                )
                 .child(canvas_area),
         )
     }
@@ -165,6 +249,9 @@ impl Studio {
                     .child(status_row),
             )
             .on_click(cx.listener(move |studio, _, window, cx| {
+                if studio.graph_view.dragged() {
+                    return;
+                }
                 on_click(studio, &id, window, cx);
                 cx.notify();
             }))

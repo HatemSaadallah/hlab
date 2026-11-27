@@ -46,6 +46,7 @@ struct Studio {
     inspector: Inspector,
     limit: LimitForm,
     review: plan_review::PlanReview,
+    graph_view: graph::GraphView,
     tray_icon: Option<tray_icon::TrayIcon>,
     chat_scroll: ScrollHandle,
     /// Chat length when last drawn, to follow new messages.
@@ -127,6 +128,7 @@ impl Studio {
             inspector: Inspector::default(),
             limit: LimitForm::new(window, cx),
             review: plan_review::PlanReview::new(window, cx),
+            graph_view: graph::GraphView::default(),
             tray_icon: None,
             chat_scroll: ScrollHandle::new(),
             chat_seen: (None, 0),
@@ -483,9 +485,10 @@ impl Studio {
                 Button::new("close-app")
                     .label("×")
                     .tooltip(if self.tray_icon.is_some() {
-                        "Minimize to tray"
+                        "Keep running in the tray (quit from the tray menu)"
                     } else {
-                        "Quit rlab"
+                        "Quit rlab. This desktop shows no tray icons; on GNOME, enable the \
+                         AppIndicator extension to keep rlab running in the tray."
                     })
                     .on_click(cx.listener(|studio, _, window, cx| {
                         if studio.tray_icon.is_some() {
@@ -615,22 +618,33 @@ fn main() {
             })
             .expect("failed to open studio window");
             let (tray_actions, actions) = async_channel::bounded(16);
-            match tray::create(tray_actions) {
+            let tray = if tray::host_available() {
+                tray::create(tray_actions)
+            } else {
+                Err("this desktop shows no tray icons".to_string())
+            };
+            match tray {
                 Ok(icon) => {
                     studio.update(cx, |studio, cx| {
                         studio.tray_icon = Some(icon);
                         cx.notify();
                     });
                 }
-                Err(error) => {
-                    studio.update(cx, |studio, cx| {
-                        studio.workspace.error = Some(format!(
-                            "Tray icon unavailable; closing will quit rlab: {error}"
-                        ));
-                        cx.notify();
-                    });
-                }
+                // Without a tray, closing quits as usual: hiding the window would leave
+                // no way back to it. The close button's tooltip says how to get a tray.
+                Err(error) => eprintln!("rlab runs without a tray icon: {error}"),
             }
+            // With a tray, closing the window keeps rlab running there; Quit is in the
+            // tray menu.
+            let keep_in_tray = studio.read(cx).tray_icon.is_some();
+            let _ = window_handle.update(cx, |_, window, cx| {
+                window.on_window_should_close(cx, move |window, _| {
+                    if keep_in_tray {
+                        window.minimize_window();
+                    }
+                    !keep_in_tray
+                });
+            });
             cx.spawn(async move |cx| {
                 while let Ok(action) = actions.recv().await {
                     match action {
