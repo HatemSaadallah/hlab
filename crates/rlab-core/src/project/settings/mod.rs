@@ -1,6 +1,16 @@
-//! Studio settings from `research/rlab.toml` (`[agents]`).
+//! Studio settings from `.rlab/rlab.toml` (`[agents]`, `[git]`), the researcher's
+//! personal preferences (`prefs`), and writing single tables back (`save`).
 
-use std::{collections::BTreeMap, path::Path};
+mod prefs;
+mod save;
+
+pub use prefs::{AgentPrefs, load_prefs, prefs_path, save_prefs};
+pub use save::{
+    save_agents, save_checks_enabled, save_git, save_lead_models, save_substep_backend,
+};
+
+use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde::Deserialize;
 
@@ -36,15 +46,52 @@ pub struct AgentSettings {
     /// Bill sessions to an API key. The key itself is personal and never in the project.
     #[serde(default)]
     pub use_api_key: bool,
+    /// The project lead's own models (`[agents.lead]`); unset ones use the work models.
+    #[serde(default)]
+    pub lead: LeadModels,
+}
+
+/// Models for the project lead, one per backend, so changing the lead's model does not
+/// change the model substeps run on.
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
+pub struct LeadModels {
+    #[serde(default)]
+    pub model: Option<Model>,
+    #[serde(default)]
+    pub codex_model: Option<String>,
+    #[serde(default)]
+    pub agy_model: Option<String>,
 }
 
 impl AgentSettings {
     /// The backend configured for `card_id`, honouring any per-substep override.
     pub fn backend_for(&self, card_id: &str) -> AgentBackend {
-        self.substeps
-            .get(card_id)
-            .copied()
-            .unwrap_or(self.runs_on)
+        self.substeps.get(card_id).copied().unwrap_or(self.runs_on)
+    }
+
+    /// The Claude model for `agent_id`: the lead's own model for the lead, else the
+    /// shared work model.
+    pub fn claude_model_for(&self, agent_id: &str) -> Model {
+        let lead = (agent_id == crate::agent::LEAD_ID)
+            .then(|| self.lead.model.clone())
+            .flatten();
+        lead.unwrap_or_else(|| self.model.clone())
+    }
+
+    /// The Codex model id for `agent_id`, if one is set (blank means the account default).
+    pub fn codex_model_for(&self, agent_id: &str) -> Option<String> {
+        let lead = (agent_id == crate::agent::LEAD_ID)
+            .then(|| self.lead.codex_model.clone())
+            .flatten();
+        lead.or_else(|| self.codex_model.clone())
+    }
+
+    /// The AGY model id for `agent_id`, if one is set (blank means AGY's default).
+    pub fn agy_model_for(&self, agent_id: &str) -> Option<String> {
+        let lead = (agent_id == crate::agent::LEAD_ID)
+            .then(|| self.lead.agy_model.clone())
+            .flatten();
+        lead.or_else(|| self.agy_model.clone())
     }
 }
 
@@ -64,6 +111,7 @@ impl Default for AgentSettings {
             effort: Effort::Default,
             permission_mode: PermissionMode::AcceptEdits,
             use_api_key: false,
+            lead: LeadModels::default(),
         }
     }
 }
@@ -76,7 +124,7 @@ struct File {
     git: GitSettings,
 }
 
-/// `[git]` in `research/rlab.toml`: what rlab commits and pushes on its own.
+/// `[git]` in `.rlab/rlab.toml`: what rlab commits and pushes on its own.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct GitSettings {
     /// Commit a substep's files when it passes its check.
@@ -134,7 +182,7 @@ pub fn project_name(root: &Path) -> Result<Option<String>> {
     };
     let Some(project) = project.as_table() else {
         return Err(Error::Config(
-            "[project] in research/rlab.toml must be a table".into(),
+            "[project] in .rlab/rlab.toml must be a table".into(),
         ));
     };
     let Some(name) = project.get("name") else {
@@ -142,7 +190,7 @@ pub fn project_name(root: &Path) -> Result<Option<String>> {
     };
     let Some(name) = name.as_str() else {
         return Err(Error::Config(
-            "[project].name in research/rlab.toml must be a string".into(),
+            "[project].name in .rlab/rlab.toml must be a string".into(),
         ));
     };
     let name = name.trim();
@@ -167,205 +215,9 @@ pub fn with_project_name(text: &str, name: &str) -> std::result::Result<String, 
     Ok(document.to_string())
 }
 
-/// The researcher's agent preferences, shared by all projects, in
-/// `~/.config/rlab/agent.json`.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
-pub struct AgentPrefs {
-    #[serde(default)]
-    pub model: Model,
-    #[serde(default)]
-    pub effort: Effort,
-    #[serde(default)]
-    pub permission_mode: PermissionMode,
-    /// Bill new sessions to an API key instead of the subscription.
-    #[serde(default)]
-    pub use_api_key: bool,
-    /// Command that prints the API key (Claude Code's `apiKeyHelper`).
-    #[serde(default)]
-    pub api_key_command: String,
-    /// Additional Claude Code MCP servers, merged with rlab's session-specific server.
-    #[serde(default)]
-    pub mcp_servers: BTreeMap<String, serde_json::Value>,
-}
-
-impl Default for AgentPrefs {
-    fn default() -> Self {
-        AgentPrefs {
-            model: Model::Default,
-            effort: Effort::Default,
-            permission_mode: PermissionMode::AcceptEdits,
-            use_api_key: false,
-            api_key_command: String::new(),
-            mcp_servers: BTreeMap::new(),
-        }
-    }
-}
-
-pub fn prefs_path() -> Option<std::path::PathBuf> {
-    crate::project::rules::global_dir()
-        .and_then(|rules| rules.parent().map(|dir| dir.join("agent.json")))
-}
-
-pub fn load_prefs() -> AgentPrefs {
-    prefs_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
-}
-
-pub fn save_prefs(prefs: &AgentPrefs) -> Result<()> {
-    let path = prefs_path().ok_or_else(|| Error::Config("HOME is not set".to_string()))?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(Error::io(&parent))?;
-    }
-    let text =
-        serde_json::to_string_pretty(prefs).map_err(|source| Error::Trace { line: 0, source })?;
-    crate::util::fs::write_atomic(&path, text)
-}
-
-/// Write the `[agents]` table of `research/rlab.toml`, keeping every other line and
-/// comment in the file as it is. These settings are shared with the project.
-/// Change one table of `research/rlab.toml`, keeping every other line and comment.
-fn edit_table(root: &Path, name: &str, edit: impl FnOnce(&mut toml_edit::Item)) -> Result<()> {
-    let path = crate::project::layout::config_path(root);
-    let text = crate::util::fs::read_optional(&path)?.unwrap_or_default();
-    let mut document: toml_edit::DocumentMut = text
-        .parse()
-        .map_err(|err: toml_edit::TomlError| Error::Config(format!("{}: {err}", path.display())))?;
-    if !document.contains_table(name) {
-        document[name] = toml_edit::table();
-    }
-    edit(&mut document[name]);
-    crate::util::fs::write_atomic(&path, document.to_string())
-}
-
-/// Turn the independent check on or off for the project (`[check] enabled`).
-pub fn save_checks_enabled(root: &Path, enabled: bool) -> Result<()> {
-    edit_table(root, "check", |table| {
-        table["enabled"] = toml_edit::value(enabled);
-    })
-}
-
-pub fn save_git(root: &Path, git: &GitSettings) -> Result<()> {
-    edit_table(root, "git", |table| {
-        table["auto_commit"] = toml_edit::value(git.auto_commit);
-        table["auto_push"] = toml_edit::value(git.auto_push);
-    })
-}
-
-pub fn save_agents(root: &Path, agents: &AgentSettings) -> Result<()> {
-    edit_table(root, "agents", |table| {
-        table["runs_on"] = toml_edit::value(agents.runs_on.as_str());
-        if let Some(table) = table.as_table_mut() {
-            match agents
-                .codex_model
-                .as_deref()
-                .map(str::trim)
-                .filter(|model| !model.is_empty())
-            {
-                Some(model) => {
-                    table["codex_model"] = toml_edit::value(model);
-                }
-                None => {
-                    table.remove("codex_model");
-                }
-            }
-            match agents
-                .agy_model
-                .as_deref()
-                .map(str::trim)
-                .filter(|model| !model.is_empty())
-            {
-                Some(model) => {
-                    table["agy_model"] = toml_edit::value(model);
-                }
-                None => {
-                    table.remove("agy_model");
-                }
-            }
-        }
-        table["max_sessions"] = toml_edit::value(agents.max_sessions as i64);
-        table["model"] = toml_edit::value(agents.model.as_str());
-        table["effort"] = toml_edit::value(agents.effort.as_str());
-        table["permission_mode"] = toml_edit::value(agents.permission_mode.flag());
-        table["use_api_key"] = toml_edit::value(agents.use_api_key);
-    })
-}
-
-/// Set or clear a per-substep backend override in `[agents.substeps]`.
-pub fn save_substep_backend(
-    root: &Path,
-    card_id: &str,
-    backend: Option<AgentBackend>,
-) -> Result<()> {
-    edit_table(root, "agents", |agents| {
-        let Some(agents_table) = agents.as_table_mut() else {
-            return;
-        };
-        match backend {
-            Some(backend) => {
-                if !agents_table.contains_key("substeps") {
-                    agents_table.insert("substeps", toml_edit::table());
-                }
-                if let Some(substeps) = agents_table["substeps"].as_table_mut() {
-                    substeps[card_id] = toml_edit::value(backend.as_str());
-                }
-            }
-            None => {
-                let empty = if let Some(substeps) = agents_table
-                    .get_mut("substeps")
-                    .and_then(toml_edit::Item::as_table_mut)
-                {
-                    substeps.remove(card_id);
-                    substeps.is_empty()
-                } else {
-                    false
-                };
-                if empty {
-                    agents_table.remove("substeps");
-                }
-            }
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn saving_agents_keeps_comments_and_other_tables() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
-        let original =
-            "# my notes\n[check]\npolicy = \"all\" # keep\n\n[agents]\nmax_sessions = 2\n";
-        std::fs::write(dir.path().join(".rlab/rlab.toml"), original).unwrap();
-        let agents = AgentSettings {
-            model: Model::Opus,
-            effort: Effort::High,
-            ..AgentSettings::default()
-        };
-        save_agents(dir.path(), &agents).unwrap();
-        let text = std::fs::read_to_string(dir.path().join(".rlab/rlab.toml")).unwrap();
-        assert!(text.contains("# my notes"));
-        assert!(text.contains("policy = \"all\" # keep"));
-        assert_eq!(load(dir.path()).unwrap(), agents);
-    }
-
-    #[test]
-    fn personal_mcp_settings_round_trip_and_default_when_absent() {
-        let legacy: AgentPrefs = serde_json::from_str(r#"{"model":"opus"}"#).unwrap();
-        assert!(legacy.mcp_servers.is_empty());
-
-        let mut prefs = AgentPrefs::default();
-        prefs.mcp_servers.insert(
-            "filesystem".into(),
-            serde_json::json!({ "command": "node", "args": ["server.js"] }),
-        );
-        let encoded = serde_json::to_string(&prefs).unwrap();
-        let decoded: AgentPrefs = serde_json::from_str(&encoded).unwrap();
-        assert_eq!(decoded, prefs);
-    }
 
     #[test]
     fn project_name_round_trips_without_rewriting_other_settings() {
@@ -388,55 +240,17 @@ mod tests {
     }
 
     #[test]
-    fn codex_backend_and_per_substep_overrides_round_trip() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
-        std::fs::write(dir.path().join(".rlab/rlab.toml"), "# header\n").unwrap();
-        let mut agents = AgentSettings {
-            runs_on: crate::types::AgentBackend::Codex,
-            codex_model: Some("gpt-6.1-sol".into()),
-            ..AgentSettings::default()
-        };
-        save_agents(dir.path(), &agents).unwrap();
-        save_substep_backend(
-            dir.path(),
-            "e0001-prep",
-            Some(crate::types::AgentBackend::Claude),
-        )
-        .unwrap();
-
-        let loaded = load(dir.path()).unwrap();
-        assert_eq!(loaded.runs_on, crate::types::AgentBackend::Codex);
-        assert_eq!(loaded.codex_model.as_deref(), Some("gpt-6.1-sol"));
-        assert_eq!(
-            loaded.backend_for("e0001-prep"),
-            crate::types::AgentBackend::Claude
-        );
-        assert_eq!(
-            loaded.backend_for("e0002-train"),
-            crate::types::AgentBackend::Codex
-        );
-
-        save_substep_backend(dir.path(), "e0001-prep", None).unwrap();
-        agents.substeps.clear();
-        let cleared = load(dir.path()).unwrap();
-        assert_eq!(cleared, agents);
-        let raw = std::fs::read_to_string(dir.path().join(".rlab/rlab.toml")).unwrap();
-        assert!(raw.contains("# header"));
-    }
-
-    #[test]
-    fn agy_backend_and_model_round_trip() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join(".rlab")).unwrap();
+    fn the_lead_uses_its_own_model_and_substeps_use_the_work_model() {
         let agents = AgentSettings {
-            runs_on: crate::types::AgentBackend::Agy,
-            agy_model: Some("gemini-4-neon-high".into()),
+            model: Model::Sonnet,
+            lead: LeadModels {
+                model: Some(Model::Opus),
+                ..LeadModels::default()
+            },
             ..AgentSettings::default()
         };
-        save_agents(dir.path(), &agents).unwrap();
-        let loaded = load(dir.path()).unwrap();
-        assert_eq!(loaded.runs_on, crate::types::AgentBackend::Agy);
-        assert_eq!(loaded.agy_model.as_deref(), Some("gemini-4-neon-high"));
+        assert_eq!(agents.claude_model_for(crate::agent::LEAD_ID), Model::Opus);
+        assert_eq!(agents.claude_model_for("e0001-data"), Model::Sonnet);
+        assert_eq!(agents.codex_model_for(crate::agent::LEAD_ID), None);
     }
 }
