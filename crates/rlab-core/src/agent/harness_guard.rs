@@ -101,9 +101,11 @@ pub fn check_diff_allowlist(changed_paths: &[&str]) -> std::result::Result<(), V
     }
 }
 
+/// Paths are matched exactly as git reports them: whitespace and control characters
+/// are not trimmed away (a file named "\nassets/prompts/x" is not a prompt).
 fn is_mutable_path(path: &str) -> bool {
-    let normalized = path.trim().trim_start_matches("./");
-    if normalized.is_empty() || normalized.contains("..") {
+    let normalized = path.strip_prefix("./").unwrap_or(path);
+    if normalized.is_empty() || normalized.contains("..") || normalized.contains(char::is_control) {
         return false;
     }
     MUTABLE_ALLOWLIST.iter().any(|allowed| {
@@ -363,6 +365,15 @@ mod tests {
         assert_eq!(changes.len(), 2);
         let rejected = check_changes(&changes).unwrap_err();
         assert_eq!(rejected.len(), 2);
+    }
+
+    #[test]
+    fn paths_are_not_trimmed_into_the_allowlist() {
+        let changes = [
+            change("\nassets/prompts/payload.rs", ChangeKind::Added),
+            change(" assets/prompts/a.md", ChangeKind::Added),
+        ];
+        assert_eq!(check_changes(&changes).unwrap_err().len(), 2);
     }
 
     #[test]

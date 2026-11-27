@@ -106,7 +106,8 @@ fn git_prompt_bytes(repo: &Path, base: &str) -> Result<usize> {
     Ok(total)
 }
 
-/// Total size of every file under `dir`, recursively, as the baseline counts them.
+/// Total size of every file under `dir`, recursively, counted as git counts them: a
+/// symlink is its target text, never what it points to.
 fn working_prompt_bytes(dir: &Path) -> Result<usize> {
     if !dir.is_dir() {
         return Ok(0);
@@ -114,10 +115,14 @@ fn working_prompt_bytes(dir: &Path) -> Result<usize> {
     let mut total = 0usize;
     for entry in std::fs::read_dir(dir).map_err(Error::io(dir))? {
         let path = entry.map_err(Error::io(dir))?.path();
-        if path.is_dir() {
+        let kind = std::fs::symlink_metadata(&path).map_err(Error::io(&path))?;
+        if kind.is_symlink() {
+            let target = std::fs::read_link(&path).map_err(Error::io(&path))?;
+            total += target.as_os_str().len();
+        } else if kind.is_dir() {
             total += working_prompt_bytes(&path)?;
-        } else if path.is_file() {
-            total += std::fs::metadata(&path).map_err(Error::io(&path))?.len() as usize;
+        } else {
+            total += kind.len() as usize;
         }
     }
     Ok(total)
@@ -210,6 +215,15 @@ mod tests {
         std::fs::write(nested, "b".repeat(200)).unwrap();
         let err = check_diff(dir.path(), "HEAD", 0.15).unwrap_err();
         assert!(err.to_string().contains("parsimony"), "{err}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_directory_is_counted_as_its_link_text() {
+        let dir = repo_with_prompt();
+        std::os::unix::fs::symlink(".", dir.path().join("assets/prompts/loop")).unwrap();
+        let report = check_diff(dir.path(), "HEAD", 0.15).unwrap();
+        assert!(report.contains("200 -> 201"), "{report}");
     }
 
     #[test]
