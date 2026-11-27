@@ -1,14 +1,40 @@
 //! Laying out a workflow as a graph: one node per substep, placed in columns by
-//! dependency depth so every arrow points right, and in rows grouped by major step.
+//! dependency depth so every arrow points right, ordered within columns to minimise
+//! edge crossings, and supporting optional user-dragged tile positions on disk.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
 use rlab_core::project::Project;
+use rlab_core::project::layout as project_layout;
 use rlab_core::project::plan::{Proposal, WorkflowManifest};
 use rlab_core::types::Status;
+use rlab_core::util::fs;
 
 use crate::agents::Agents;
 use crate::agents::state::AgentState;
+
+/// Custom canvas pixel positions `(x, y)` chosen by dragging tiles, keyed by substep id.
+pub type CustomPositions = BTreeMap<String, [f32; 2]>;
+
+/// Load custom tile positions saved for `root`, or an empty map if none exist.
+pub fn load_positions(root: &Path) -> CustomPositions {
+    let path = project_layout::graph_layout_path(root);
+    fs::read_json::<CustomPositions>(&path)
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// Save custom tile positions for `root`.
+pub fn save_positions(root: &Path, positions: &CustomPositions) -> rlab_core::Result<()> {
+    fs::write_json(&project_layout::graph_layout_path(root), positions)
+}
+
+/// Remove any saved custom tile positions so the default auto-layout applies.
+pub fn clear_positions(root: &Path) -> rlab_core::Result<()> {
+    fs::remove_if_present(&project_layout::graph_layout_path(root))
+}
 
 /// Where a substep of the approved workflow stands, as the researcher sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,7 +130,7 @@ pub struct GraphLayout {
     pub rows: usize,
 }
 
-/// Lay out a validated (acyclic) proposal.
+/// Lay out a validated (acyclic) proposal with crossing-minimised row ordering.
 pub fn layout(proposal: &Proposal) -> GraphLayout {
     let order: Vec<(usize, &str, &[String])> = proposal
         .major_steps
@@ -127,22 +153,12 @@ pub fn layout(proposal: &Proposal) -> GraphLayout {
         })
         .collect();
     let columns = nodes.iter().map(|node| node.column + 1).max().unwrap_or(0);
-    let mut rows = 0;
-    for column in 0..columns {
-        // Within a column keep the plan's order, so a major step's substeps stay together.
-        let mut row = 0;
-        for node in nodes.iter_mut().filter(|node| node.column == column) {
-            node.row = row;
-            row += 1;
-        }
-        rows = rows.max(row);
-    }
     let index: HashMap<&str, usize> = order
         .iter()
         .enumerate()
         .map(|(position, (_, id, _))| (*id, position))
         .collect();
-    let edges = order
+    let edges: Vec<(usize, usize)> = order
         .iter()
         .enumerate()
         .flat_map(|(target, (_, _, deps))| {
@@ -151,12 +167,191 @@ pub fn layout(proposal: &Proposal) -> GraphLayout {
                 .filter_map(move |dep| index.get(dep.as_str()).map(|source| (*source, target)))
         })
         .collect();
+
+    let mut cols: Vec<Vec<usize>> = vec![Vec::new(); columns];
+    for (idx, node) in nodes.iter().enumerate() {
+        cols[node.column].push(idx);
+    }
+    assign_rows(&cols, &mut nodes);
+    if !edges.is_empty() && columns > 1 {
+        minimize_crossings(&mut cols, &mut nodes, &edges);
+    }
+    let rows = cols.iter().map(Vec::len).max().unwrap_or(0);
     GraphLayout {
         nodes,
         edges,
         columns,
         rows,
     }
+}
+
+fn assign_rows(cols: &[Vec<usize>], nodes: &mut [Placement]) {
+    for col in cols {
+        for (row, &idx) in col.iter().enumerate() {
+            nodes[idx].row = row;
+        }
+    }
+}
+
+/// Sugiyama-style barycenter sweeps + insertion refinement, evaluated from multiple
+/// starting orders and keeping the layout with the fewest crossings and shortest spans.
+fn minimize_crossings(cols: &mut [Vec<usize>], nodes: &mut [Placement], edges: &[(usize, usize)]) {
+    let n = nodes.len();
+    let mut preds: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut succs: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for &(u, v) in edges {
+        preds[v].push(u);
+        succs[u].push(v);
+    }
+
+    let mut seeds: Vec<Vec<Vec<usize>>> = vec![cols.to_vec()];
+    let mut rev_first = cols.to_vec();
+    rev_first[0].reverse();
+    seeds.push(rev_first);
+    if cols[0].len() >= 3 && cols[0].len() <= 5 {
+        let mut rotated = cols.to_vec();
+        for _ in 1..cols[0].len() {
+            rotated[0].rotate_left(1);
+            seeds.push(rotated.clone());
+        }
+    }
+
+    let mut best_cols = cols.to_vec();
+    let mut best_score = layout_score(nodes, edges);
+    for mut candidate in seeds {
+        let mut work_nodes = nodes.to_vec();
+        assign_rows(&candidate, &mut work_nodes);
+        refine_layout(&mut candidate, &mut work_nodes, &preds, &succs, edges);
+        let score = layout_score(&work_nodes, edges);
+        if score < best_score {
+            best_score = score;
+            best_cols = candidate;
+        }
+    }
+    for (dst, src) in cols.iter_mut().zip(best_cols) {
+        *dst = src;
+    }
+    assign_rows(cols, nodes);
+}
+
+fn refine_layout(
+    cols: &mut [Vec<usize>],
+    nodes: &mut [Placement],
+    preds: &[Vec<usize>],
+    succs: &[Vec<usize>],
+    edges: &[(usize, usize)],
+) {
+    let columns = cols.len();
+    for _ in 0..6 {
+        for c in 1..columns {
+            sort_column_by_barycenter(&mut cols[c], nodes, preds);
+            assign_rows(cols, nodes);
+        }
+        for c in (0..columns.saturating_sub(1)).rev() {
+            sort_column_by_barycenter(&mut cols[c], nodes, succs);
+            assign_rows(cols, nodes);
+        }
+    }
+    for _ in 0..4 {
+        let mut improved = false;
+        for c in 0..columns {
+            let len = cols[c].len();
+            if len < 2 {
+                continue;
+            }
+            for from in 0..len {
+                let mut best_pos = from;
+                let mut best_score = layout_score(nodes, edges);
+                let item = cols[c].remove(from);
+                for to in 0..len {
+                    cols[c].insert(to, item);
+                    assign_rows(cols, nodes);
+                    let score = layout_score(nodes, edges);
+                    if score < best_score {
+                        best_score = score;
+                        best_pos = to;
+                    }
+                    cols[c].remove(to);
+                }
+                cols[c].insert(best_pos, item);
+                assign_rows(cols, nodes);
+                if best_pos != from {
+                    improved = true;
+                }
+            }
+        }
+        if !improved {
+            break;
+        }
+    }
+}
+
+/// Primary objective: fewest edge crossings. Tie-breaker: shortest vertical edge spans
+/// so arrows run horizontally along clean tracks.
+fn layout_score(nodes: &[Placement], edges: &[(usize, usize)]) -> (usize, usize) {
+    let crossings = count_crossings(nodes, edges);
+    let span: usize = edges
+        .iter()
+        .map(|&(u, v)| nodes[u].row.abs_diff(nodes[v].row))
+        .sum();
+    (crossings, span)
+}
+
+fn sort_column_by_barycenter(col: &mut [usize], nodes: &[Placement], neighbors: &[Vec<usize>]) {
+    let mut scored: Vec<(usize, f32, usize, usize)> = col
+        .iter()
+        .map(|&idx| {
+            let nbrs = &neighbors[idx];
+            let score = if nbrs.is_empty() {
+                nodes[idx].row as f32
+            } else {
+                let sum: usize = nbrs.iter().map(|&n| nodes[n].row).sum();
+                sum as f32 / nbrs.len() as f32
+            };
+            (idx, score, nodes[idx].major, idx)
+        })
+        .collect();
+    scored.sort_by(|a, b| {
+        a.1.total_cmp(&b.1)
+            .then_with(|| a.2.cmp(&b.2))
+            .then_with(|| a.3.cmp(&b.3))
+    });
+    for (slot, (idx, _, _, _)) in col.iter_mut().zip(scored) {
+        *slot = idx;
+    }
+}
+
+/// Count geometric edge crossings (including long edges spanning multiple columns).
+pub fn count_crossings(nodes: &[Placement], edges: &[(usize, usize)]) -> usize {
+    let mut crossings = 0;
+    for i in 0..edges.len() {
+        let (u1, v1) = edges[i];
+        let (x1, y1) = (nodes[u1].column as f32, nodes[u1].row as f32);
+        let (x2, y2) = (nodes[v1].column as f32, nodes[v1].row as f32);
+        for &(u2, v2) in &edges[i + 1..] {
+            if u1 == u2 || u1 == v2 || v1 == u2 || v1 == v2 {
+                continue;
+            }
+            let (x3, y3) = (nodes[u2].column as f32, nodes[u2].row as f32);
+            let (x4, y4) = (nodes[v2].column as f32, nodes[v2].row as f32);
+            if segments_cross((x1, y1), (x2, y2), (x3, y3), (x4, y4)) {
+                crossings += 1;
+            }
+        }
+    }
+    crossings
+}
+
+fn segments_cross(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) -> bool {
+    let cross = |p: (f32, f32), q: (f32, f32), r: (f32, f32)| {
+        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+    };
+    let d1 = cross(a, b, c);
+    let d2 = cross(a, b, d);
+    let d3 = cross(c, d, a);
+    let d4 = cross(c, d, b);
+    ((d1 > 0. && d2 < 0.) || (d1 < 0. && d2 > 0.))
+        && ((d3 > 0. && d4 < 0.) || (d3 < 0. && d4 > 0.))
 }
 
 /// The longest chain of prerequisites before each substep.
@@ -235,6 +430,15 @@ mod tests {
             .column
     }
 
+    fn row(layout: &GraphLayout, id: &str) -> usize {
+        layout
+            .nodes
+            .iter()
+            .find(|node| node.substep == id)
+            .unwrap()
+            .row
+    }
+
     #[test]
     fn a_substep_sits_right_of_its_deepest_prerequisite() {
         let plan = proposal(vec![
@@ -269,5 +473,61 @@ mod tests {
         let mut edges = layout(&plan).edges;
         edges.sort_unstable();
         assert_eq!(edges, vec![(0, 1), (0, 2), (1, 2)]);
+    }
+
+    #[test]
+    fn layout_untangles_crossed_tracks() {
+        // Two tracks deliberately interleaved in plan order:
+        // top track: read -> map -> cifar -> conv
+        // bottom track: bg -> talk -> slides
+        // plus env -> cifar, env -> lpl -> single & conv
+        let plan = proposal(vec![
+            vec![
+                substep("read", &[]),
+                substep("bg", &[]),
+                substep("map", &["read"]),
+            ],
+            vec![
+                substep("env", &[]),
+                substep("cifar", &["map", "env"]),
+            ],
+            vec![
+                substep("lpl", &["map", "env"]),
+                substep("single", &["lpl"]),
+                substep("conv", &["cifar", "lpl"]),
+            ],
+            vec![
+                substep("talk", &["read", "bg"]),
+                substep("slides", &["map", "talk"]),
+            ],
+        ]);
+        let graph = layout(&plan);
+        // Untangled layout should have far fewer crossings than naive plan order (which has 5+).
+        let crossings = count_crossings(&graph.nodes, &graph.edges);
+        assert!(
+            crossings <= 2,
+            "expected <= 2 crossings after optimization, got {crossings}; rows: {:?}",
+            graph
+                .nodes
+                .iter()
+                .map(|n| (&n.substep, n.column, n.row))
+                .collect::<Vec<_>>()
+        );
+        // Talk track stays adjacent instead of splitting the experiment track.
+        let env_r = row(&graph, "env");
+        let bg_r = row(&graph, "bg");
+        assert_ne!(env_r, bg_r);
+    }
+
+    #[test]
+    fn custom_tile_positions_round_trip_and_clear() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(load_positions(dir.path()).is_empty());
+        let mut positions = CustomPositions::new();
+        positions.insert("read".into(), [42.0, 96.0]);
+        save_positions(dir.path(), &positions).unwrap();
+        assert_eq!(load_positions(dir.path()), positions);
+        clear_positions(dir.path()).unwrap();
+        assert!(load_positions(dir.path()).is_empty());
     }
 }

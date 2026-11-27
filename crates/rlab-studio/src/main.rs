@@ -1,6 +1,7 @@
 //! Desktop project board, playbook and agent conversation.
 // A GUI app: no console window on Windows.
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod accounts;
 mod activity;
 mod agent;
 mod appearance;
@@ -563,6 +564,7 @@ impl Studio {
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.appearance.layout(window);
+        self.graph_view.sync_root(&self.workspace.root);
         let theme = cx.theme();
         let (background, foreground, danger) = (theme.background, theme.foreground, theme.danger);
         let top_bar = self.top_bar(cx);
