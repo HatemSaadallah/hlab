@@ -11,46 +11,12 @@ use crate::workspace::projects;
 pub fn top_bar(ui: &mut Ui, studio: &mut Studio) {
     let frame = egui::Frame::new()
         .fill(theme::BG_PANEL)
-        .inner_margin(egui::Margin::symmetric(14, 8))
+        .inner_margin(egui::Margin::symmetric(16, 9))
         .stroke(egui::Stroke::new(1.0, theme::BORDER));
     egui::Panel::top("top").frame(frame).show(ui, |ui| {
         ui.horizontal(|ui| {
-            brand(ui);
-            ui.add_space(6.0);
             breadcrumb(ui, studio);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if kit::icon_button(ui, icons::GEAR, "Settings").clicked() {
-                    studio.settings.open = true;
-                }
-                if kit::icon_button(ui, icons::REFRESH, "Reload project files (F5)").clicked() {
-                    studio.reload();
-                }
-                if kit::button(ui, icons::DATABASE, "Data & models").clicked() {
-                    studio.data.open = true;
-                }
-                if kit::button(ui, icons::SLIDERS, "Playbooks").clicked() {
-                    studio.playbooks.open = true;
-                }
-                if let Some((branch, changes)) = studio.git_summary.clone() {
-                    let label = if changes == 0 {
-                        branch
-                    } else {
-                        format!("{branch} · {changes}")
-                    };
-                    let color = if changes == 0 {
-                        theme::TEXT_SECONDARY
-                    } else {
-                        theme::WARNING
-                    };
-                    if kit::pill(ui, icons::GIT_BRANCH, &label, color)
-                        .interact(egui::Sense::click())
-                        .on_hover_text("Open Git: changes, diff, commit, push and pull")
-                        .clicked()
-                    {
-                        studio.git.open = true;
-                    }
-                }
-                ui.add_space(4.0);
                 crate::runs::gpu_strip::gpu_strip(ui, studio);
                 let checking = studio.checks.running_count();
                 if checking > 0 {

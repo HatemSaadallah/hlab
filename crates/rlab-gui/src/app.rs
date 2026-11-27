@@ -17,6 +17,7 @@ use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
 use crate::ui::window::ToolWindow;
+use crate::workspace;
 use crate::workspace::board;
 use crate::workspace::projects;
 use crate::workspace::top_bar;
@@ -77,6 +78,7 @@ impl eframe::App for StudioApp {
         if let Some(request) = studio.new_project.show(&ctx) {
             studio.handle(request);
         }
+        workspace::rail::rail(ui, &mut self.studio);
         if !self.studio.has_project() {
             top_bar::top_bar(ui, &mut self.studio);
             let centre = egui::Frame::new().fill(theme::BG_BASE);
