@@ -86,6 +86,28 @@ changes; distinguish confirmed requirements from assumptions.
   built by `.github/workflows/release.yml` on version tags and published as GitHub
   Releases; ordinary pushes run nothing, to save Actions minutes.
 
+- **Project chat and the lead (2026-11-27):** the right panel is one project-level chat
+  with a lead agent that reads all the work and acts on it (message, start or stop a
+  substep's agent, commit and push), logging every action. Planning stays a separate
+  conversation. Substep conversations are shown read-only under the graph, with a note
+  to the step. The lead never takes a session slot.
+- **Every project keeps a decision log (2026-11-27):** `research/decision-log.md` is
+  created with the project and records plans, approvals, steps, gates, checks, the
+  researcher's answers, the lead's actions and agents' own decisions with reasons.
+- **Questions pop up; interrupted work can be resumed (2026-11-27):** agents' questions
+  open a dialog over the studio and a desktop notification; work cut off by closing
+  rlab is offered for resuming on the next start.
+- **The independent check is optional (2026-11-27):** a check can be skipped per
+  substep (e.g. when the checker runs out of usage) or turned off per project; a
+  skipped check is recorded as skipped, never as passed.
+- **Codex beyond checking (2026-11-27, approved, not built yet):** when Claude's usage
+  limit is reached, the dialog offers to continue with Codex instead of an API key; and
+  Codex becomes an agent choice per project or per substep. Designs go to Figma first.
+- **Design in Figma first (2026-11-27):** new UI is drawn in the "rlab — Studio design"
+  Figma file (dark and light) and reviewed before it is built.
+- **Status bar and folding panels (2026-11-27):** a footer shows the models doing the
+  work, running the lead and checking it; side panels and sections fold away.
+
 ## Working agreements
 
 - While another agent (Copilot or Codex) is editing the tree, Claude reviews read-only and
