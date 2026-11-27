@@ -1,37 +1,17 @@
 //! rlab studio: a visual, traceable view of AI-research work driven by coding agents.
 
-mod agent_actions;
-mod agent_panel;
-mod agent_settings;
-mod api_key;
+mod agent;
 mod app;
-mod board;
-mod checks;
-mod composer;
-mod data_view;
-mod data_window;
-mod deck_panel;
-mod dialogs;
-mod flow_canvas;
-mod git_panel;
-mod icons;
-mod inspector;
-mod kit;
-mod limit_modal;
-mod limit_panel;
-mod live;
-mod monitor;
-mod new_card;
-mod playbook_editor;
-mod projects;
-mod request_forms;
-mod runs_panel;
+mod data;
+mod deck;
+mod flow;
+mod git;
+mod review;
+mod runs;
+mod settings;
 mod state;
-mod summaries;
-mod theme;
-mod timeline;
-mod top_bar;
-mod widgets;
+mod ui;
+mod workspace;
 
 use std::path::PathBuf;
 
@@ -41,10 +21,10 @@ fn main() -> eframe::Result {
     let root = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
-        .or_else(|| projects::recent().into_iter().next())
+        .or_else(|| workspace::projects::recent().into_iter().next())
         .unwrap_or_else(|| PathBuf::from("."));
-    if projects::is_project(&root)
-        && let Err(err) = projects::remember(&root)
+    if workspace::projects::is_project(&root)
+        && let Err(err) = workspace::projects::remember(&root)
     {
         eprintln!("rlab-gui: could not save the recent projects list: {err}");
     }
@@ -59,7 +39,7 @@ fn main() -> eframe::Result {
         "rlab studio",
         options,
         Box::new(|cc| {
-            theme::apply(&cc.egui_ctx);
+            ui::theme::apply(&cc.egui_ctx);
             Ok(Box::new(app::StudioApp::new(studio)))
         }),
     )

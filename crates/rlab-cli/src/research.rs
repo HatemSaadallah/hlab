@@ -5,8 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use rlab_core::runs::metrics::{self, Agg};
+use rlab_core::runs::vram::{Method, Plan};
 use rlab_core::runs::{RunKind, RunState, record, runner, targets};
-use rlab_core::vram::{Method, Plan};
 
 pub type Outcome = Result<String, String>;
 
@@ -147,7 +147,7 @@ pub fn aggregate(root: &Path, sweep: &str, metric: &str, agg: Agg) -> Outcome {
 
 pub fn data_hash(paths: &[PathBuf]) -> Outcome {
     let mut lines = Vec::new();
-    for (path, rows) in rlab_core::data_tools::row_counts(paths).map_err(text)? {
+    for (path, rows) in rlab_core::data::checks::row_counts(paths).map_err(text)? {
         let hash = rlab_core::workflow::hash_file(&path).map_err(text)?;
         lines.push(format!(
             "{}  sha256 {hash}  {rows} distinct rows",
@@ -159,7 +159,7 @@ pub fn data_hash(paths: &[PathBuf]) -> Outcome {
 
 /// Fails when splits share more than one row (one shared header line is allowed).
 pub fn split_check(paths: &[PathBuf]) -> Outcome {
-    let overlaps = rlab_core::data_tools::split_overlap(paths).map_err(text)?;
+    let overlaps = rlab_core::data::checks::split_overlap(paths).map_err(text)?;
     let lines: Vec<String> = overlaps
         .iter()
         .map(|(a, b, shared)| format!("{} ∩ {}: {shared} shared rows", a.display(), b.display()))

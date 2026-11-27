@@ -4,19 +4,19 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rlab_core::flow::{self, FlowNode, NodeState};
-use rlab_core::playbook::Playbook;
 use rlab_core::project::Project;
-use rlab_core::trace::TraceEvent;
+use rlab_core::project::flow::{self, FlowNode, NodeState};
+use rlab_core::project::playbook::Playbook;
+use rlab_core::project::trace::TraceEvent;
 
-use crate::agent_panel::AgentSettings;
-use crate::checks::Checks;
-use crate::dialogs::Settings;
-use crate::live::LiveSession;
-use crate::monitor::Monitor;
-use crate::new_card::NewCard;
-use crate::projects::{self, NewProject, Request};
-use crate::runs_panel::RunsView;
+use crate::agent::live::LiveSession;
+use crate::agent::panel::AgentSettings;
+use crate::review::checks::Checks;
+use crate::runs::monitor::Monitor;
+use crate::runs::panel::RunsView;
+use crate::settings::window::Settings;
+use crate::workspace::new_card::NewCard;
+use crate::workspace::projects::{self, NewProject, Request};
 
 /// The selected card, with everything needed to draw its flow.
 pub struct CardView {
@@ -69,10 +69,10 @@ pub struct Studio {
     pub new_project: NewProject,
     /// The researcher's first instruction for cards whose agent is about to start.
     pub first_prompts: HashMap<String, String>,
-    pub git: crate::git_panel::GitWindow,
-    pub data: crate::data_window::DataWindow,
-    pub playbooks: crate::playbook_editor::PlaybookEditor,
-    pub deck: crate::deck_panel::DeckPanel,
+    pub git: crate::git::window::GitWindow,
+    pub data: crate::data::window::DataWindow,
+    pub playbooks: crate::settings::playbooks::PlaybookEditor,
+    pub deck: crate::deck::panel::DeckPanel,
     /// Branch and changed-file count for the top bar, refreshed on reload.
     pub git_summary: Option<(String, usize)>,
 }
@@ -97,10 +97,10 @@ impl Studio {
             start_queue: std::collections::VecDeque::new(),
             new_project: NewProject::default(),
             first_prompts: HashMap::new(),
-            git: crate::git_panel::GitWindow::default(),
-            data: crate::data_window::DataWindow::default(),
-            playbooks: crate::playbook_editor::PlaybookEditor::default(),
-            deck: crate::deck_panel::DeckPanel::default(),
+            git: crate::git::window::GitWindow::default(),
+            data: crate::data::window::DataWindow::default(),
+            playbooks: crate::settings::playbooks::PlaybookEditor::default(),
+            deck: crate::deck::panel::DeckPanel::default(),
             git_summary: None,
         };
         studio.reload();
@@ -118,11 +118,11 @@ impl Studio {
         let root = match request {
             Request::Open(root) => root,
             Request::Create(root) => {
-                let global = rlab_core::rules::global_dir();
+                let global = rlab_core::project::rules::global_dir();
                 if let Err(err) = std::fs::create_dir_all(&root)
                     .map_err(|err| err.to_string())
                     .and_then(|()| {
-                        rlab_core::scaffold::init(&root, global.as_deref())
+                        rlab_core::project::scaffold::init(&root, global.as_deref())
                             .map_err(|err| err.to_string())
                     })
                 {
@@ -142,8 +142,8 @@ impl Studio {
         self.start_queue.clear();
         self.checks = Checks::default();
         self.monitor = None;
-        self.git = crate::git_panel::GitWindow::default();
-        self.data = crate::data_window::DataWindow::default();
+        self.git = crate::git::window::GitWindow::default();
+        self.data = crate::data::window::DataWindow::default();
         self.view = None;
         self.selection = Selection::default();
         self.root = root.to_path_buf();
@@ -155,7 +155,7 @@ impl Studio {
 
     /// Re-read the project from disk, keeping the selection where it still exists.
     pub fn reload(&mut self) {
-        self.git_summary = crate::git_panel::summary(&self.root);
+        self.git_summary = crate::git::window::summary(&self.root);
         match Project::load(&self.root) {
             Ok(project) => {
                 let (progress, problems) = card_progress(&project);

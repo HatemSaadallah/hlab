@@ -1,7 +1,7 @@
 //! The contract appended to the agent's system prompt for one card.
 
-use crate::card::Card;
-use crate::playbook::{Playbook, StepKind};
+use crate::project::card::Card;
+use crate::project::playbook::{Playbook, StepKind};
 
 const TEMPLATE: &str = include_str!("../../../../assets/prompts/agent.md");
 

@@ -12,11 +12,11 @@ pub mod verdict;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::card::{Card, GateState, Status};
 use crate::error::{Error, Result};
-use crate::playbook::Playbook;
 use crate::project::Project;
-use crate::trace::{self, TraceEvent, TraceKind};
+use crate::project::card::{Card, GateState, Status};
+use crate::project::playbook::Playbook;
+use crate::project::trace::{self, TraceEvent, TraceKind};
 use crate::workflow::hash_file;
 
 use config::ProjectChecks;

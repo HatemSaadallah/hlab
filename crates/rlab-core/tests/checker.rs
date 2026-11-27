@@ -1,9 +1,9 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use rlab_core::card::{Card, GateState, Status};
 use rlab_core::checker::run_check;
-use rlab_core::trace::{self, TraceKind};
+use rlab_core::project::card::{Card, GateState, Status};
+use rlab_core::project::trace::{self, TraceKind};
 
 const CARD: &str = "f0001-loader";
 

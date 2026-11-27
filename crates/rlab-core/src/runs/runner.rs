@@ -115,7 +115,7 @@ fn start_local(root: &Path, run: &RunRecord) -> Result<()> {
 }
 
 fn project_name(root: &Path) -> String {
-    crate::scaffold::package_name(root)
+    crate::project::scaffold::package_name(root)
 }
 
 fn remote_project(target: &Target, name: &str, root: &Path) -> Result<String> {

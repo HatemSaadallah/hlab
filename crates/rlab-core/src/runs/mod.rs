@@ -2,9 +2,11 @@
 
 pub mod budget;
 pub mod env;
+pub mod gpu;
 pub mod metrics;
 pub mod record;
 pub mod runner;
 pub mod targets;
+pub mod vram;
 
 pub use record::{RunKind, RunRecord, RunState};

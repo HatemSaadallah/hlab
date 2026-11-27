@@ -87,7 +87,8 @@ struct TargetsFile {
 }
 
 pub fn targets_path() -> Option<PathBuf> {
-    crate::rules::global_dir().and_then(|rules| rules.parent().map(|dir| dir.join("targets.toml")))
+    crate::project::rules::global_dir()
+        .and_then(|rules| rules.parent().map(|dir| dir.join("targets.toml")))
 }
 
 /// Every configured target, plus `local`.

@@ -24,9 +24,9 @@ pub fn check(project: &std::path::Path, card: &str) -> ExitCode {
 
 pub fn init(project: &std::path::Path) -> Result<String, String> {
     std::fs::create_dir_all(project).map_err(|err| err.to_string())?;
-    let global = rlab_core::rules::global_dir();
-    let created =
-        rlab_core::scaffold::init(project, global.as_deref()).map_err(|err| err.to_string())?;
+    let global = rlab_core::project::rules::global_dir();
+    let created = rlab_core::project::scaffold::init(project, global.as_deref())
+        .map_err(|err| err.to_string())?;
     let lines: Vec<String> = created
         .iter()
         .map(|path| format!("  {}", path.display()))
@@ -44,11 +44,11 @@ pub fn new_card(
     title: &str,
     parent: Option<&str>,
 ) -> Result<String, String> {
-    let kind = rlab_core::card::Kind::ALL
+    let kind = rlab_core::project::card::Kind::ALL
         .into_iter()
         .find(|known| known.name() == kind)
         .ok_or_else(|| format!("unknown kind `{kind}`"))?;
-    let card = rlab_core::scaffold::new_card(project, kind, title, parent)
+    let card = rlab_core::project::scaffold::new_card(project, kind, title, parent)
         .map_err(|err| err.to_string())?;
     Ok(format!(
         "{} (playbook {}, step {})",
@@ -57,12 +57,12 @@ pub fn new_card(
 }
 
 pub fn rules(action: RulesAction) -> Result<String, String> {
-    let global = rlab_core::rules::global_dir();
+    let global = rlab_core::project::rules::global_dir();
     match action {
         RulesAction::List { project } => {
-            let chosen =
-                rlab_core::rules::project_packs(&project).map_err(|err| err.to_string())?;
-            let lines: Vec<String> = rlab_core::rules::available(global.as_deref())
+            let chosen = rlab_core::project::rules::project_packs(&project)
+                .map_err(|err| err.to_string())?;
+            let lines: Vec<String> = rlab_core::project::rules::available(global.as_deref())
                 .into_iter()
                 .map(|name| {
                     let mark = if chosen.contains(&name) { "x" } else { " " };
@@ -72,7 +72,7 @@ pub fn rules(action: RulesAction) -> Result<String, String> {
             Ok(lines.join("\n"))
         }
         RulesAction::Sync { project } => {
-            let written = rlab_core::rules::sync(&project, global.as_deref())
+            let written = rlab_core::project::rules::sync(&project, global.as_deref())
                 .map_err(|err| err.to_string())?;
             let lines: Vec<String> = written
                 .iter()
@@ -131,11 +131,11 @@ pub fn report(outcome: Result<String, String>) -> ExitCode {
     }
 }
 
-pub fn parse_method(text: &str) -> Result<rlab_core::vram::Method, String> {
+pub fn parse_method(text: &str) -> Result<rlab_core::runs::vram::Method, String> {
     match text {
-        "full" => Ok(rlab_core::vram::Method::Full),
-        "lora" => Ok(rlab_core::vram::Method::Lora),
-        "qlora" => Ok(rlab_core::vram::Method::Qlora),
+        "full" => Ok(rlab_core::runs::vram::Method::Full),
+        "lora" => Ok(rlab_core::runs::vram::Method::Lora),
+        "qlora" => Ok(rlab_core::runs::vram::Method::Qlora),
         _ => Err("method must be full, lora or qlora".to_string()),
     }
 }

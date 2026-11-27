@@ -3,12 +3,22 @@
 
 use egui::{RichText, Ui};
 
-use crate::monitor::Monitor;
+use crate::agent::actions as agent_actions;
+use crate::agent::limit_modal;
+use crate::agent::panel as agent_panel;
+use crate::flow::canvas as flow_canvas;
+use crate::flow::inspector;
+use crate::flow::timeline;
+use crate::review::checks;
+use crate::runs::monitor::Monitor;
+use crate::runs::panel as runs_panel;
 use crate::state::{RightTab, Studio};
-use crate::{
-    agent_actions, agent_panel, board, checks, flow_canvas, icons, inspector, kit, limit_modal,
-    projects, runs_panel, theme, timeline, top_bar, widgets,
-};
+use crate::ui::icons;
+use crate::ui::kit;
+use crate::ui::theme;
+use crate::workspace::board;
+use crate::workspace::projects;
+use crate::workspace::top_bar;
 
 pub struct StudioApp {
     studio: Studio,
@@ -42,7 +52,7 @@ impl eframe::App for StudioApp {
             .project
             .iter()
             .flat_map(|project| &project.cards)
-            .filter(|card| card.meta.kind == rlab_core::card::Kind::Sweep)
+            .filter(|card| card.meta.kind == rlab_core::project::card::Kind::Sweep)
             .map(|card| card.meta.id.clone())
             .collect();
         if let Some(created) = studio.new_card.show(&ctx, &studio.root.clone(), &sweeps) {
@@ -183,7 +193,7 @@ fn right_panel(ui: &mut Ui, studio: &mut Studio, ctx: &egui::Context) {
                         .id_salt("step-tab")
                         .show(ui, |ui| {
                             deck_brief(ui, studio, &card_id);
-                            widgets::checker_section(ui, studio, &card_id, ctx);
+                            crate::review::section::checker_section(ui, studio, &card_id, ctx);
                             step_inspector(ui, studio, &card_id);
                         });
                 }
@@ -323,10 +333,10 @@ fn centre_flow(ui: &mut Ui, studio: &mut Studio) {
 
 /// While the agent waits on the researcher, its current step shows as needing them.
 fn nodes_with_waiting(
-    nodes: &[rlab_core::flow::FlowNode],
+    nodes: &[rlab_core::project::flow::FlowNode],
     waiting: bool,
-) -> Vec<rlab_core::flow::FlowNode> {
-    use rlab_core::flow::NodeState;
+) -> Vec<rlab_core::project::flow::FlowNode> {
+    use rlab_core::project::flow::NodeState;
     let mut nodes = nodes.to_vec();
     if waiting
         && let Some(node) = nodes
@@ -366,7 +376,7 @@ fn deck_brief(ui: &mut Ui, studio: &mut Studio, card_id: &str) {
     };
     let is_deck = project
         .card(card_id)
-        .is_some_and(|card| card.meta.kind == rlab_core::card::Kind::Deck);
+        .is_some_and(|card| card.meta.kind == rlab_core::project::card::Kind::Deck);
     if is_deck {
         studio.deck.show(ui, &studio.root, project, card_id);
     }
