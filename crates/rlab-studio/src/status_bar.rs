@@ -1,6 +1,6 @@
-//! The status bar along the bottom: which model does the work, which runs the lead and
-//! which checks the work, plus usage. Settings are re-read every few seconds, not on
-//! every frame.
+//! The status bar along the bottom: which backend and model do the work, which runs the
+//! lead and which checks the work, plus usage. Settings are re-read every few seconds, not
+//! on every frame.
 
 use std::time::{Duration, Instant};
 
@@ -9,7 +9,7 @@ use gpui_kit::*;
 use rlab_app::agents::LEAD_ID;
 use rlab_core::checker::config::{ProjectChecks, effective_model};
 use rlab_core::project::settings::{self, AgentSettings};
-use rlab_core::types::{CheckerBackend, Effort, PermissionMode};
+use rlab_core::types::{AgentBackend, CheckerBackend, Effort, PermissionMode};
 
 use crate::Studio;
 
@@ -21,6 +21,20 @@ pub struct StatusBar {
     agents: Option<AgentSettings>,
     checker: Option<String>,
     read_at: Option<Instant>,
+}
+
+impl StatusBar {
+    /// Force a refresh on the next frame (after saving settings or changing a substep backend).
+    pub fn invalidate(&mut self) {
+        self.read_at = None;
+    }
+
+    /// Configured backend for `card_id` from the cached project settings.
+    pub fn backend_for(&self, card_id: &str) -> AgentBackend {
+        self.agents
+            .as_ref()
+            .map_or(AgentBackend::default(), |agents| agents.backend_for(card_id))
+    }
 }
 
 fn checker_label(root: &std::path::Path) -> String {
@@ -69,29 +83,90 @@ impl Studio {
         self.status_bar.read_at = Some(Instant::now());
     }
 
-    /// The model a running session reported, or the configured choice.
-    fn work_model(&self, agent: Option<&str>) -> String {
-        let live = self.workspace.agents.live.iter().find(|(id, live)| {
-            live.running() && agent.map_or(id.as_str() != LEAD_ID, |agent| id.as_str() == agent)
-        });
-        if let Some(model) = live.and_then(|(_, live)| live.running_model.clone()) {
-            return model;
+    /// The backend and model a running session reported, or the configured choice.
+    fn agent_badge(&self, target: Option<&str>) -> (AgentBackend, String) {
+        let live = match target {
+            Some(id) => self
+                .workspace
+                .agents
+                .live
+                .get(id)
+                .filter(|live| live.running()),
+            None => self
+                .workspace
+                .selection
+                .card
+                .as_deref()
+                .and_then(|id| self.workspace.agents.live.get(id))
+                .filter(|live| live.running())
+                .or_else(|| {
+                    self.workspace
+                        .agents
+                        .live
+                        .iter()
+                        .find(|(id, live)| id.as_str() != LEAD_ID && live.running())
+                        .map(|(_, live)| live)
+                }),
+        };
+        if let Some(live) = live {
+            let backend = live.backend();
+            let model = live
+                .running_model
+                .clone()
+                .unwrap_or_else(|| self.configured_model(backend));
+            return (backend, model);
         }
-        let configured = self
-            .status_bar
-            .agents
-            .as_ref()
-            .map(|agents| agents.model.as_str().to_string());
-        configured.map_or_else(
-            || "default model".to_string(),
-            |model| format!("{model} (configured)"),
-        )
+        let backend = match target {
+            Some(id) => self.status_bar.backend_for(id),
+            None => self
+                .workspace
+                .selection
+                .card
+                .as_deref()
+                .map_or_else(
+                    || {
+                        self.status_bar
+                            .agents
+                            .as_ref()
+                            .map_or(AgentBackend::Claude, |agents| agents.runs_on)
+                    },
+                    |id| self.status_bar.backend_for(id),
+                ),
+        };
+        (backend, self.configured_model(backend))
+    }
+
+    fn configured_model(&self, backend: AgentBackend) -> String {
+        match backend {
+            AgentBackend::Claude => self
+                .status_bar
+                .agents
+                .as_ref()
+                .map_or_else(
+                    || "default model".to_string(),
+                    |agents| format!("{} (configured)", agents.model.as_str()),
+                ),
+            AgentBackend::Codex => self
+                .status_bar
+                .agents
+                .as_ref()
+                .and_then(|agents| agents.codex_model.as_deref())
+                .filter(|model| !model.trim().is_empty())
+                .map_or_else(
+                    || "account default".to_string(),
+                    |model| format!("{model} (configured)"),
+                ),
+        }
     }
 
     pub fn status_bar(&mut self, cx: &mut Context<Self>) -> Div {
         self.refresh_status_bar();
         let theme = cx.theme();
         let (accent, info, muted) = (theme.primary, theme.info, theme.muted_foreground);
+        let dot_color = |backend: AgentBackend| match backend {
+            AgentBackend::Claude => accent,
+            AgentBackend::Codex => info,
+        };
         let item = |label: &'static str, value: String, detail: Option<String>, color: Hsla| {
             div()
                 .h_flex()
@@ -102,25 +177,32 @@ impl Studio {
                 .child(div().child(value))
                 .children(detail.map(|detail| div().text_color(muted).child(detail)))
         };
+        let (work_backend, work_model) = self.agent_badge(None);
+        let (lead_backend, lead_model) = self.agent_badge(Some(LEAD_ID));
         let work_detail = self.status_bar.agents.as_ref().map(|agents| {
-            let effort = if agents.effort == Effort::Default {
-                "default".to_string()
-            } else {
-                agents.effort.as_str().to_string()
-            };
             let permissions = match agents.permission_mode {
                 PermissionMode::BypassPermissions => "skip all prompts",
                 mode => mode.label(),
             };
-            let billing = if agents.use_api_key {
-                "API key"
-            } else {
-                "subscription"
-            };
-            format!(
-                "effort {effort} · {} · {billing}",
-                permissions.to_lowercase()
-            )
+            match work_backend {
+                AgentBackend::Codex => format!("{} · ChatGPT sign-in", permissions.to_lowercase()),
+                AgentBackend::Claude => {
+                    let effort = if agents.effort == Effort::Default {
+                        "default".to_string()
+                    } else {
+                        agents.effort.as_str().to_string()
+                    };
+                    let billing = if agents.use_api_key {
+                        "API key"
+                    } else {
+                        "subscription"
+                    };
+                    format!(
+                        "effort {effort} · {} · {billing}",
+                        permissions.to_lowercase()
+                    )
+                }
+            }
         });
         let usage = self
             .workspace
@@ -151,15 +233,15 @@ impl Studio {
             .border_color(theme.border)
             .child(item(
                 "Work",
-                format!("Claude · {}", self.work_model(None)),
+                format!("{} · {work_model}", work_backend.label()),
                 work_detail,
-                accent,
+                dot_color(work_backend),
             ))
             .child(item(
                 "Lead",
-                format!("Claude · {}", self.work_model(Some(LEAD_ID))),
+                format!("{} · {lead_model}", lead_backend.label()),
                 None,
-                accent,
+                dot_color(lead_backend),
             ))
             .child(item(
                 "Checker",

@@ -7,6 +7,7 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 use rlab_app::agents::AgentCommand;
 use rlab_app::agents::live::LiveSession;
+use rlab_core::types::AgentBackend;
 
 use crate::Studio;
 
@@ -30,6 +31,51 @@ impl StepNote {
 }
 
 impl Studio {
+    /// Selected substep header with its title and a per-substep "Runs on: Claude | Codex" choice.
+    pub fn substep_header(&self, task: &str, title: &str, cx: &mut Context<Self>) -> Div {
+        let current = self
+            .workspace
+            .agents
+            .live
+            .get(task)
+            .map(LiveSession::backend)
+            .unwrap_or_else(|| self.status_bar.backend_for(task));
+        let mut runs_on = div()
+            .h_flex()
+            .gap_1()
+            .items_center()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child("Runs on"),
+            );
+        for backend in AgentBackend::ALL {
+            let selected = backend == current;
+            let task_id = task.to_string();
+            let button = Button::new(SharedString::from(format!(
+                "substep-runs-on-{}-{}",
+                task,
+                backend.as_str()
+            )))
+            .small()
+            .label(backend.label());
+            let button = if selected { button.primary() } else { button };
+            runs_on = runs_on.child(button.on_click(cx.listener(move |studio, _, _, cx| {
+                studio.workspace.set_substep_backend(&task_id, backend);
+                studio.status_bar.invalidate();
+                cx.notify();
+            })));
+        }
+        div()
+            .h_flex()
+            .pt_3()
+            .gap_3()
+            .items_center()
+            .child(div().flex_1().text_lg().child(title.to_string()))
+            .child(runs_on)
+    }
+
     pub fn substep_feed(&self, task: &str, cx: &mut Context<Self>) -> Div {
         let folded = self.panels.feed;
         let header = self.section_header(

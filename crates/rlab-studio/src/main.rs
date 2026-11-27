@@ -36,7 +36,6 @@ use std::{path::PathBuf, sync::Arc};
 use appearance::Appearance;
 use create::CreateForm;
 use inspect::Inspector;
-use limit::LimitForm;
 use settings::SettingsPanel;
 
 gpui_kit::actions!(rlab_studio, [IncreaseFont, DecreaseFont, ResetFont]);
@@ -55,7 +54,6 @@ struct Studio {
     create: CreateForm,
     settings: SettingsPanel,
     inspector: Inspector,
-    limit: LimitForm,
     review: plan_review::PlanReview,
     graph_view: graph::GraphView,
     git: git_view::GitPanel,
@@ -147,7 +145,6 @@ impl Studio {
             create: CreateForm::new(window, cx),
             settings: SettingsPanel::new(window, cx),
             inspector: Inspector::default(),
-            limit: LimitForm::new(window, cx),
             review: plan_review::PlanReview::new(window, cx),
             graph_view: graph::GraphView::default(),
             git: git_view::GitPanel::new(window, cx),
@@ -420,7 +417,7 @@ impl Studio {
                 ));
             }
             if let Some(step) = workflow.substep_of_task(&view.card_id) {
-                pane = pane.child(div().pt_3().text_lg().child(step.title.clone()));
+                pane = pane.child(self.substep_header(&view.card_id, &step.title, cx));
                 if !step.summary.is_empty() {
                     pane = pane.child(div().text_sm().child(step.summary.clone()));
                 }

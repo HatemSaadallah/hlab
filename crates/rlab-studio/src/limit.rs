@@ -1,37 +1,17 @@
 //! Plan usage, session model and effort, and the choices offered when the usage limit
-//! runs out: another model, API billing, or snoozing until the limit resets.
+//! runs out: another model, continuing with the other backend (Codex or Claude), or
+//! snoozing until the limit resets.
 
 use gpui_kit::component::button::*;
-use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::progress::ProgressCircle;
 use gpui_kit::component::*;
 use gpui_kit::*;
+use rlab_app::agents::AgentCommand;
 use rlab_app::agents::live::{LiveSession, unix_now};
-use rlab_app::agents::{AgentCommand, api_key};
 use rlab_core::agent::Usage;
-use rlab_core::types::{Effort, Model};
+use rlab_core::types::{AgentBackend, Effort, Model};
 
 use crate::Studio;
-
-pub struct LimitForm {
-    api_key: Entity<InputState>,
-    key_command: Entity<InputState>,
-}
-
-impl LimitForm {
-    pub fn new(window: &mut Window, cx: &mut Context<Studio>) -> Self {
-        Self {
-            api_key: cx.new(|cx| {
-                InputState::new(window, cx)
-                    .masked(true)
-                    .placeholder("sk-ant-… API key")
-            }),
-            key_command: cx.new(|cx| {
-                InputState::new(window, cx).placeholder("or a command that prints the key")
-            }),
-        }
-    }
-}
 
 pub fn countdown(until: u64) -> String {
     let left = until.saturating_sub(unix_now());
@@ -94,18 +74,22 @@ pub fn usage_meters(usage: &Usage, cx: &App) -> Div {
 impl Studio {
     /// Buttons that switch the running session to another model or effort.
     pub fn session_choices(&self, card: &str, live: &LiveSession, cx: &mut Context<Self>) -> Div {
-        let mut models = div().h_flex().gap_1().flex_wrap().text_xs().child("Model");
-        for model in Model::CHOICES {
-            let selected = model == live.config.model;
-            let id = format!("model-{}", model.as_str());
-            models = models.child(self.choice_button(
-                card,
-                id,
-                model.label().to_string(),
-                selected,
-                AgentCommand::SwitchModel(model),
-                cx,
-            ));
+        let mut stack = div().v_flex().gap_1();
+        if live.backend() == AgentBackend::Claude {
+            let mut models = div().h_flex().gap_1().flex_wrap().text_xs().child("Model");
+            for model in Model::CHOICES {
+                let selected = model == live.config.model;
+                let id = format!("model-{}", model.as_str());
+                models = models.child(self.choice_button(
+                    card,
+                    id,
+                    model.label().to_string(),
+                    selected,
+                    AgentCommand::SwitchModel(model),
+                    cx,
+                ));
+            }
+            stack = stack.child(models);
         }
         let mut efforts = div().h_flex().gap_1().flex_wrap().text_xs().child("Effort");
         for effort in Effort::ALL {
@@ -118,7 +102,7 @@ impl Studio {
                 cx,
             ));
         }
-        div().v_flex().gap_1().child(models).child(efforts)
+        stack.child(efforts)
     }
 
     fn choice_button(
@@ -144,14 +128,20 @@ impl Studio {
     /// The banner shown while the usage limit is reached or the session is snoozed.
     pub fn limit_banner(&self, card: &str, live: &LiveSession, cx: &mut Context<Self>) -> Div {
         let theme = cx.theme();
+        let (warning, border, secondary, muted) = (
+            theme.warning,
+            theme.border,
+            theme.secondary,
+            theme.muted_foreground,
+        );
         let banner = div()
             .v_flex()
             .gap_2()
-            .p_2()
+            .p_3()
             .rounded_md()
             .border_1()
-            .border_color(theme.warning)
-            .bg(theme.warning.opacity(0.12));
+            .border_color(warning)
+            .bg(warning.opacity(0.12));
         if let Some(until) = live.snooze_until {
             return banner
                 .child(format!(
@@ -160,71 +150,89 @@ impl Studio {
                 ))
                 .child(self.limit_button(
                     card,
+                    "cancel-snooze",
                     "Cancel snooze",
                     || AgentCommand::CancelSnooze,
                     cx,
                 ));
         }
+        let current = live.backend();
+        let other = current.other();
         let resets_at = live.usage.map_or(0, |usage| usage.resets_at);
         let reset = rlab_app::time::local_clock(resets_at)
             .filter(|_| resets_at > 0)
             .map(|local_time| format!(" It resets at {local_time} (in {}).", countdown(resets_at)))
             .unwrap_or_default();
-        let mut billing = div().h_flex().gap_2().flex_wrap();
-        if let Some(saved) = api_key::saved_helper() {
-            billing = billing.child(self.limit_button(
-                card,
-                "Use saved API key (billed)",
-                move || AgentCommand::UseApi {
-                    key: String::new(),
-                    key_command: saved.clone(),
-                },
-                cx,
-            ));
-        }
+        let handoff_detail = match other {
+            AgentBackend::Codex => {
+                "Paused substeps carry on with Codex on your ChatGPT plan until Claude resets."
+            }
+            AgentBackend::Claude => {
+                "Paused substeps carry on with Claude on your subscription until Codex resets."
+            }
+        };
+        let use_other_label = format!("Use {}", other.label());
         let card_id = card.to_owned();
-        billing = billing.child(
-            Button::new("use-api-key")
-                .label("Use API key (billed)")
-                .on_click(cx.listener(move |studio, _, window, cx| {
-                    let key = studio.limit.api_key.read(cx).value().trim().to_owned();
-                    let key_command = studio.limit.key_command.read(cx).value().trim().to_owned();
-                    if key.is_empty() && key_command.is_empty() {
-                        studio.workspace.error =
-                            Some("Enter an API key or a command that prints one.".into());
-                    } else {
-                        studio
-                            .workspace
-                            .command(&card_id, AgentCommand::UseApi { key, key_command });
-                        studio
-                            .limit
-                            .api_key
-                            .update(cx, |input, cx| input.set_value("", window, cx));
-                    }
-                    cx.notify();
-                })),
+        let use_other = Button::new("continue-with-other-backend")
+            .primary()
+            .label(use_other_label)
+            .on_click(cx.listener(move |studio, _, _, cx| {
+                studio
+                    .workspace
+                    .command(&card_id, AgentCommand::ContinueWith(other));
+                studio.status_bar.invalidate();
+                cx.notify();
+            }));
+        let mut snooze = self.limit_button(
+            card,
+            "snooze-until-reset",
+            "Snooze until reset",
+            || AgentCommand::Snooze,
+            cx,
         );
-        let mut snooze = self.limit_button(card, "Snooze until reset", || AgentCommand::Snooze, cx);
         if resets_at == 0 {
             snooze = snooze.disabled(true);
         }
         banner
-            .child(format!("Your Claude usage limit is reached.{reset}"))
-            .child("Switch the model above, bill an API key, or wait:")
-            .child(Input::new(&self.limit.api_key))
-            .child(Input::new(&self.limit.key_command))
-            .child(billing.child(snooze))
+            .child(div().font_semibold().child(format!(
+                "Your {} usage limit is reached.{reset}",
+                current.label()
+            )))
+            .child(
+                div()
+                    .v_flex()
+                    .gap_1()
+                    .p_2()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(border)
+                    .bg(secondary)
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_semibold()
+                            .child(format!("Continue with {}", other.label())),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(handoff_detail),
+                    )
+                    .child(div().h_flex().gap_2().pt_1().child(use_other).child(snooze)),
+            )
     }
 
     fn limit_button(
         &self,
         card: &str,
+        id: &'static str,
         label: &'static str,
         command: impl Fn() -> AgentCommand + 'static,
         cx: &mut Context<Self>,
     ) -> Button {
         let card = card.to_owned();
-        Button::new(label)
+        Button::new(id)
             .label(label)
             .on_click(cx.listener(move |studio, _, _, cx| {
                 studio.workspace.command(&card, command());

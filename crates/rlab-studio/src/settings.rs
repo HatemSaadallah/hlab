@@ -21,7 +21,7 @@ use rlab_core::{
     agent::Usage,
     checker::config::ProjectChecks,
     project::settings::{AgentPrefs, AgentSettings},
-    types::{CheckerBackend, Effort, Model, PermissionMode},
+    types::{AgentBackend, CheckerBackend, Effort, Model, PermissionMode},
 };
 use serde_json::{Value, json};
 
@@ -52,6 +52,7 @@ pub(super) struct SettingsPanel {
     shared: AgentSettings,
     personal: AgentPrefs,
     model: Entity<InputState>,
+    codex_model: Entity<InputState>,
     claude_auth: ClaudeAuthStatus,
     checker_name: String,
     checker_backend: CheckerBackend,
@@ -74,6 +75,10 @@ impl SettingsPanel {
             shared: AgentSettings::default(),
             personal: AgentPrefs::default(),
             model: cx.new(|cx| InputState::new(window, cx)),
+            codex_model: cx.new(|cx| {
+                InputState::new(window, cx)
+                    .placeholder("Optional model ID; blank uses your ChatGPT account default")
+            }),
             claude_auth: ClaudeAuthStatus::SignedOut,
             checker_name: "codex".into(),
             checker_backend: CheckerBackend::Codex,
@@ -184,6 +189,10 @@ impl SettingsPanel {
         self.model.update(cx, |state, cx| {
             state.set_value(model, window, cx);
         });
+        let codex_model = self.shared.codex_model.clone().unwrap_or_default();
+        self.codex_model.update(cx, |state, cx| {
+            state.set_value(codex_model, window, cx);
+        });
         let api_key_command = self.personal.api_key_command.clone();
         self.api_key_command.update(cx, |state, cx| {
             state.set_value(api_key_command, window, cx);
@@ -248,6 +257,33 @@ impl SettingsPanel {
             .child(div().text_sm().child(
                 "Project defaults are saved in research/rlab.toml. Personal API-key and MCP settings stay in ~/.config/rlab.",
             ));
+
+        let mut runs_on = div().h_flex().gap_2().flex_wrap();
+        for (backend, label) in [
+            (AgentBackend::Claude, "Claude Code"),
+            (AgentBackend::Codex, "Codex"),
+        ] {
+            let selected = self.shared.runs_on == backend;
+            let button = Button::new(SharedString::from(format!("runs-on-{}", backend.as_str())))
+                .label(label);
+            let button = if selected { button.primary() } else { button };
+            runs_on = runs_on.child(button.on_click(cx.listener(move |studio, _, _, cx| {
+                studio.settings.shared.runs_on = backend;
+                cx.notify();
+            })));
+        }
+        panel = panel
+            .child(div().text_lg().child("Runs on"))
+            .child(runs_on)
+            .child(div().text_xs().text_color(cx.theme().muted_foreground).child(
+                "The agent that does substep work and leads the project. A substep can override it. Codex uses your ChatGPT sign-in; model and effort below apply to Claude.",
+            ))
+            .child(
+                div()
+                    .text_sm()
+                    .child("Codex model (optional)")
+                    .child(Input::new(&self.codex_model)),
+            );
 
         let mut models = div().h_flex().gap_2().flex_wrap();
         for choice in Model::CHOICES {
@@ -381,6 +417,7 @@ impl SettingsPanel {
                     .label("Save agent settings")
                     .on_click(cx.listener(|studio, _, window, cx| {
                         studio.settings.save_agent(window, cx);
+                        studio.status_bar.invalidate();
                     })),
             );
         panel
@@ -718,6 +755,8 @@ impl SettingsPanel {
 
         let mut shared = self.shared.clone();
         shared.model = Model::parse(&model);
+        let codex_model = self.codex_model.read(cx).value().trim().to_string();
+        shared.codex_model = (!codex_model.is_empty()).then_some(codex_model);
         if let Err(err) = rlab_core::project::settings::save_agents(root, &shared) {
             self.message = Some((err.to_string(), true));
             cx.notify();
@@ -746,7 +785,7 @@ impl SettingsPanel {
                     cx,
                 );
                 self.message = Some((
-                    "Saved. New Claude Code sessions will use these settings.".into(),
+                    "Saved. New agent sessions will use these settings.".into(),
                     false,
                 ));
             }
