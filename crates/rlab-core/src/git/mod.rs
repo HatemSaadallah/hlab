@@ -6,6 +6,11 @@ use std::process::{Command, Stdio};
 
 use crate::error::{Error, Result};
 
+mod remote;
+mod task;
+pub use remote::{create_github_repo, push, remote_url, set_remote};
+pub use task::{commit_task, task_paths};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
     pub path: String,
@@ -53,7 +58,7 @@ pub struct Commit {
     pub when: String,
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
     let output = Command::new("git")
         .args(args)
         .current_dir(root)
@@ -292,10 +297,6 @@ pub fn log(root: &Path, count: usize) -> Result<Vec<Commit>> {
             })
         })
         .collect())
-}
-
-pub fn push(root: &Path) -> Result<String> {
-    git(root, &["push"])
 }
 
 pub fn pull(root: &Path) -> Result<String> {

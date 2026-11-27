@@ -25,6 +25,7 @@ enum Tab {
     Timeline,
     Runs,
     Review,
+    Git,
 }
 
 #[derive(Default)]
@@ -125,6 +126,7 @@ impl Studio {
             (Tab::Timeline, "Timeline"),
             (Tab::Runs, "Runs"),
             (Tab::Review, "Review"),
+            (Tab::Git, "Git"),
         ] {
             let button = Button::new(title).label(title);
             let button = if tab == self.inspector.tab {
@@ -134,6 +136,9 @@ impl Studio {
             };
             tabs = tabs.child(button.on_click(cx.listener(move |studio, _, _, cx| {
                 studio.inspector.tab = tab;
+                if tab == Tab::Git {
+                    studio.refresh_git();
+                }
                 cx.notify();
             })));
         }
@@ -148,6 +153,9 @@ impl Studio {
             .v_flex()
             .gap_2()
             .p(self.appearance.padding());
+        if self.inspector.tab == Tab::Git {
+            return panel.child(content.child(self.git_tab(cx)));
+        }
         let Some(card) = self.workspace.selection.card.clone() else {
             return panel.child(content.child("Select a research card."));
         };
@@ -160,7 +168,7 @@ impl Studio {
                     content = content.children(snapshot.rows.clone());
                 }
             }
-            Tab::Playbook => unreachable!(),
+            Tab::Playbook | Tab::Git => unreachable!(),
         }
         panel.child(content)
     }

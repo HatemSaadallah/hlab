@@ -46,6 +46,39 @@ impl Default for AgentSettings {
 struct File {
     #[serde(default)]
     agents: AgentSettings,
+    #[serde(default)]
+    git: GitSettings,
+}
+
+/// `[git]` in `research/rlab.toml`: what rlab commits and pushes on its own.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct GitSettings {
+    /// Commit a substep's files when it passes its check.
+    #[serde(default = "default_true")]
+    pub auto_commit: bool,
+    /// Push after each automatic commit.
+    #[serde(default)]
+    pub auto_push: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for GitSettings {
+    fn default() -> Self {
+        GitSettings {
+            auto_commit: true,
+            auto_push: false,
+        }
+    }
+}
+
+pub fn load_git(root: &Path) -> Result<GitSettings> {
+    let path = root.join("research/rlab.toml");
+    Ok(crate::util::fs::read_toml::<File>(&path)?
+        .map(|file| file.git)
+        .unwrap_or_default())
 }
 
 pub fn load(root: &Path) -> Result<AgentSettings> {
@@ -166,22 +199,35 @@ pub fn save_prefs(prefs: &AgentPrefs) -> Result<()> {
 
 /// Write the `[agents]` table of `research/rlab.toml`, keeping every other line and
 /// comment in the file as it is. These settings are shared with the project.
-pub fn save_agents(root: &Path, agents: &AgentSettings) -> Result<()> {
+/// Change one table of `research/rlab.toml`, keeping every other line and comment.
+fn edit_table(root: &Path, name: &str, edit: impl FnOnce(&mut toml_edit::Item)) -> Result<()> {
     let path = root.join("research/rlab.toml");
     let text = crate::util::fs::read_optional(&path)?.unwrap_or_default();
     let mut document: toml_edit::DocumentMut = text
         .parse()
         .map_err(|err: toml_edit::TomlError| Error::Config(format!("{}: {err}", path.display())))?;
-    if !document.contains_table("agents") {
-        document["agents"] = toml_edit::table();
+    if !document.contains_table(name) {
+        document[name] = toml_edit::table();
     }
-    let table = &mut document["agents"];
-    table["max_sessions"] = toml_edit::value(agents.max_sessions as i64);
-    table["model"] = toml_edit::value(agents.model.as_str());
-    table["effort"] = toml_edit::value(agents.effort.as_str());
-    table["permission_mode"] = toml_edit::value(agents.permission_mode.flag());
-    table["use_api_key"] = toml_edit::value(agents.use_api_key);
+    edit(&mut document[name]);
     crate::util::fs::write_atomic(&path, document.to_string())
+}
+
+pub fn save_git(root: &Path, git: &GitSettings) -> Result<()> {
+    edit_table(root, "git", |table| {
+        table["auto_commit"] = toml_edit::value(git.auto_commit);
+        table["auto_push"] = toml_edit::value(git.auto_push);
+    })
+}
+
+pub fn save_agents(root: &Path, agents: &AgentSettings) -> Result<()> {
+    edit_table(root, "agents", |table| {
+        table["max_sessions"] = toml_edit::value(agents.max_sessions as i64);
+        table["model"] = toml_edit::value(agents.model.as_str());
+        table["effort"] = toml_edit::value(agents.effort.as_str());
+        table["permission_mode"] = toml_edit::value(agents.permission_mode.flag());
+        table["use_api_key"] = toml_edit::value(agents.use_api_key);
+    })
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@ mod agent;
 mod appearance;
 mod chat;
 mod create;
+mod git_view;
 mod graph;
 mod inspect;
 mod limit;
@@ -48,6 +49,7 @@ struct Studio {
     limit: LimitForm,
     review: plan_review::PlanReview,
     graph_view: graph::GraphView,
+    git: git_view::GitPanel,
     menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
     /// Keeps menu actions routed to the studio when no input has focus.
     focus: FocusHandle,
@@ -133,6 +135,7 @@ impl Studio {
             limit: LimitForm::new(window, cx),
             review: plan_review::PlanReview::new(window, cx),
             graph_view: graph::GraphView::default(),
+            git: git_view::GitPanel::new(window, cx),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
             tray_icon: None,

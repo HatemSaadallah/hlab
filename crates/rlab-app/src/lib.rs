@@ -6,6 +6,7 @@
 //! frontend supplied to ask for a redraw.
 
 pub mod agents;
+pub mod autocommit;
 pub mod checks;
 pub mod graph;
 pub mod monitor;

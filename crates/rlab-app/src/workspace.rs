@@ -280,6 +280,11 @@ impl Workspace {
         changed |= !records.is_empty();
         for (card, record) in records {
             tell_agent(self, &card, &record);
+            if record.passed
+                && let Err(err) = crate::autocommit::after_check_passed(&self.root, &card)
+            {
+                self.error = Some(format!("Automatic commit of {card} failed: {err}"));
+            }
         }
         if changed {
             self.reload();
