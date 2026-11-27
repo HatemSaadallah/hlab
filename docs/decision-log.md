@@ -56,6 +56,13 @@ changes; distinguish confirmed requirements from assumptions.
 - **Code structure (2026-11-27):** sources are organised by domain. Traits are used where
   several types share behaviour. Files stay under about 400 lines and functions under
   about 40, following Rust best practices.
+- **Shared enums and helpers (2026-11-27):** every enum shared across modules or crates
+  has its own file in `rlab-core/src/types/` and is reused, never re-typed as strings
+  (card kind, status, gates, step kind, model, effort, permission mode, billing, checker
+  backend, check policy, severity, run kind/state, target kind, hub/asset). Common
+  helpers live in `rlab-core/src/util/` (`fs`, `lock`, `hash`, `text`). Enums that carry
+  one protocol's data (errors, refusals, agent events, trace events) and view-local tab
+  enums stay next to their code.
 
 ## Working agreements
 
@@ -67,9 +74,23 @@ changes; distinguish confirmed requirements from assumptions.
 ## Current implementation choices
 
 - A proposal is stored as major steps containing substeps. Each substep has a stable id
-  and an explicit `depends_on` list; an empty list means it can start independently.
-  Validation rejects duplicate/unknown ids, self-dependencies, cycles, and unsafe output
-  paths.
+  and a **required** `depends_on` list; an empty list means it can start independently.
+  Unknown fields are rejected. Validation rejects duplicate/unknown ids, uppercase ids,
+  self-dependencies, cycles (the error names the cycle), outputs outside the project or
+  on rlab's own records, gates other than G2/G3, and unknown subagents
+  (`rlab-core/src/project/plan/`, 2026-11-27).
+- Each saved draft has a revision (a hash of its contents). Approval names the revision
+  the researcher reviewed and is refused if the planner has revised it since. Approval runs
+  under a project lock (`research/.rlab/lock`) as one transaction; if undoing a failed
+  approval also fails, the error lists the leftover files (2026-11-27).
+- Prerequisites are enforced in core: `complete_step` refuses a task whose prerequisite
+  substeps have not passed (`Refusal::WaitingOn`), whoever calls it. Planners cannot
+  complete steps or report themselves blocked (2026-11-27).
+- Only one plan is drafted at a time; it can be discarded. A running workflow can be
+  abandoned, which marks its unfinished substeps abandoned (nothing is deleted) so a new
+  workflow can be planned (2026-11-27).
+- Playbooks generated for planners and substeps live in `research/generated/`, apart from
+  the researcher's own overrides in `research/playbooks/` (2026-11-27).
 - Approved substeps use the existing task execution, session, trace, and checker
   infrastructure internally. The studio presents the grouped workflow, not those
   implementation-level task records.
@@ -126,6 +147,12 @@ These come from Claude's review of 2026-11-27 and are **not** confirmed:
    normal "synthesis" substep that combines results and is checked like any other.
 
 ## Open follow-ups
+
+- **Progress on the review (2026-11-27):** phase 2 core safety is done (items 1–4, 7, 23,
+  25 and part of 28), plus item 5 (the planner is stopped only after approval succeeds).
+  The egui app (`rlab-gui`) and `egui_term` are excluded from the workspace build until
+  their Git, Data, Deck and Playbook views are ported to the studio; then they are deleted.
+  Next: a live end-to-end test in the studio on a real project, then phases 3–5.
 
 - **Review of 2026-11-27:** `docs/review-2026-11-27.md` ranks 29 findings and gives a
   fix order. The most urgent: prerequisites enforced only in the studio, a missing
