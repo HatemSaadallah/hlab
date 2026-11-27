@@ -1,5 +1,6 @@
 //! Driving Claude Code in stream-json mode for one card.
 
+pub mod agy;
 pub mod codex;
 pub mod prompt;
 pub mod protocol;
@@ -8,6 +9,7 @@ pub mod session;
 pub mod subagents;
 pub mod tools;
 
+pub use agy::AgySession;
 pub use codex::CodexSession;
 pub use protocol::{AgentEvent, LimitStatus, PermissionRequest, Usage};
 pub use session::{AgentSession, ClaudeSession, SessionConfig};

@@ -27,6 +27,7 @@ const RLAB_TOOLS: [&str; 7] = [
 ];
 use crate::types::{AgentBackend, Billing, Effort, Model, PermissionMode};
 
+use super::agy::AgySession;
 use super::codex::CodexSession;
 
 #[derive(Debug, Clone)]
@@ -34,8 +35,11 @@ pub struct SessionConfig {
     pub agent_backend: AgentBackend,
     pub claude: PathBuf,
     pub codex: PathBuf,
+    pub agy: PathBuf,
     pub codex_model: Option<String>,
+    pub agy_model: Option<String>,
     pub codex_thread_id: Option<String>,
+    pub agy_session_id: Option<String>,
     pub rlab: PathBuf,
     pub project: PathBuf,
     pub card_id: String,
@@ -220,9 +224,10 @@ impl Drop for ClaudeSession {
 enum SessionKind {
     Claude(ClaudeSession),
     Codex(CodexSession),
+    Agy(AgySession),
 }
 
-/// One running agent session on either Claude Code or Codex.
+/// One running agent session on Claude Code, Codex, or Antigravity (AGY).
 pub struct AgentSession {
     inner: SessionKind,
     pub events: Receiver<AgentEvent>,
@@ -248,6 +253,13 @@ impl AgentSession {
                     events,
                 })
             }
+            AgentBackend::Agy => {
+                let (session, events) = AgySession::spawn(config, wake)?;
+                Ok(AgentSession {
+                    inner: SessionKind::Agy(session),
+                    events,
+                })
+            }
         }
     }
 
@@ -255,6 +267,7 @@ impl AgentSession {
         match &mut self.inner {
             SessionKind::Claude(s) => s.send_user(text),
             SessionKind::Codex(s) => s.send_user(text),
+            SessionKind::Agy(s) => s.send_user(text),
         }
     }
 
@@ -262,6 +275,7 @@ impl AgentSession {
         match &mut self.inner {
             SessionKind::Claude(s) => s.allow(request_id, updated_input),
             SessionKind::Codex(s) => s.allow(request_id, updated_input),
+            SessionKind::Agy(s) => s.allow(request_id, updated_input),
         }
     }
 
@@ -269,6 +283,7 @@ impl AgentSession {
         match &mut self.inner {
             SessionKind::Claude(s) => s.deny(request_id, message),
             SessionKind::Codex(s) => s.deny(request_id, message),
+            SessionKind::Agy(s) => s.deny(request_id, message),
         }
     }
 
@@ -276,6 +291,7 @@ impl AgentSession {
         match &mut self.inner {
             SessionKind::Claude(s) => s.decline(request_id, subtype),
             SessionKind::Codex(s) => s.decline(request_id, subtype),
+            SessionKind::Agy(s) => s.decline(request_id, subtype),
         }
     }
 
@@ -283,6 +299,7 @@ impl AgentSession {
         match &mut self.inner {
             SessionKind::Claude(s) => s.interrupt(),
             SessionKind::Codex(s) => s.interrupt(),
+            SessionKind::Agy(s) => s.interrupt(),
         }
     }
 
@@ -290,6 +307,7 @@ impl AgentSession {
         match &mut self.inner {
             SessionKind::Claude(s) => s.set_model(model),
             SessionKind::Codex(s) => s.set_model(model),
+            SessionKind::Agy(s) => s.set_model(model),
         }
     }
 }
@@ -371,8 +389,11 @@ mod tests {
             agent_backend: AgentBackend::Claude,
             claude: "claude".into(),
             codex: "codex".into(),
+            agy: "agy".into(),
             codex_model: None,
+            agy_model: None,
             codex_thread_id: None,
+            agy_session_id: None,
             rlab: "/bin/rlab".into(),
             project: "/proj".into(),
             card_id: "e0001".into(),

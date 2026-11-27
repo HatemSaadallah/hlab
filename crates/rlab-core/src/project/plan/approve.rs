@@ -145,6 +145,7 @@ fn retire_planner(
         let mut all = crate::agent::registry::load(root)?;
         all.remove(planner_id);
         all.remove(&crate::agent::registry::codex_key(planner_id));
+        all.remove(&crate::agent::registry::agy_key(planner_id));
         let text = serde_json::to_vec_pretty(&all).map_err(|source| Error::Json {
             path: sessions.clone(),
             source,

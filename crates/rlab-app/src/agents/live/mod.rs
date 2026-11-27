@@ -97,6 +97,7 @@ pub fn rlab_binary() -> PathBuf {
 pub struct SessionChoice {
     pub agent_backend: AgentBackend,
     pub codex_model: Option<String>,
+    pub agy_model: Option<String>,
     pub model: Model,
     pub effort: Effort,
     pub permission_mode: PermissionMode,
@@ -123,6 +124,7 @@ impl SessionChoice {
         SessionChoice {
             agent_backend: shared.backend_for(card_id),
             codex_model: shared.codex_model.clone(),
+            agy_model: shared.agy_model.clone(),
             model: model_override
                 .filter(|model| *model != Model::Default)
                 .unwrap_or_else(|| shared.model.clone()),
@@ -202,25 +204,33 @@ impl LiveSession {
         choice: SessionChoice,
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
-        let (session_id, codex_thread_id, resume) = match choice.agent_backend {
+        let (session_id, codex_thread_id, agy_session_id, resume) = match choice.agent_backend {
             AgentBackend::Claude => {
                 let (id, existed) =
                     registry::session_for(root, agent_id).map_err(|err| err.to_string())?;
-                (id, None, existed)
+                (id, None, None, existed)
             }
             AgentBackend::Codex => {
                 let thread =
                     registry::codex_thread(root, agent_id).map_err(|err| err.to_string())?;
                 let existed = thread.is_some();
-                (thread.clone().unwrap_or_default(), thread, existed)
+                (thread.clone().unwrap_or_default(), thread, None, existed)
+            }
+            AgentBackend::Agy => {
+                let sid = registry::agy_session(root, agent_id).map_err(|err| err.to_string())?;
+                let existed = sid.is_some();
+                (sid.clone().unwrap_or_default(), None, sid, existed)
             }
         };
         let config = SessionConfig {
             agent_backend: choice.agent_backend,
             claude: PathBuf::from("claude"),
             codex: PathBuf::from("codex"),
+            agy: PathBuf::from("agy"),
             codex_model: choice.codex_model,
+            agy_model: choice.agy_model,
             codex_thread_id,
+            agy_session_id,
             rlab: rlab_binary(),
             project: root.to_path_buf(),
             card_id: agent_id.to_string(),
@@ -285,6 +295,12 @@ impl LiveSession {
                         .map_err(|err| err.to_string())?;
                 self.config.resume = self.config.codex_thread_id.is_some();
             }
+            AgentBackend::Agy => {
+                self.config.agy_session_id =
+                    registry::agy_session(&self.config.project, &self.card_id)
+                        .map_err(|err| err.to_string())?;
+                self.config.resume = self.config.agy_session_id.is_some();
+            }
         }
         self.pending.clear();
         self.busy_since = None;
@@ -321,6 +337,13 @@ impl LiveSession {
                 self.config.resume = thread.is_some();
                 self.config.session_id = thread.clone().unwrap_or_default();
                 self.config.codex_thread_id = thread;
+            }
+            AgentBackend::Agy => {
+                let sid = registry::agy_session(&self.config.project, &self.card_id)
+                    .map_err(|err| err.to_string())?;
+                self.config.resume = sid.is_some();
+                self.config.session_id = sid.clone().unwrap_or_default();
+                self.config.agy_session_id = sid;
             }
         }
         self.pending.clear();

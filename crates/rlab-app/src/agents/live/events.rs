@@ -29,6 +29,14 @@ impl LiveSession {
                     {
                         self.notice(&format!("Could not save Codex thread id: {err}"), true);
                     }
+                } else if self.config.agent_backend == AgentBackend::Agy && !session_id.is_empty() {
+                    self.config.agy_session_id = Some(session_id.clone());
+                    self.config.session_id = session_id.clone();
+                    if let Err(err) =
+                        registry::save_agy_session(&self.config.project, &self.card_id, &session_id)
+                    {
+                        self.notice(&format!("Could not save AGY session id: {err}"), true);
+                    }
                 }
                 self.notice(
                     &format!(

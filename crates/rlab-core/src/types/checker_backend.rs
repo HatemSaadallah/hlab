@@ -8,5 +8,6 @@ pub enum CheckerBackend {
     #[default]
     Codex,
     Claude,
+    Agy,
     Command,
 }

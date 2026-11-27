@@ -40,6 +40,8 @@ pub enum AgentCommand {
         answer: Option<String>,
     },
     SwitchModel(Model),
+    /// Switch a Codex or AGY session to a specific model id (or blank for default).
+    SwitchBackendModel(Option<String>),
     SwitchEffort(Effort),
     /// Switch this card's session to Claude or Codex.
     SwitchBackend(AgentBackend),
@@ -162,6 +164,31 @@ impl Agents {
             AgentCommand::SwitchModel(model) => {
                 live.config.model = model;
                 restart_and_continue(live, ctx);
+            }
+            AgentCommand::SwitchBackendModel(model) => {
+                match live.backend() {
+                    AgentBackend::Codex => {
+                        live.config.codex_model = model.clone();
+                        if let Some(session) = live.session_mut() {
+                            let _ = session.set_model(model.as_deref().unwrap_or_default());
+                        }
+                        live.running_model = model;
+                    }
+                    AgentBackend::Agy => {
+                        live.config.agy_model = model.clone();
+                        if let Some(session) = live.session_mut()
+                            && let Some(id) = model.as_deref().filter(|s| !s.is_empty())
+                        {
+                            let _ = session.set_model(id);
+                            live.running_model = Some(id.to_string());
+                        }
+                    }
+                    AgentBackend::Claude => {
+                        live.config.model =
+                            Model::parse(model.as_deref().unwrap_or("default"));
+                        restart_and_continue(live, ctx);
+                    }
+                }
             }
             AgentCommand::SwitchEffort(effort) => {
                 live.config.effort = effort;

@@ -67,6 +67,11 @@ pub struct ClaudeChecker {
     pub model: Option<String>,
 }
 
+/// Antigravity CLI (`agy`) in print mode with JSON schema and sandbox.
+pub struct AgyChecker {
+    pub model: Option<String>,
+}
+
 /// Any program that prints verdict JSON; it gets the prompt and schema paths in its
 /// environment (`RLAB_CHECK_PROMPT`, `RLAB_CHECK_SCHEMA`).
 pub struct CommandChecker {
@@ -128,6 +133,47 @@ impl Checker for ClaudeChecker {
     }
 }
 
+impl Checker for AgyChecker {
+    fn command(&self, job: &Job) -> std::result::Result<Command, String> {
+        let mut command = Command::new("agy");
+        command
+            .current_dir(job.root)
+            .arg(format!("--print={}", job.prompt))
+            .args([
+                "--output-format",
+                "json",
+                "--sandbox",
+                "--dangerously-skip-permissions",
+                "--disable-slash-commands",
+            ])
+            .arg("--json-schema")
+            .arg(&job.files.schema);
+        if let Some(model) = &self.model {
+            command.args(["--model", model]);
+        }
+        Ok(command)
+    }
+
+    fn answer(&self, _job: &Job, stdout: String) -> std::result::Result<String, String> {
+        agy_answer(&stdout)
+    }
+}
+
+fn agy_answer(stdout: &str) -> std::result::Result<String, String> {
+    let result: Value =
+        serde_json::from_str(stdout.trim()).map_err(|err| format!("unreadable output: {err}"))?;
+    if result["status"].as_str() == Some("ERROR") {
+        return Err(format!("agy reported an error: {}", result["error"]));
+    }
+    if let Some(response) = result["response"].as_str().filter(|s| !s.trim().is_empty()) {
+        return Ok(response.to_string());
+    }
+    if let Some(inner) = result.get("result").and_then(|v| v["response"].as_str()) {
+        return Ok(inner.to_string());
+    }
+    Ok(stdout.to_string())
+}
+
 impl Checker for CommandChecker {
     fn command(&self, job: &Job) -> std::result::Result<Command, String> {
         let (program, args) = self.command.split_first().ok_or("`command` is empty")?;
@@ -143,7 +189,7 @@ impl Checker for CommandChecker {
     }
 
     fn answer(&self, _job: &Job, stdout: String) -> std::result::Result<String, String> {
-        Ok(stdout)
+        Ok(stdout.to_string())
     }
 }
 
@@ -173,6 +219,9 @@ pub fn checker_for(config: &CheckerConfig) -> Box<dyn Checker> {
             model: config.model.clone(),
         }),
         CheckerBackend::Claude => Box::new(ClaudeChecker {
+            model: config.model.clone(),
+        }),
+        CheckerBackend::Agy => Box::new(AgyChecker {
             model: config.model.clone(),
         }),
         CheckerBackend::Command => Box::new(CommandChecker {
@@ -262,7 +311,7 @@ fn run_with_timeout(
         let tail: String = stderr.lines().rev().take(5).collect::<Vec<_>>().join(" | ");
         return Err(format!("exited with {status}: {tail}"));
     }
-    Ok(stdout)
+    Ok(stdout.to_string())
 }
 
 #[cfg(test)]

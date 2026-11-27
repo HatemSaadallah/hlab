@@ -153,6 +153,7 @@ pub fn with_primary_checker(
     checker["backend"] = toml_edit::value(match backend {
         CheckerBackend::Codex => "codex",
         CheckerBackend::Claude => "claude",
+        CheckerBackend::Agy => "agy",
         CheckerBackend::Command => "command",
     });
     match model.map(str::trim).filter(|model| !model.is_empty()) {
@@ -165,30 +166,47 @@ pub fn with_primary_checker(
 }
 
 /// The model a checker runs and its reasoning effort, as far as rlab can tell: the
-/// project's setting, else the backend's own default (Codex keeps it in
-/// `$CODEX_HOME/config.toml`, default `~/.codex/config.toml`).
+/// project's setting, else the backend's own default (`~/.codex/config.toml` for Codex,
+/// `~/.gemini/antigravity-cli/settings.json` for AGY).
 pub fn effective_model(checker: &CheckerConfig) -> (Option<String>, Option<String>) {
-    if checker.model.is_some() || checker.backend != CheckerBackend::Codex {
+    if checker.model.is_some() {
         return (checker.model.clone(), None);
     }
-    let home = std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".codex")));
-    let Some(path) = home.map(|home| home.join("config.toml")) else {
-        return (None, None);
-    };
-    // Only shown to the researcher; an unreadable Codex config means "unknown", and the
-    // checker run itself reports any real problem with it.
-    let Ok(Some(config)) = crate::util::fs::read_toml::<toml::Table>(&path) else {
-        return (None, None);
-    };
-    let field = |name: &str| {
-        config
-            .get(name)
-            .and_then(|value| value.as_str())
-            .map(str::to_string)
-    };
-    (field("model"), field("model_reasoning_effort"))
+    match checker.backend {
+        CheckerBackend::Codex => {
+            let home = std::env::var_os("CODEX_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".codex")));
+            let Some(path) = home.map(|home| home.join("config.toml")) else {
+                return (None, None);
+            };
+            let Ok(Some(config)) = crate::util::fs::read_toml::<toml::Table>(&path) else {
+                return (None, None);
+            };
+            let field = |name: &str| {
+                config
+                    .get(name)
+                    .and_then(|value| value.as_str())
+                    .map(str::to_string)
+            };
+            (field("model"), field("model_reasoning_effort"))
+        }
+        CheckerBackend::Agy => (effective_agy_model(), None),
+        CheckerBackend::Claude | CheckerBackend::Command => (None, None),
+    }
+}
+
+/// Default model configured in `~/.gemini/antigravity-cli/settings.json`, if present.
+pub fn effective_agy_model() -> Option<String> {
+    let path = std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join(".gemini/antigravity-cli/settings.json"))?;
+    let text = std::fs::read_to_string(path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    value["model"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 #[cfg(test)]

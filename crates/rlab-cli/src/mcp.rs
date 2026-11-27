@@ -59,8 +59,8 @@ impl Context {
         }
     }
 
-    pub fn is_codex_host(&self) -> bool {
-        self.host.as_deref() == Some("codex")
+    pub fn omits_studio_tools(&self) -> bool {
+        matches!(self.host.as_deref(), Some("codex" | "agy"))
     }
 }
 
@@ -102,7 +102,7 @@ pub fn handle(context: &Context, request: &Value) -> Option<Value> {
         "ping" => json!({}),
         "tools/list" => {
             let mut tools = Vec::new();
-            if !context.is_codex_host() {
+            if !context.omits_studio_tools() {
                 tools.push(ask_tool_definition());
             }
             tools.extend([
@@ -112,7 +112,7 @@ pub fn handle(context: &Context, request: &Value) -> Option<Value> {
                 decision_tool_definition(),
             ]);
             if crate::mcp_lead::is_lead(context) {
-                tools.extend(crate::mcp_lead::definitions(!context.is_codex_host()));
+                tools.extend(crate::mcp_lead::definitions(!context.omits_studio_tools()));
             }
             json!({ "tools": tools })
         }
@@ -516,5 +516,24 @@ mod tests {
         assert!(lead_tools.contains(&"workflow_status".to_string()));
         assert!(lead_tools.contains(&"substep_details".to_string()));
         assert!(lead_tools.contains(&"commit_and_push".to_string()));
+    }
+
+    #[test]
+    fn agy_host_omits_ask_user_but_keeps_workflow_and_lead_tools() {
+        let request = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let context = Context {
+            project: None,
+            card: Some(rlab_core::agent::LEAD_ID.to_string()),
+            host: Some("agy".to_string()),
+        };
+        let names: Vec<String> = handle(&context, &request).unwrap()["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_string())
+            .collect();
+        assert!(!names.contains(&ASK_TOOL.to_string()));
+        assert!(names.contains(&COMPLETE_TOOL.to_string()));
+        assert!(names.contains(&"workflow_status".to_string()));
     }
 }

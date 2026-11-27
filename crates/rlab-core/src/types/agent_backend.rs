@@ -1,4 +1,4 @@
-//! Which coding agent does the work: Claude Code or Codex.
+//! Which coding agent does the work: Claude Code, Codex, or Antigravity (AGY).
 
 use serde::{Deserialize, Serialize};
 
@@ -8,31 +8,48 @@ pub enum AgentBackend {
     #[default]
     Claude,
     Codex,
+    Agy,
 }
 
 impl AgentBackend {
-    pub const ALL: [AgentBackend; 2] = [AgentBackend::Claude, AgentBackend::Codex];
+    pub const ALL: [AgentBackend; 3] = [
+        AgentBackend::Claude,
+        AgentBackend::Codex,
+        AgentBackend::Agy,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
             AgentBackend::Claude => "claude",
             AgentBackend::Codex => "codex",
+            AgentBackend::Agy => "agy",
         }
     }
 
-    /// The product name, as the researcher knows it.
+    /// The short product name, as the researcher knows it.
     pub fn label(self) -> &'static str {
         match self {
             AgentBackend::Claude => "Claude",
             AgentBackend::Codex => "Codex",
+            AgentBackend::Agy => "AGY",
         }
     }
 
-    /// The backend to hand work to when this one cannot continue.
+    /// Primary fallback backend when this one cannot continue.
     pub fn other(self) -> AgentBackend {
         match self {
             AgentBackend::Claude => AgentBackend::Codex,
             AgentBackend::Codex => AgentBackend::Claude,
+            AgentBackend::Agy => AgentBackend::Claude,
+        }
+    }
+
+    /// The other two backends that can take over when this one hits a limit.
+    pub fn others(self) -> [AgentBackend; 2] {
+        match self {
+            AgentBackend::Claude => [AgentBackend::Codex, AgentBackend::Agy],
+            AgentBackend::Codex => [AgentBackend::Claude, AgentBackend::Agy],
+            AgentBackend::Agy => [AgentBackend::Claude, AgentBackend::Codex],
         }
     }
 }

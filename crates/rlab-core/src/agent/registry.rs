@@ -15,6 +15,11 @@ pub fn codex_key(agent_id: &str) -> String {
     format!("codex/{agent_id}")
 }
 
+/// Key under which an Antigravity (AGY) session id is stored in `sessions.json`.
+pub fn agy_key(agent_id: &str) -> String {
+    format!("agy/{agent_id}")
+}
+
 pub fn load(root: &Path) -> Result<BTreeMap<String, String>> {
     let file = path(root);
     let Some(text) = crate::util::fs::read_optional(&file)? else {
@@ -56,6 +61,19 @@ pub fn save_codex_thread(root: &Path, agent_id: &str, thread_id: &str) -> Result
     save(root, &sessions)
 }
 
+/// The card's saved AGY session id, if an AGY session has already been started for it.
+pub fn agy_session(root: &Path, agent_id: &str) -> Result<Option<String>> {
+    let sessions = load(root)?;
+    Ok(sessions.get(&agy_key(agent_id)).cloned())
+}
+
+/// Record the AGY session id returned by `session/new` so future starts resume it.
+pub fn save_agy_session(root: &Path, agent_id: &str, session_id: &str) -> Result<()> {
+    let mut sessions = load(root)?;
+    sessions.insert(agy_key(agent_id), session_id.to_string());
+    save(root, &sessions)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,5 +104,18 @@ mod tests {
         let all = load(dir.path()).unwrap();
         assert_eq!(all.get("e0001").map(String::as_str), Some(claude_id.as_str()));
         assert_eq!(all.get("codex/e0001").map(String::as_str), Some("thr_123"));
+    }
+
+    #[test]
+    fn agy_session_ids_are_stored_under_agy_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(agy_session(dir.path(), "e0001").unwrap(), None);
+        save_agy_session(dir.path(), "e0001", "conv_abc").unwrap();
+        assert_eq!(
+            agy_session(dir.path(), "e0001").unwrap().as_deref(),
+            Some("conv_abc")
+        );
+        let all = load(dir.path()).unwrap();
+        assert_eq!(all.get("agy/e0001").map(String::as_str), Some("conv_abc"));
     }
 }

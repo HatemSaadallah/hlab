@@ -15,6 +15,9 @@ pub struct AgentSettings {
     /// Optional Codex model ID; blank uses the account's default model.
     #[serde(default)]
     pub codex_model: Option<String>,
+    /// Optional AGY model ID; blank uses Antigravity CLI's default model.
+    #[serde(default)]
+    pub agy_model: Option<String>,
     /// Per-card/substep backend overrides (`[agents.substeps]`).
     #[serde(default)]
     pub substeps: BTreeMap<String, AgentBackend>,
@@ -54,6 +57,7 @@ impl Default for AgentSettings {
         AgentSettings {
             runs_on: AgentBackend::default(),
             codex_model: None,
+            agy_model: None,
             substeps: BTreeMap::new(),
             max_sessions: default_max_sessions(),
             model: Model::Default,
@@ -266,6 +270,19 @@ pub fn save_agents(root: &Path, agents: &AgentSettings) -> Result<()> {
                     table.remove("codex_model");
                 }
             }
+            match agents
+                .agy_model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty())
+            {
+                Some(model) => {
+                    table["agy_model"] = toml_edit::value(model);
+                }
+                None => {
+                    table.remove("agy_model");
+                }
+            }
         }
         table["max_sessions"] = toml_edit::value(agents.max_sessions as i64);
         table["model"] = toml_edit::value(agents.model.as_str());
@@ -406,5 +423,20 @@ mod tests {
         assert_eq!(cleared, agents);
         let raw = std::fs::read_to_string(dir.path().join("research/rlab.toml")).unwrap();
         assert!(raw.contains("# header"));
+    }
+
+    #[test]
+    fn agy_backend_and_model_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        let agents = AgentSettings {
+            runs_on: crate::types::AgentBackend::Agy,
+            agy_model: Some("gemini-4-neon-high".into()),
+            ..AgentSettings::default()
+        };
+        save_agents(dir.path(), &agents).unwrap();
+        let loaded = load(dir.path()).unwrap();
+        assert_eq!(loaded.runs_on, crate::types::AgentBackend::Agy);
+        assert_eq!(loaded.agy_model.as_deref(), Some("gemini-4-neon-high"));
     }
 }
