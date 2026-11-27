@@ -1,7 +1,7 @@
 //! A live agent session for one card: the running `claude` process, the chat as the
 //! studio shows it, and the trace events it records while the agent works.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -74,6 +74,7 @@ pub struct SessionChoice {
     pub effort: Option<String>,
     pub permission_mode: String,
     pub backend: Backend,
+    pub mcp_servers: BTreeMap<String, Value>,
 }
 
 impl SessionChoice {
@@ -100,6 +101,7 @@ impl SessionChoice {
             effort: explicit(&shared.effort),
             permission_mode: shared.permission_mode.clone(),
             backend,
+            mcp_servers: personal.mcp_servers.clone(),
         }
     }
 }
@@ -125,6 +127,7 @@ impl LiveSession {
             effort: choice.effort,
             permission_mode: choice.permission_mode,
             backend: choice.backend,
+            mcp_servers: choice.mcp_servers,
             system_prompt: prompt::render(card, playbook),
         };
         let session = AgentSession::spawn(&config, wake)

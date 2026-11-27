@@ -345,12 +345,7 @@ pub fn event_icon(kind: &TraceKind) -> &'static str {
     }
 }
 
-/// `HH:MM` in UTC from epoch milliseconds, good enough for a timeline label.
+/// A local wall-clock time and timezone from epoch milliseconds.
 pub fn clock(ts_ms: u64) -> String {
-    let seconds_of_day = (ts_ms / 1000) % 86_400;
-    format!(
-        "{:02}:{:02} UTC",
-        seconds_of_day / 3600,
-        (seconds_of_day % 3600) / 60
-    )
+    rlab_app::time::local_clock(ts_ms / 1000).unwrap_or_else(|| "invalid time".to_string())
 }

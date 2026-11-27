@@ -10,6 +10,7 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 use rlab_core::project::Project;
+use rlab_core::project::plan::{self, PlanProposal};
 use rlab_core::project::playbook::Playbook;
 use rlab_core::workflow::{self, Advanced};
 use serde_json::{Value, json};
@@ -17,6 +18,7 @@ use serde_json::{Value, json};
 pub const ASK_TOOL: &str = "ask_user";
 pub const COMPLETE_TOOL: &str = "complete_step";
 pub const BLOCKED_TOOL: &str = "report_blocked";
+pub const PROPOSE_TOOL: &str = "propose_flow";
 
 const BLOCKED_DESCRIPTION: &str = "Report that the card cannot continue as planned: data or \
 resources are missing, the budget cannot cover it, or the premise turned out wrong. The card \
@@ -86,7 +88,7 @@ pub fn handle(context: &Context, request: &Value) -> Option<Value> {
         "initialize" => initialize(&params),
         "ping" => json!({}),
         "tools/list" => {
-            json!({ "tools": [ask_tool_definition(), complete_tool_definition(), blocked_tool_definition()] })
+            json!({ "tools": [ask_tool_definition(), complete_tool_definition(), blocked_tool_definition(), propose_tool_definition()] })
         }
         "tools/call" => call_tool(context, &params),
         _ => return Some(error_reply(id, -32601, &format!("unknown method {method}"))),
@@ -157,7 +159,82 @@ fn call_tool(context: &Context, params: &Value) -> Value {
         ASK_TOOL => ask(params),
         COMPLETE_TOOL => complete(context, params),
         BLOCKED_TOOL => blocked(context, params),
+        PROPOSE_TOOL => propose(context, params),
         _ => tool_text(&format!("unknown tool {name}"), true),
+    }
+}
+
+pub fn propose_tool_definition() -> Value {
+    json!({
+        "name": PROPOSE_TOOL,
+        "description": "Submit or revise a hierarchical project workflow during planning. Major steps group substeps; depends_on defines which substeps wait and which can run concurrently. rlab validates and saves it as a draft; it cannot start work. The researcher must approve the workflow in the studio.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": { "type": "string", "description": "Concise workflow title." },
+                "kind": {
+                    "type": "string",
+                    "enum": ["experiment", "finetune", "eval", "data", "sweep", "reproduce", "feature", "lit", "deck"]
+                },
+                "summary": { "type": "string", "description": "Short explanation of the workflow and assumptions." },
+                "phases": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 12,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "id": { "type": "string" },
+                            "title": { "type": "string" },
+                            "summary": { "type": "string" },
+                            "substeps": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": { "type": "string" },
+                                        "title": { "type": "string" },
+                                        "kind": { "type": "string", "enum": ["work", "ask", "run", "gate"] },
+                                        "summary": { "type": "string" },
+                                        "depends_on": { "type": "array", "items": { "type": "string" } },
+                                        "produces": { "type": "array", "items": { "type": "string" } },
+                                        "tools": { "type": "array", "items": { "type": "string" } },
+                                        "ask": { "type": "array", "items": { "type": "string" } },
+                                        "gate": { "type": "string" },
+                                        "subagent": { "type": "string" }
+                                    },
+                                    "required": ["id", "title", "kind", "depends_on"]
+                                }
+                            }
+                        },
+                        "required": ["id", "title", "substeps"]
+                    }
+                }
+            },
+            "required": ["title", "kind", "phases"]
+        }
+    })
+}
+
+fn propose(context: &Context, params: &Value) -> Value {
+    let (Some(root), Some(card)) = (&context.project, &context.card) else {
+        return tool_text("No card is attached to this session.", true);
+    };
+    let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
+    let proposal: PlanProposal = match serde_json::from_value(arguments) {
+        Ok(proposal) => proposal,
+        Err(err) => return tool_text(&format!("Invalid flow proposal: {err}"), true),
+    };
+    match plan::save_draft(root, card, &proposal) {
+        Ok(()) => tool_text(
+            "The proposed workflow is saved for review. The researcher can request revisions or approve it in the studio.",
+            false,
+        ),
+        Err(err) => tool_text(
+            &format!("rlab could not save the flow proposal: {err}"),
+            true,
+        ),
     }
 }
 
@@ -309,5 +386,23 @@ mod tests {
         let reply = handle(&Context::default(), &request).unwrap();
         assert_eq!(reply["result"]["tools"][0]["name"], ASK_TOOL);
         assert_eq!(reply["result"]["tools"][1]["name"], COMPLETE_TOOL);
+        assert_eq!(reply["result"]["tools"][3]["name"], PROPOSE_TOOL);
+    }
+
+    #[test]
+    fn workflow_proposal_schema_requires_explicit_substep_dependencies() {
+        let schema = propose_tool_definition();
+        let phases = &schema["inputSchema"]["properties"]["phases"]["items"];
+        let substeps = &phases["properties"]["substeps"]["items"];
+
+        assert_eq!(schema["inputSchema"]["required"][2], "phases");
+        assert_eq!(substeps["properties"]["depends_on"]["type"], "array");
+        assert!(
+            substeps["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|value| value == "depends_on")
+        );
     }
 }

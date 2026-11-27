@@ -14,8 +14,9 @@ use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
 
-const MODELS: [(&str, &str); 4] = [
+const MODELS: [(&str, &str); 5] = [
     ("default", "Claude Code's default for your plan"),
+    ("fable", "Claude's Fable model alias"),
     ("opus", "Most capable; slower and uses more of your limit"),
     ("sonnet", "Balanced speed and quality"),
     ("haiku", "Fastest and lightest; good for simple steps"),

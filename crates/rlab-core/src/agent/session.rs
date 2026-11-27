@@ -1,7 +1,7 @@
 //! One running agent: a `claude` process in stream-json mode, attached to one card.
 //! A reader thread turns its stdout into [`AgentEvent`]s on a channel.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -37,6 +37,7 @@ pub struct SessionConfig {
     /// Claude Code permission mode (acceptEdits, default, plan).
     pub permission_mode: String,
     pub backend: Backend,
+    pub mcp_servers: BTreeMap<String, Value>,
     pub system_prompt: String,
 }
 
@@ -96,11 +97,16 @@ impl SessionConfig {
     }
 
     fn mcp_config(&self) -> Value {
-        json!({ "mcpServers": { "rlab": {
-            "command": self.rlab,
-            "args": ["mcp"],
-            "env": { "RLAB_PROJECT": self.project, "RLAB_CARD": self.card_id }
-        }}})
+        let mut servers = self.mcp_servers.clone();
+        servers.insert(
+            "rlab".to_string(),
+            json!({
+                "command": self.rlab,
+                "args": ["mcp"],
+                "env": { "RLAB_PROJECT": self.project, "RLAB_CARD": self.card_id }
+            }),
+        );
+        json!({ "mcpServers": servers })
     }
 }
 
@@ -267,6 +273,7 @@ mod tests {
             effort: Some("high".into()),
             permission_mode: "acceptEdits".into(),
             backend,
+            mcp_servers: BTreeMap::new(),
             system_prompt: "contract".into(),
         }
     }
@@ -298,6 +305,21 @@ mod tests {
         let args = config(Backend::Subscription, true).args();
         assert_eq!(flag_value(&args, "--resume"), Some("abc"));
         assert!(!args.contains(&"--session-id".to_string()));
+    }
+
+    #[test]
+    fn custom_mcp_servers_are_merged_with_rlab() {
+        let mut config = config(Backend::Subscription, false);
+        config.mcp_servers.insert(
+            "filesystem".to_string(),
+            json!({ "command": "node", "args": ["server.js"] }),
+        );
+
+        let args = config.args();
+        let mcp: Value = serde_json::from_str(flag_value(&args, "--mcp-config").unwrap()).unwrap();
+
+        assert_eq!(mcp["mcpServers"]["filesystem"]["command"], "node");
+        assert_eq!(mcp["mcpServers"]["rlab"]["env"]["RLAB_CARD"], "e0001");
     }
 
     #[test]

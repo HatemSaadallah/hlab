@@ -4,6 +4,11 @@ use crate::project::card::Card;
 use crate::project::playbook::{Playbook, StepKind};
 
 const TEMPLATE: &str = include_str!("../../../../assets/prompts/agent.md");
+const PLANNING_TEMPLATE: &str = include_str!("../../../../assets/prompts/planning.md");
+
+pub fn render_planning(card: &Card) -> String {
+    PLANNING_TEMPLATE.replace("{request}", &card.body)
+}
 
 pub fn render(card: &Card, playbook: &Playbook) -> String {
     TEMPLATE
@@ -62,5 +67,18 @@ mod tests {
         for step in &playbook.steps {
             assert!(prompt.contains(&format!("`{}`", step.id)));
         }
+    }
+
+    #[test]
+    fn planning_prompt_contains_the_request_and_waits_for_approval() {
+        let text = "---\nid: f0001-plan\nkind: feature\ntitle: Plan\nplaybook: draft-f0001-plan\nstep: planning\nstatus: plan\n---\nCompare two optimizers";
+        let card = Card::parse(text).unwrap();
+        let prompt = render_planning(&card);
+
+        assert!(prompt.contains("Compare two optimizers"));
+        assert!(prompt.contains("mcp__rlab__propose_flow"));
+        assert!(prompt.contains("Wait for the researcher"));
+        assert!(prompt.contains("to approve the flow"));
+        assert!(!prompt.contains("Begin work on this card"));
     }
 }

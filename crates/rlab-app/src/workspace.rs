@@ -6,6 +6,7 @@ use rlab_core::checker::verdict::CheckRecord;
 use rlab_core::project::Project;
 use rlab_core::project::card::Status;
 use rlab_core::project::flow::{self, FlowNode, NodeState};
+use rlab_core::project::plan::{self, PlanProposal, Workflow};
 use rlab_core::project::playbook::Playbook;
 use rlab_core::project::trace::TraceEvent;
 
@@ -43,6 +44,8 @@ pub struct Workspace {
     pub project: Option<Project>,
     pub progress: HashMap<String, Progress>,
     pub view: Option<CardView>,
+    pub plan_draft: Option<PlanProposal>,
+    pub workflow: Option<Workflow>,
     pub selection: Selection,
     pub error: Option<String>,
     pub agents: Agents,
@@ -58,6 +61,8 @@ impl Workspace {
             project: None,
             progress: HashMap::new(),
             view: None,
+            plan_draft: None,
+            workflow: None,
             selection: Selection::default(),
             error: None,
             agents: Agents::default(),
@@ -75,6 +80,8 @@ impl Workspace {
             self.progress.clear();
             self.selection = Selection::default();
             self.view = None;
+            self.plan_draft = None;
+            self.workflow = None;
             self.error = None;
             return;
         }
@@ -82,15 +89,44 @@ impl Workspace {
             Ok(project) => {
                 let (progress, problems) = card_progress(&project);
                 self.progress = progress;
+                let mut problems = problems;
+                let workflow = match plan::load_workflow(&self.root) {
+                    Ok(workflow) => workflow,
+                    Err(err) => {
+                        problems.push(err.to_string());
+                        None
+                    }
+                };
                 self.error = (!problems.is_empty()).then(|| problems.join("\n"));
                 let selected = self
                     .selection
                     .card
                     .as_ref()
                     .and_then(|id| project.card(id))
+                    .or_else(|| {
+                        let workflow = workflow.as_ref()?;
+                        let completed = workflow
+                            .cards
+                            .iter()
+                            .filter_map(|(step, id)| {
+                                project
+                                    .card(id)
+                                    .is_some_and(|card| card.meta.status == Status::Done)
+                                    .then(|| step.clone())
+                            })
+                            .collect::<std::collections::HashSet<_>>();
+                        let step = workflow.ready_substeps(&completed).next()?;
+                        project.card(workflow.cards.get(&step.id)?)
+                    })
+                    .or_else(|| {
+                        let workflow = workflow.as_ref()?;
+                        let (_, step) = workflow.proposal.substeps().next()?;
+                        project.card(workflow.cards.get(&step.id)?)
+                    })
                     .or_else(|| project.cards.first())
                     .map(|card| card.meta.id.clone());
                 self.project = Some(project);
+                self.workflow = workflow;
                 if let Some(id) = selected {
                     self.select_card(&id);
                 } else {
@@ -104,6 +140,8 @@ impl Workspace {
                 self.progress.clear();
                 self.selection = Selection::default();
                 self.view = None;
+                self.plan_draft = None;
+                self.workflow = None;
             }
         }
     }
@@ -154,6 +192,45 @@ impl Workspace {
         }
     }
 
+    pub fn create_plan(&mut self, prompt: &str) -> bool {
+        match rlab_core::project::scaffold::new_planning_card(&self.root, prompt) {
+            Ok(card) => {
+                self.reload();
+                self.select_card(&card.meta.id);
+                self.command(&card.meta.id, AgentCommand::Start);
+                true
+            }
+            Err(err) => {
+                self.error = Some(err.to_string());
+                false
+            }
+        }
+    }
+
+    pub fn approve_plan(&mut self, draft_id: &str) {
+        self.agents.discard(draft_id);
+        match rlab_core::project::scaffold::approve_plan(&self.root, draft_id) {
+            Ok(workflow) => {
+                let session_error = rlab_core::agent::registry::forget(&self.root, draft_id).err();
+                self.reload();
+                let completed = std::collections::HashSet::new();
+                let first_task = workflow
+                    .ready_substeps(&completed)
+                    .next()
+                    .and_then(|step| workflow.cards.get(&step.id))
+                    .cloned();
+                if let Some(card_id) = first_task {
+                    self.select_card(&card_id);
+                }
+                if let Some(err) = session_error {
+                    self.error = Some(err.to_string());
+                }
+                self.start_ready_workflow_tasks();
+            }
+            Err(err) => self.error = Some(err.to_string()),
+        }
+    }
+
     pub fn start_check(&mut self, card_id: &str) {
         self.checks.start(&self.root, card_id, &self.waker);
     }
@@ -195,6 +272,44 @@ impl Workspace {
             .map(|card| card.meta.id.clone())
             .collect::<Vec<_>>();
         self.checks.auto_start(&self.root, &waiting, &self.waker);
+        self.start_ready_workflow_tasks();
+    }
+
+    fn start_ready_workflow_tasks(&mut self) {
+        let (Some(project), Some(workflow)) = (&self.project, &self.workflow) else {
+            return;
+        };
+        let completed = workflow
+            .cards
+            .iter()
+            .filter_map(|(step, id)| {
+                project
+                    .card(id)
+                    .is_some_and(|card| card.meta.status == Status::Done)
+                    .then(|| step.clone())
+            })
+            .collect::<std::collections::HashSet<_>>();
+        let ready = workflow
+            .ready_substeps(&completed)
+            .filter_map(|step| {
+                let card_id = workflow.cards.get(&step.id)?;
+                let card = project.card(card_id)?;
+                (matches!(card.meta.status, Status::Plan | Status::Implement)
+                    && !self.agents.live.contains_key(card_id)
+                    && !self.agents.is_queued(card_id))
+                .then(|| card_id.clone())
+            })
+            .collect::<Vec<_>>();
+        let ctx = AgentContext {
+            root: &self.root,
+            project: self.project.as_ref(),
+            waker: &self.waker,
+        };
+        for card_id in ready {
+            if let Some(error) = self.agents.request_start(&ctx, &card_id) {
+                self.error = Some(error);
+            }
+        }
     }
 
     pub fn select_card(&mut self, card_id: &str) {
@@ -205,6 +320,7 @@ impl Workspace {
             self.selection.event = None;
         }
         self.view = None;
+        self.plan_draft = None;
         let Some(project) = &self.project else {
             return;
         };
@@ -221,6 +337,10 @@ impl Workspace {
                     .filter(|step| view.nodes.iter().any(|node| &node.step_id == step));
                 self.view = Some(view);
             }
+            Err(err) => self.error = Some(err.to_string()),
+        }
+        match rlab_core::project::plan::load_draft(&self.root, card_id) {
+            Ok(draft) => self.plan_draft = draft,
             Err(err) => self.error = Some(err.to_string()),
         }
     }

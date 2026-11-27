@@ -5,7 +5,7 @@ use std::path::Path;
 use rlab_core::agent::{AgentEvent, LimitStatus, PermissionRequest};
 use rlab_core::project::trace::{Role, TraceEvent, TraceKind};
 
-use super::{BLOCKED_TOOL, COMPLETE_TOOL, ChatItem, LiveSession};
+use super::{BLOCKED_TOOL, COMPLETE_TOOL, ChatItem, LiveSession, PROPOSE_TOOL};
 use crate::agents::summaries::{first_line, tool_summary};
 
 impl LiveSession {
@@ -148,7 +148,7 @@ impl LiveSession {
         if let Some(path) = file_path.filter(|_| !is_error) {
             self.record_file(Path::new(&path), root, trace_path, step);
         }
-        tool_name == COMPLETE_TOOL || tool_name == BLOCKED_TOOL
+        tool_name == COMPLETE_TOOL || tool_name == BLOCKED_TOOL || tool_name == PROPOSE_TOOL
     }
 
     fn record_file(&mut self, path: &Path, root: &Path, trace_path: &Path, step: &str) {
@@ -173,7 +173,9 @@ impl LiveSession {
     fn permission(&mut self, request: PermissionRequest) {
         // Completing a step is checked by rlab itself, and blocking only stops work, so
         // neither needs the researcher's approval.
-        if (request.tool_name == COMPLETE_TOOL || request.tool_name == BLOCKED_TOOL)
+        if (request.tool_name == COMPLETE_TOOL
+            || request.tool_name == BLOCKED_TOOL
+            || request.tool_name == PROPOSE_TOOL)
             && let Some(session) = self.session.as_mut()
         {
             if let Err(err) = session.allow(&request.request_id, &request.input) {

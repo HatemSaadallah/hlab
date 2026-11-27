@@ -159,6 +159,56 @@ pub fn read(path: &Path) -> Result<Vec<TraceEvent>> {
         .collect()
 }
 
+/// Move a planning trace to its approved card id while preserving event order.
+pub fn rekey(old_path: &Path, new_path: &Path, new_card_id: &str) -> Result<()> {
+    if !old_path.exists() {
+        return Ok(());
+    }
+    if new_path.exists() {
+        return Err(crate::error::Error::Config(format!(
+            "trace already exists for the approved card at {}",
+            new_path.display()
+        )));
+    }
+    let mut events = read(old_path)?;
+    for event in &mut events {
+        event.card = new_card_id.to_string();
+    }
+    let mut text = String::new();
+    for event in &events {
+        text.push_str(
+            &serde_json::to_string(event)
+                .map_err(|source| crate::error::Error::Trace { line: 0, source })?,
+        );
+        text.push('\n');
+    }
+    let parent = new_path.parent().expect("trace path has a parent");
+    std::fs::create_dir_all(parent).map_err(|source| crate::error::Error::Io {
+        path: parent.to_path_buf(),
+        source,
+    })?;
+    let temp = new_path.with_extension(format!("{}.tmp", std::process::id()));
+    std::fs::write(&temp, text).map_err(|source| crate::error::Error::Io {
+        path: temp.clone(),
+        source,
+    })?;
+    if let Err(source) = std::fs::rename(&temp, new_path) {
+        let _ = std::fs::remove_file(&temp);
+        return Err(crate::error::Error::Io {
+            path: new_path.to_path_buf(),
+            source,
+        });
+    }
+    if let Err(source) = std::fs::remove_file(old_path) {
+        let _ = std::fs::remove_file(new_path);
+        return Err(crate::error::Error::Io {
+            path: old_path.to_path_buf(),
+            source,
+        });
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,5 +244,24 @@ mod tests {
         let path = dir.path().join("t.jsonl");
         std::fs::write(&path, "{\"bad\": 1}\n").unwrap();
         assert!(matches!(read(&path), Err(Error::Trace { line: 1, .. })));
+    }
+
+    #[test]
+    fn rekey_moves_events_to_the_approved_card_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("traces/f0001-task.jsonl");
+        let new = dir.path().join("traces/e0001-task.jsonl");
+        append(
+            &old,
+            &TraceEvent::now("f0001-task", "planning", TraceKind::StepEntered),
+        )
+        .unwrap();
+
+        rekey(&old, &new, "e0001-task").unwrap();
+
+        assert!(!old.exists());
+        let events = read(&new).unwrap();
+        assert_eq!(events[0].card, "e0001-task");
+        assert_eq!(events[0].step, "planning");
     }
 }

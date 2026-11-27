@@ -5,7 +5,7 @@
 //! passed on any command line.
 
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 
 fn key_path() -> Option<PathBuf> {
@@ -31,6 +31,8 @@ pub fn save(key: &str) -> Result<String, String> {
         .mode(0o600)
         .open(&path)
         .map_err(|err| format!("{}: {err}", path.display()))?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))
+        .map_err(|err| format!("{}: {err}", path.display()))?;
     file.write_all(key.as_bytes())
         .map_err(|err| format!("{}: {err}", path.display()))?;
     Ok(helper_for(&path))
@@ -43,5 +45,19 @@ pub fn saved_helper() -> Option<String> {
 }
 
 fn helper_for(path: &std::path::Path) -> String {
-    format!("cat '{}'", path.display())
+    let path = path.display().to_string().replace('\'', "'\\''");
+    format!("cat '{path}'")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::helper_for;
+
+    #[test]
+    fn helper_quotes_paths_with_single_quotes() {
+        assert_eq!(
+            helper_for(std::path::Path::new("/tmp/user's config/key")),
+            "cat '/tmp/user'\\''s config/key'"
+        );
+    }
 }

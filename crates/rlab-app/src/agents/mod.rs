@@ -21,7 +21,7 @@ const CONTINUE: &str = "Continue where you left off.";
 const SNOOZE_MARGIN_SECS: u64 = 60;
 
 /// Models offered in pickers. `default` lets Claude Code choose.
-pub const MODELS: [&str; 4] = ["default", "opus", "sonnet", "haiku"];
+pub const MODELS: [&str; 5] = ["default", "fable", "opus", "sonnet", "haiku"];
 pub const EFFORTS: [&str; 6] = ["default", "low", "medium", "high", "xhigh", "max"];
 
 /// Something the researcher asked the card's agent to do.
@@ -104,6 +104,12 @@ impl Agents {
 
     pub fn is_queued(&self, card_id: &str) -> bool {
         self.queue.iter().any(|queued| queued == card_id)
+    }
+
+    pub fn discard(&mut self, card_id: &str) {
+        self.live.remove(card_id);
+        self.queue.retain(|queued| queued != card_id);
+        self.first_prompts.remove(card_id);
     }
 
     /// Carry out a command for a card. Errors that concern the whole workspace are returned.

@@ -137,6 +137,46 @@ impl ProjectChecks {
     }
 }
 
+pub fn with_primary_checker(
+    text: &str,
+    name: &str,
+    backend: Backend,
+    model: Option<&str>,
+) -> std::result::Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Checker name cannot be empty.".into());
+    }
+    let mut document: toml_edit::DocumentMut = text
+        .parse()
+        .map_err(|err: toml_edit::TomlError| format!("Invalid TOML: {err}"))?;
+    if document.get("checkers").is_none() {
+        document["checkers"] = toml_edit::table();
+    }
+    let checkers = document["checkers"]
+        .as_table_mut()
+        .ok_or_else(|| "[checkers] must be a TOML table.".to_string())?;
+    if !checkers.contains_key(name) {
+        checkers.insert(name, toml_edit::table().into());
+    }
+    let checker = checkers
+        .get_mut(name)
+        .and_then(toml_edit::Item::as_table_mut)
+        .ok_or_else(|| format!("[checkers.{name}] must be a TOML table."))?;
+    checker["backend"] = toml_edit::value(match backend {
+        Backend::Codex => "codex",
+        Backend::Claude => "claude",
+        Backend::Command => "command",
+    });
+    match model.map(str::trim).filter(|model| !model.is_empty()) {
+        Some(model) => checker["model"] = toml_edit::value(model),
+        None => {
+            checker.remove("model");
+        }
+    }
+    Ok(document.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,5 +211,20 @@ mod tests {
         assert_eq!(selected[0].0, "mine");
         assert_eq!(selected[0].1.command, vec!["./check.sh"]);
         assert_eq!(checks.check.policy, Policy::Any);
+    }
+
+    #[test]
+    fn primary_checker_update_preserves_policy_and_other_checker_settings() {
+        let original = "# keep this note\n[check]\ncheckers = [\"codex\"]\npolicy = \"any\"\n\n[checkers.codex]\nrubric = \"research/rubric.md\"\ntimeout_min = 20\n";
+        let updated =
+            with_primary_checker(original, "codex", Backend::Claude, Some("fable")).unwrap();
+        assert!(updated.contains("# keep this note"));
+        assert!(updated.contains("policy = \"any\""));
+        assert!(updated.contains("rubric = \"research/rubric.md\""));
+        assert!(updated.contains("timeout_min = 20"));
+        let checks: ProjectChecks = toml::from_str(&updated).unwrap();
+        let selected = checks.selected().unwrap();
+        assert_eq!(selected[0].1.backend, Backend::Claude);
+        assert_eq!(selected[0].1.model.as_deref(), Some("fable"));
     }
 }

@@ -11,7 +11,7 @@ use crate::ui::icons;
 use crate::ui::kit;
 use crate::ui::theme;
 
-pub const MODELS: [&str; 4] = ["default", "opus", "sonnet", "haiku"];
+pub const MODELS: [&str; 5] = ["default", "fable", "opus", "sonnet", "haiku"];
 
 /// Choices for new sessions, and the API key form.
 #[derive(Default)]

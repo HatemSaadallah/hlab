@@ -1,6 +1,6 @@
 //! Studio settings from `research/rlab.toml` (`[agents]`).
 
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use serde::Deserialize;
 
@@ -11,7 +11,7 @@ pub struct AgentSettings {
     /// Agents running at once; more are queued.
     #[serde(default = "default_max_sessions")]
     pub max_sessions: usize,
-    /// Model for new sessions: an alias such as `opus`, or `default`.
+    /// Model for new sessions: a Claude Code alias such as `fable`, or a model ID.
     #[serde(default = "default_model")]
     pub model: String,
     /// Claude Code effort level for new sessions, or `default`.
@@ -71,11 +71,58 @@ pub fn validate_toml(text: &str) -> std::result::Result<(), String> {
         .map_err(|err| err.to_string())
 }
 
+pub fn project_name(root: &Path) -> Result<Option<String>> {
+    let path = root.join("research/rlab.toml");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => return Err(Error::Io { path, source }),
+    };
+    let document: toml::Value =
+        toml::from_str(&text).map_err(|err| Error::from(err).in_file(&path))?;
+    let Some(project) = document.get("project") else {
+        return Ok(None);
+    };
+    let Some(project) = project.as_table() else {
+        return Err(Error::Config(
+            "[project] in research/rlab.toml must be a table".into(),
+        ));
+    };
+    let Some(name) = project.get("name") else {
+        return Ok(None);
+    };
+    let Some(name) = name.as_str() else {
+        return Err(Error::Config(
+            "[project].name in research/rlab.toml must be a string".into(),
+        ));
+    };
+    let name = name.trim();
+    Ok((!name.is_empty()).then(|| name.to_string()))
+}
+
+pub fn with_project_name(text: &str, name: &str) -> std::result::Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Project name cannot be empty.".into());
+    }
+    let mut document: toml_edit::DocumentMut = text
+        .parse()
+        .map_err(|err: toml_edit::TomlError| format!("Invalid TOML: {err}"))?;
+    if document.get("project").is_none() {
+        document["project"] = toml_edit::table();
+    }
+    let project = document["project"]
+        .as_table_mut()
+        .ok_or_else(|| "[project] must be a TOML table.".to_string())?;
+    project["name"] = toml_edit::value(name);
+    Ok(document.to_string())
+}
+
 /// The researcher's agent preferences, shared by all projects, in
 /// `~/.config/rlab/agent.json`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
 pub struct AgentPrefs {
-    /// `default`, an alias (`opus`, `sonnet`, `haiku`) or a full model id.
+    /// `default`, an alias (`fable`, `opus`, `sonnet`, `haiku`) or a full model id.
     #[serde(default = "default_model")]
     pub model: String,
     /// `default`, or a Claude Code effort level: low, medium, high, xhigh, max.
@@ -90,6 +137,9 @@ pub struct AgentPrefs {
     /// Command that prints the API key (Claude Code's `apiKeyHelper`).
     #[serde(default)]
     pub api_key_command: String,
+    /// Additional Claude Code MCP servers, merged with rlab's session-specific server.
+    #[serde(default)]
+    pub mcp_servers: BTreeMap<String, serde_json::Value>,
 }
 
 fn default_permission_mode() -> String {
@@ -104,6 +154,7 @@ impl Default for AgentPrefs {
             permission_mode: default_permission_mode(),
             use_api_key: false,
             api_key_command: String::new(),
+            mcp_servers: BTreeMap::new(),
         }
     }
 }
@@ -178,5 +229,40 @@ mod tests {
         assert!(text.contains("# my notes"));
         assert!(text.contains("policy = \"all\" # keep"));
         assert_eq!(load(dir.path()).unwrap(), agents);
+    }
+
+    #[test]
+    fn personal_mcp_settings_round_trip_and_default_when_absent() {
+        let legacy: AgentPrefs = serde_json::from_str(r#"{"model":"opus"}"#).unwrap();
+        assert!(legacy.mcp_servers.is_empty());
+
+        let mut prefs = AgentPrefs::default();
+        prefs.mcp_servers.insert(
+            "filesystem".into(),
+            serde_json::json!({ "command": "node", "args": ["server.js"] }),
+        );
+        let encoded = serde_json::to_string(&prefs).unwrap();
+        let decoded: AgentPrefs = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, prefs);
+    }
+
+    #[test]
+    fn project_name_round_trips_without_rewriting_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        let original = "# keep this note\n[agents]\nmodel = \"fable\"\n";
+        let updated = with_project_name(original, "My Research").unwrap();
+        assert!(updated.contains("# keep this note"));
+        assert!(updated.contains("model = \"fable\""));
+        std::fs::write(dir.path().join("research/rlab.toml"), updated).unwrap();
+        assert_eq!(
+            project_name(dir.path()).unwrap().as_deref(),
+            Some("My Research")
+        );
+    }
+
+    #[test]
+    fn project_name_rejects_empty_values() {
+        assert!(with_project_name("[agents]\n", "  ").is_err());
     }
 }

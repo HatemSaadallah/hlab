@@ -42,6 +42,20 @@ pub fn session_for(root: &Path, card_id: &str) -> Result<(String, bool)> {
     Ok((fresh, false))
 }
 
+/// Remove a temporary planning card's session after its draft is promoted.
+pub fn forget(root: &Path, card_id: &str) -> Result<()> {
+    let mut sessions = load(root)?;
+    if sessions.remove(card_id).is_none() {
+        return Ok(());
+    }
+    let file = path(root);
+    std::fs::write(
+        &file,
+        serde_json::to_vec_pretty(&sessions).map_err(|source| Error::Trace { line: 0, source })?,
+    )
+    .map_err(|source| Error::Io { path: file, source })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,5 +70,15 @@ mod tests {
         assert_eq!(first, again);
         let (other, _) = session_for(dir.path(), "e0002").unwrap();
         assert_ne!(first, other);
+    }
+
+    #[test]
+    fn forgotten_planning_sessions_are_not_reused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (first, _) = session_for(dir.path(), "f0001-draft").unwrap();
+        forget(dir.path(), "f0001-draft").unwrap();
+        let (second, resumed) = session_for(dir.path(), "f0001-draft").unwrap();
+        assert!(!resumed);
+        assert_ne!(first, second);
     }
 }

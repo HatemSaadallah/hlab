@@ -74,7 +74,7 @@ impl Default for Preferences {
             font: 16,
             zoom: 100,
             density: 12,
-            radius: 6,
+            radius: 8,
         }
     }
 }
@@ -174,6 +174,8 @@ impl Appearance {
         let text: Hsla = rgb(palette.text).into();
         let surface: Hsla = rgb(palette.surface).into();
         let accent: Hsla = rgb(palette.accent).into();
+        let button_hover = surface.blend(accent.opacity(0.55));
+        let button_active = surface.blend(accent.opacity(0.72));
         let contrast = self.prefs.preset == Preset::Contrast;
         Theme::update(cx, |t| {
             t.background = rgb(palette.background).into();
@@ -194,10 +196,14 @@ impl Appearance {
             } else {
                 Hsla::white()
             };
+            t.button_hover = button_hover;
+            t.button_active = button_active;
+            t.button_secondary_hover = button_hover;
+            t.button_secondary_active = button_active;
             t.button_primary = accent;
             t.button_primary_foreground = t.primary_foreground;
-            t.button_primary_hover = accent.blend(text.opacity(0.15));
-            t.button_primary_active = accent.blend(text.opacity(0.25));
+            t.button_primary_hover = accent.blend(text.opacity(0.26));
+            t.button_primary_active = accent.blend(text.opacity(0.4));
             t.accent = surface.blend(accent.opacity(0.22));
             t.accent_foreground = text;
             t.ring = accent;
@@ -215,6 +221,16 @@ impl Appearance {
             .map(|err| format!("Could not save appearance: {err}"));
         self.apply(cx);
         cx.notify();
+    }
+
+    pub fn adjust_font(&mut self, delta: i32, cx: &mut Context<Studio>) {
+        self.prefs.font = self.prefs.font.saturating_add(delta).clamp(12, 24);
+        self.save(cx);
+    }
+
+    pub fn reset_font(&mut self, cx: &mut Context<Studio>) {
+        self.prefs.font = 16;
+        self.save(cx);
     }
 
     fn apply_colors(&mut self, cx: &mut Context<Studio>) {
@@ -280,6 +296,12 @@ impl Studio {
             .size_full()
             .child(div().text_xl().child("Appearance"))
             .child(presets);
+        panel = panel.child(
+            div()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child("Font shortcuts: Ctrl+= / Ctrl+- · Ctrl+0 resets"),
+        );
         for (label, input) in ["Background", "Panel", "Text", "Accent"]
             .into_iter()
             .zip(&appearance.colors)

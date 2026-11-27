@@ -3,15 +3,14 @@ use std::path::PathBuf;
 
 use gpui_kit::component::{
     button::*,
-    input::{Input, InputState},
+    input::{Input, InputState, Textarea, TextareaState},
     *,
 };
 use gpui_kit::*;
 use rlab_app::{
-    agents::AgentCommand,
+    agents::live::prompt_with_attachments,
     projects::{self, Request},
 };
-use rlab_core::project::{card::Kind, scaffold};
 
 use crate::Studio;
 
@@ -19,16 +18,14 @@ use crate::Studio;
 enum Form {
     Closed,
     Project,
-    Card,
+    Prompt,
 }
 
 pub(super) struct CreateForm {
     mode: Form,
     location: Entity<InputState>,
-    title: Entity<InputState>,
-    prompt: Entity<InputState>,
-    kind: Kind,
-    parent: Option<String>,
+    plan_prompt: Entity<TextareaState>,
+    plan_attachments: Vec<PathBuf>,
 }
 
 impl CreateForm {
@@ -36,13 +33,12 @@ impl CreateForm {
         Self {
             mode: Form::Closed,
             location: cx.new(|cx| InputState::new(window, cx).placeholder("Project folder path")),
-            title: cx.new(|cx| InputState::new(window, cx).placeholder("Card title")),
-            prompt: cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder("Initial instruction for the agent (optional)")
+            plan_prompt: cx.new(|cx| {
+                TextareaState::new(window, cx)
+                    .placeholder("Describe the task, goals, constraints, and any important context")
+                    .rows(18)
             }),
-            kind: Kind::Experiment,
-            parent: None,
+            plan_attachments: Vec::new(),
         }
     }
 }
@@ -54,8 +50,16 @@ impl Studio {
                 .h_flex()
                 .gap_2()
                 .child(self.form_button(Form::Project, "New project", cx));
-        if self.workspace.has_project() {
-            controls.child(self.form_button(Form::Card, "New card", cx))
+        if self.workspace.has_project() && !self.empty_project() {
+            controls.child(
+                Button::new("plan-from-prompt")
+                    .primary()
+                    .label("Plan from prompt")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.create.mode = Form::Prompt;
+                        cx.notify();
+                    })),
+            )
         } else {
             controls
         }
@@ -101,8 +105,164 @@ impl Studio {
                         ),
                 )
                 .child(self.form_button(Form::Closed, "Cancel", cx)),
-            Form::Card => self.card_form(cx),
+            Form::Prompt => div(),
         }
+    }
+
+    pub(super) fn plan_tab(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut header = div()
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .v_flex()
+                    .gap_1()
+                    .child(div().text_xl().child("Plan from prompt"))
+                    .child(
+                        div().text_sm().child(
+                            "Describe the goal once. rlab will draft major steps and substeps for your review.",
+                        ),
+                    ),
+            );
+        if !self.empty_project() {
+            header = header.child(self.form_button(Form::Closed, "Cancel", cx));
+        }
+        let mut page = div()
+            .id("plan-tab")
+            .v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap_4()
+            .p_6()
+            .child(header)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(Textarea::new(&self.create.plan_prompt)),
+            )
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(self.attach_plan_files_button(cx))
+                    .child(
+                        div()
+                            .text_sm()
+                            .child("Files and images are passed to the planner as local paths."),
+                    ),
+            );
+        if !self.create.plan_attachments.is_empty() {
+            page = page.child(self.plan_attachment_list(cx));
+        }
+        page.child(
+            div()
+                .h_flex()
+                .justify_between()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .text_sm()
+                        .child("No work starts until you approve the proposed workflow."),
+                )
+                .child(
+                    Button::new("generate-plan")
+                        .primary()
+                        .label("Generate plan")
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.create_plan(window, cx);
+                        })),
+                ),
+        )
+    }
+
+    fn attach_plan_files_button(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("attach-plan-files")
+            .label("Attach files")
+            .on_click(cx.listener(|studio, _, _, cx| {
+                match projects::pick_files("Attach files to the planning prompt") {
+                    Ok(Some(paths)) => {
+                        for path in paths {
+                            if !studio.create.plan_attachments.contains(&path) {
+                                studio.create.plan_attachments.push(path);
+                            }
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(err) => studio.workspace.error = Some(err),
+                }
+                cx.notify();
+            }))
+    }
+
+    fn plan_attachment_list(&self, cx: &mut Context<Self>) -> Div {
+        let mut list = div().h_flex().flex_wrap().gap_1();
+        for (index, path) in self.create.plan_attachments.iter().enumerate() {
+            let name = path.file_name().map_or_else(
+                || path.display().to_string(),
+                |name| name.to_string_lossy().into(),
+            );
+            let kind = if crate::agent::is_image(path) {
+                "Image"
+            } else {
+                "File"
+            };
+            list = list.child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap_1()
+                    .rounded_md()
+                    .px_2()
+                    .py_1()
+                    .bg(cx.theme().muted)
+                    .child(format!("{kind}: {name}"))
+                    .child(
+                        Button::new(SharedString::from(format!(
+                            "remove-plan-attachment-{index}"
+                        )))
+                        .label("Remove")
+                        .on_click(cx.listener(
+                            move |studio, _, _, cx| {
+                                if index < studio.create.plan_attachments.len() {
+                                    studio.create.plan_attachments.remove(index);
+                                }
+                                cx.notify();
+                            },
+                        )),
+                    ),
+            );
+        }
+        list
+    }
+
+    pub(super) fn prompt_tab_open(&self) -> bool {
+        self.create.mode == Form::Prompt
+    }
+
+    pub(super) fn empty_project(&self) -> bool {
+        self.workspace
+            .project
+            .as_ref()
+            .is_some_and(|project| project.cards.is_empty())
+            && self.workspace.workflow.is_none()
+    }
+
+    fn create_plan(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.create.plan_prompt.read(cx).value();
+        if text.trim().is_empty() && self.create.plan_attachments.is_empty() {
+            self.workspace.error = Some("Enter a prompt for the plan.".to_string());
+            cx.notify();
+            return;
+        }
+        let prompt = prompt_with_attachments(&text, &self.create.plan_attachments);
+        if self.workspace.create_plan(&prompt) {
+            self.create = CreateForm::new(window, cx);
+        }
+        cx.notify();
     }
 
     fn create_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -116,118 +276,10 @@ impl Studio {
             self.workspace.handle(Request::Create(folder.clone()));
             if self.workspace.root == folder && self.workspace.has_project() {
                 self.create = CreateForm::new(window, cx);
-                self.create.mode = Form::Card;
+                self.create.mode = Form::Prompt;
                 self.composer
                     .update(cx, |input, cx| input.set_value("", window, cx));
             }
-        }
-        cx.notify();
-    }
-
-    fn card_form(&self, cx: &mut Context<Self>) -> Div {
-        let mut kinds = div().h_flex().flex_wrap().gap_1().child("Kind");
-        for kind in Kind::ALL {
-            let mut button = Button::new(kind.name()).label(kind.name());
-            if self.create.kind == kind {
-                button = button.primary();
-            }
-            kinds = kinds.child(button.on_click(cx.listener(move |this, _, _, cx| {
-                this.create.kind = kind;
-                cx.notify();
-            })));
-        }
-        let mut form = div().v_flex().p_3().gap_2().child(kinds);
-        let sweeps = self
-            .workspace
-            .project
-            .iter()
-            .flat_map(|project| &project.cards)
-            .filter(|card| card.meta.kind == Kind::Sweep)
-            .collect::<Vec<_>>();
-        if !sweeps.is_empty() {
-            let mut parents = div()
-                .h_flex()
-                .flex_wrap()
-                .gap_1()
-                .child("Parent sweep")
-                .child(self.parent_button(None, cx));
-            for sweep in sweeps {
-                parents = parents.child(self.parent_button(Some(&sweep.meta.id), cx));
-            }
-            form = form.child(parents);
-        }
-        form.child(Input::new(&self.create.title))
-            .child(Input::new(&self.create.prompt))
-            .child(
-                div()
-                    .h_flex()
-                    .gap_2()
-                    .child(self.save_card_button(false, cx))
-                    .child(self.save_card_button(true, cx))
-                    .child(self.form_button(Form::Closed, "Cancel", cx)),
-            )
-    }
-
-    fn parent_button(&self, id: Option<&str>, cx: &mut Context<Self>) -> Button {
-        let label = id.unwrap_or("None").to_owned();
-        let mut button = Button::new(SharedString::from(format!("parent-{label}"))).label(label);
-        if self.create.parent.as_deref() == id {
-            button = button.primary();
-        }
-        let id = id.map(str::to_owned);
-        button.on_click(cx.listener(move |this, _, _, cx| {
-            this.create.parent.clone_from(&id);
-            cx.notify();
-        }))
-    }
-
-    fn save_card_button(&self, start: bool, cx: &mut Context<Self>) -> Button {
-        let label = if start {
-            "Create & start agent"
-        } else {
-            "Create card"
-        };
-        Button::new(label)
-            .label(label)
-            .on_click(cx.listener(move |this, _, window, cx| this.save_card(start, window, cx)))
-    }
-
-    fn save_card(&mut self, start: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let title = self.create.title.read(cx).value();
-        if title.trim().is_empty() {
-            self.workspace.error = Some("Enter a card title.".into());
-            cx.notify();
-            return;
-        }
-        match scaffold::new_card(
-            &self.workspace.root,
-            self.create.kind,
-            title.trim(),
-            self.create.parent.as_deref(),
-        ) {
-            Ok(card) => {
-                let prompt = self.create.prompt.read(cx).value().trim().to_owned();
-                let id = &card.meta.id;
-                self.workspace.reload();
-                self.workspace.select_card(id);
-                let draft = if start {
-                    self.workspace.command(
-                        id,
-                        if prompt.is_empty() {
-                            AgentCommand::Start
-                        } else {
-                            AgentCommand::StartWith(prompt)
-                        },
-                    );
-                    String::new()
-                } else {
-                    prompt
-                };
-                self.composer
-                    .update(cx, |input, cx| input.set_value(draft, window, cx));
-                self.create = CreateForm::new(window, cx);
-            }
-            Err(err) => self.workspace.error = Some(err.to_string()),
         }
         cx.notify();
     }

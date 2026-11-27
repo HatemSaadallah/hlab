@@ -180,12 +180,32 @@ pub fn rail_button(ui: &mut Ui, icon: &str, tooltip: &str, active: bool, badge: 
         Color32::TRANSPARENT
     };
     painter.rect_filled(rect, CornerRadius::same(theme::RADIUS_MD), fill);
-    let color = if active { theme::ACCENT } else if response.hovered() { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY };
-    painter.text(rect.center(), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(19.0), color);
+    let color = if active {
+        theme::ACCENT
+    } else if response.hovered() {
+        theme::TEXT_PRIMARY
+    } else {
+        theme::TEXT_SECONDARY
+    };
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        icon,
+        egui::FontId::proportional(19.0),
+        color,
+    );
     if badge > 0 {
         let center = rect.right_top() + vec2(-8.0, 8.0);
         painter.circle_filled(center, 7.5, theme::WARNING);
-        painter.text(center, egui::Align2::CENTER_CENTER, badge.min(99).to_string(), theme::semibold(9.5), theme::BG_BASE);
+        painter.text(
+            center,
+            egui::Align2::CENTER_CENTER,
+            badge.min(99).to_string(),
+            theme::semibold(9.5),
+            theme::BG_BASE,
+        );
     }
-    response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tooltip)
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tooltip)
 }

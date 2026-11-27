@@ -23,10 +23,14 @@ pub fn rail(ui: &mut Ui, studio: &mut Studio) {
                 ui.add_space(10.0);
                 tools(ui, studio);
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                    if kit::rail_button(ui, icons::GEAR, "Settings", studio.settings.open, 0).clicked() {
+                    if kit::rail_button(ui, icons::GEAR, "Settings", studio.settings.open, 0)
+                        .clicked()
+                    {
                         studio.settings.open = !studio.settings.open;
                     }
-                    if kit::rail_button(ui, icons::REFRESH, "Reload project files (F5)", false, 0).clicked() {
+                    if kit::rail_button(ui, icons::REFRESH, "Reload project files (F5)", false, 0)
+                        .clicked()
+                    {
                         studio.reload();
                     }
                 });
@@ -44,11 +48,14 @@ fn tools(ui: &mut Ui, studio: &mut Studio) {
     if kit::rail_button(ui, icons::DATABASE, "Data & models", studio.data.open, 0).clicked() {
         studio.data.open = !studio.data.open;
     }
-    let changes = studio.git_summary.as_ref().map_or(0, |(_, changes)| *changes);
-    let git_tip = studio
+    let changes = studio
         .git_summary
         .as_ref()
-        .map_or("Git (not a repository yet)".to_string(), |(branch, changes)| format!("Git: {branch}, {changes} changed"));
+        .map_or(0, |(_, changes)| *changes);
+    let git_tip = studio.git_summary.as_ref().map_or(
+        "Git (not a repository yet)".to_string(),
+        |(branch, changes)| format!("Git: {branch}, {changes} changed"),
+    );
     if kit::rail_button(ui, icons::GIT_BRANCH, &git_tip, studio.git.open, changes).clicked() {
         studio.git.open = !studio.git.open;
     }

@@ -5,7 +5,12 @@ use std::path::{Path, PathBuf};
 use crate::error::{Error, Result};
 use crate::project::Project;
 use crate::project::card::{Card, CardMeta, Kind, Status};
+use crate::project::plan;
+#[cfg(test)]
+use crate::project::plan::PlanProposal;
+use crate::project::plan::{PlanPhase, PlanSubstep, Workflow};
 use crate::project::playbook::Playbook;
+use crate::project::playbook::{Step, StepKind};
 use crate::project::rules;
 use crate::project::trace::{self, TraceEvent, TraceKind};
 
@@ -171,11 +176,314 @@ pub fn new_card(root: &Path, kind: Kind, title: &str, parent: Option<&str>) -> R
     Ok(card)
 }
 
+/// Create a temporary card whose agent can only draft a flow for review.
+pub fn new_planning_card(root: &Path, prompt: &str) -> Result<Card> {
+    if prompt.trim().is_empty() {
+        return Err(Error::Config(
+            "enter a prompt before starting a plan".to_string(),
+        ));
+    }
+    let project = Project::load(root)?;
+    ensure_previous_workflow_finished(root, &project)?;
+    let kind = Kind::Feature;
+    let title = prompt_title(prompt);
+    let number = next_card_number(&project);
+    let id = format!("{}{number:04}-{}", kind.id_prefix(), slug(&title));
+    let playbook = plan::planning_playbook(&id);
+    playbook.save_override(&project.research_dir())?;
+    let card = Card {
+        meta: CardMeta {
+            id: id.clone(),
+            kind,
+            title,
+            playbook: playbook.id.clone(),
+            step: "planning".to_string(),
+            status: Status::Plan,
+            gates: Default::default(),
+            baseline: None,
+            parent: None,
+            links: Vec::new(),
+            bound_hash: None,
+            questions: Vec::new(),
+            budget_hours: None,
+        },
+        body: prompt.trim().to_string(),
+    };
+    let path = project
+        .research_dir()
+        .join("cards")
+        .join(format!("{id}.md"));
+    if !write_new(&path, &card.render()?)? {
+        Playbook::reset_override(&project.research_dir(), &playbook.id)?;
+        return Err(Error::Config(format!("card `{id}` already exists")));
+    }
+    if let Err(err) = trace::append(
+        &project.trace_path(&id),
+        &TraceEvent::now(&id, "planning", TraceKind::StepEntered),
+    ) {
+        let _ = std::fs::remove_file(&path);
+        let _ = Playbook::reset_override(&project.research_dir(), &playbook.id);
+        return Err(err);
+    }
+    Ok(card)
+}
+
+/// Turn a reviewed workflow into executable substep tasks.
+pub fn approve_plan(root: &Path, draft_id: &str) -> Result<Workflow> {
+    let project = Project::load(root)?;
+    ensure_previous_workflow_finished(root, &project)?;
+    let draft = project
+        .card(draft_id)
+        .ok_or_else(|| Error::UnknownCard(draft_id.to_string()))?
+        .clone();
+    if !plan::is_planning_card(&draft) {
+        return Err(Error::Config(format!(
+            "card `{draft_id}` is not awaiting plan approval"
+        )));
+    }
+    let proposal = plan::load_draft(root, draft_id)?
+        .ok_or_else(|| Error::Config("the planner has not proposed a flow yet".to_string()))?;
+    let workflow_path = plan::workflow_path(root);
+    let previous_workflow = match std::fs::read(&workflow_path) {
+        Ok(bytes) => Some(bytes),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(source) => {
+            return Err(Error::Io {
+                path: workflow_path,
+                source,
+            });
+        }
+    };
+    let workflow_id = format!("workflow-{draft_id}");
+    let proposal_backup = proposal.clone();
+    let mut next_number = next_card_number_excluding(&project, Some(draft_id));
+    let mut cards = std::collections::BTreeMap::new();
+    let mut created = Vec::new();
+    let result = (|| {
+        for phase in &proposal.phases {
+            for substep in &phase.substeps {
+                let id = next_task_id(&project, &mut next_number, proposal.kind, &substep.title);
+                let playbook = task_playbook(&id, phase, substep);
+                playbook.save_override(&project.research_dir())?;
+                let card = task_card(
+                    &draft,
+                    &workflow_id,
+                    &id,
+                    if proposal.kind == Kind::Sweep {
+                        Kind::Feature
+                    } else {
+                        proposal.kind
+                    },
+                    &playbook,
+                    phase,
+                    substep,
+                )?;
+                let path = project
+                    .research_dir()
+                    .join("cards")
+                    .join(format!("{id}.md"));
+                if !write_new(&path, &card.render()?)? {
+                    Playbook::reset_override(&project.research_dir(), &playbook.id)?;
+                    return Err(Error::Config(format!("task `{id}` already exists")));
+                }
+                if let Err(err) = trace::append(
+                    &project.trace_path(&id),
+                    &TraceEvent::now(&id, &card.meta.step, TraceKind::StepEntered),
+                ) {
+                    let _ = std::fs::remove_file(&path);
+                    Playbook::reset_override(&project.research_dir(), &playbook.id)?;
+                    return Err(err);
+                }
+                created.push((id.clone(), playbook.id));
+                cards.insert(substep.id.clone(), id);
+            }
+        }
+
+        let workflow = Workflow {
+            id: workflow_id.clone(),
+            prompt: draft.body.clone(),
+            proposal,
+            cards,
+        };
+        plan::save_workflow(root, &workflow)?;
+        plan::remove_draft(root, draft_id)?;
+        Playbook::reset_override(&project.research_dir(), &draft.meta.playbook)?;
+        let draft_path = project
+            .research_dir()
+            .join("cards")
+            .join(format!("{draft_id}.md"));
+        std::fs::remove_file(&draft_path).map_err(|source| Error::Io {
+            path: draft_path,
+            source,
+        })?;
+        Ok(workflow)
+    })();
+
+    if result.is_err() {
+        for (id, playbook_id) in created {
+            let _ = std::fs::remove_file(
+                project
+                    .research_dir()
+                    .join("cards")
+                    .join(format!("{id}.md")),
+            );
+            let _ = std::fs::remove_file(project.trace_path(&id));
+            let _ = Playbook::reset_override(&project.research_dir(), &playbook_id);
+        }
+        let _ = plan::planning_playbook(draft_id).save_override(&project.research_dir());
+        let _ = plan::save_draft(root, draft_id, &proposal_backup);
+        match previous_workflow {
+            Some(contents) => {
+                let _ = std::fs::write(&workflow_path, contents);
+            }
+            None => {
+                let _ = std::fs::remove_file(&workflow_path);
+            }
+        }
+    }
+    result
+}
+
+fn ensure_previous_workflow_finished(root: &Path, project: &Project) -> Result<()> {
+    let Some(workflow) = plan::load_workflow(root)? else {
+        return Ok(());
+    };
+    if workflow.cards.values().all(|card_id| {
+        project
+            .card(card_id)
+            .is_some_and(|card| card.meta.status == Status::Done)
+    }) {
+        Ok(())
+    } else {
+        Err(Error::Config(
+            "finish the active workflow before creating another one".to_string(),
+        ))
+    }
+}
+
+fn next_task_id(project: &Project, next_number: &mut u32, kind: Kind, title: &str) -> String {
+    loop {
+        let id = format!("{}{:04}-{}", kind.id_prefix(), *next_number, slug(title));
+        *next_number += 1;
+        if !project
+            .research_dir()
+            .join("cards")
+            .join(format!("{id}.md"))
+            .exists()
+            && !project.trace_path(&id).exists()
+        {
+            return id;
+        }
+    }
+}
+
+fn task_playbook(id: &str, phase: &PlanPhase, substep: &PlanSubstep) -> Playbook {
+    let work = Step {
+        id: "work".to_string(),
+        title: substep.title.clone(),
+        kind: substep.kind,
+        summary: format!("{} {}", phase.summary, substep.summary)
+            .trim()
+            .to_string(),
+        produces: substep.produces.clone(),
+        tools: substep.tools.clone(),
+        ask: substep.ask.clone(),
+        gate: substep.gate.clone(),
+        subagent: substep.subagent.clone(),
+    };
+    let check = Step {
+        id: "check".to_string(),
+        title: "Independent check".to_string(),
+        kind: StepKind::Check,
+        summary: "Verify that this substep is complete and its outputs meet the request."
+            .to_string(),
+        produces: Vec::new(),
+        tools: Vec::new(),
+        ask: Vec::new(),
+        gate: None,
+        subagent: None,
+    };
+    Playbook {
+        id: format!("generated-{id}"),
+        title: format!("{} · {}", phase.title, substep.title),
+        summary: substep.summary.clone(),
+        steps: vec![work, check],
+    }
+}
+
+fn task_card(
+    draft: &Card,
+    workflow_id: &str,
+    id: &str,
+    kind: Kind,
+    playbook: &Playbook,
+    phase: &PlanPhase,
+    substep: &PlanSubstep,
+) -> Result<Card> {
+    let dependency_context = if substep.depends_on.is_empty() {
+        "This substep has no prerequisites and may run concurrently with other ready substeps."
+            .to_string()
+    } else {
+        format!(
+            "Wait until these substeps are complete: {}.",
+            substep.depends_on.join(", ")
+        )
+    };
+    let body = format!(
+        "{}\n\n## Workflow\n{}\n\n## Major step\n{}: {}\n\n## Substep\n{}: {}\n\n## Dependencies\n{}\n",
+        draft.body.trim(),
+        draft.meta.title,
+        phase.title,
+        phase.summary,
+        substep.title,
+        substep.summary,
+        dependency_context
+    );
+    let card = Card {
+        meta: CardMeta {
+            id: id.to_string(),
+            kind,
+            title: substep.title.clone(),
+            playbook: playbook.id.clone(),
+            step: "work".to_string(),
+            status: Status::Plan,
+            gates: Default::default(),
+            baseline: None,
+            parent: Some(workflow_id.to_string()),
+            links: Vec::new(),
+            bound_hash: None,
+            questions: Vec::new(),
+            budget_hours: None,
+        },
+        body,
+    };
+    Ok(card)
+}
+
+fn prompt_title(prompt: &str) -> String {
+    let first_line = prompt
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("New research plan")
+        .trim();
+    let mut chars = first_line.chars();
+    let mut title: String = chars.by_ref().take(80).collect();
+    if chars.next().is_some() {
+        title.push_str("...");
+    }
+    title
+}
+
 /// One more than the highest number in any card id, so ids never repeat.
 fn next_card_number(project: &Project) -> u32 {
+    next_card_number_excluding(project, None)
+}
+
+fn next_card_number_excluding(project: &Project, excluded: Option<&str>) -> u32 {
     project
         .cards
         .iter()
+        .filter(|card| excluded != Some(card.meta.id.as_str()))
         .filter_map(|card| card.meta.id.get(1..5)?.parse::<u32>().ok())
         .max()
         .unwrap_or(0)
@@ -229,5 +537,129 @@ mod tests {
                 .card("t0002-qlora-sql")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn prompt_plans_are_private_until_approval_and_keep_the_generated_flow() {
+        let dir = tempfile::tempdir().unwrap();
+        init(dir.path(), None).unwrap();
+        let draft = new_planning_card(dir.path(), "Compare two learning rates").unwrap();
+        assert_eq!(
+            crate::workflow::complete_step(dir.path(), &draft.meta.id, "planning").unwrap(),
+            Err(crate::workflow::Refusal::PlanNotApproved)
+        );
+        let proposal = PlanProposal {
+            title: "Learning-rate comparison".to_string(),
+            kind: Kind::Experiment,
+            summary: "A controlled comparison.".to_string(),
+            phases: vec![
+                PlanPhase {
+                    id: "prepare".into(),
+                    title: "Prepare".into(),
+                    summary: String::new(),
+                    substeps: vec![
+                        test_substep("data", "Prepare data", vec![]),
+                        test_substep("config", "Configure experiment", vec![]),
+                    ],
+                },
+                PlanPhase {
+                    id: "evaluate".into(),
+                    title: "Evaluate".into(),
+                    summary: "Compare the runs.".into(),
+                    substeps: vec![test_substep(
+                        "compare",
+                        "Compare results",
+                        vec!["data".into(), "config".into()],
+                    )],
+                },
+            ],
+        };
+        plan::save_draft(dir.path(), &draft.meta.id, &proposal).unwrap();
+
+        let approved = approve_plan(dir.path(), &draft.meta.id).unwrap();
+        let project = Project::load(dir.path()).unwrap();
+
+        assert_eq!(project.cards.len(), 3);
+        assert_eq!(approved.proposal, proposal);
+        assert_eq!(approved.prompt, "Compare two learning rates");
+        assert_eq!(approved.cards.len(), 3);
+        assert_eq!(
+            project
+                .card(&approved.cards["compare"])
+                .unwrap()
+                .meta
+                .parent,
+            Some(approved.id.clone())
+        );
+        assert_eq!(
+            project
+                .playbook(project.card(&approved.cards["compare"]).unwrap())
+                .unwrap()
+                .steps[0]
+                .kind,
+            StepKind::Work
+        );
+        assert_eq!(
+            plan::load_workflow(dir.path()).unwrap(),
+            Some(approved.clone())
+        );
+
+        for id in approved.cards.values() {
+            let path = dir.path().join(format!("research/cards/{id}.md"));
+            let mut card = Card::load(&path).unwrap();
+            card.meta.status = Status::Done;
+            std::fs::write(path, card.render().unwrap()).unwrap();
+        }
+        assert!(
+            ensure_previous_workflow_finished(dir.path(), &Project::load(dir.path()).unwrap())
+                .is_ok()
+        );
+        assert!(
+            plan::load_draft(dir.path(), &draft.meta.id)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn another_workflow_cannot_start_while_the_current_one_is_unfinished() {
+        let dir = tempfile::tempdir().unwrap();
+        init(dir.path(), None).unwrap();
+        let draft = new_planning_card(dir.path(), "Feature proposal").unwrap();
+        let proposal = PlanProposal {
+            title: "Feature proposal".to_string(),
+            kind: Kind::Feature,
+            summary: String::new(),
+            phases: vec![PlanPhase {
+                id: "build".into(),
+                title: "Build".into(),
+                summary: String::new(),
+                substeps: vec![test_substep("implement", "Implement", vec![])],
+            }],
+        };
+        plan::save_draft(dir.path(), &draft.meta.id, &proposal).unwrap();
+
+        let approved = approve_plan(dir.path(), &draft.meta.id).unwrap();
+        assert_eq!(approved.cards.len(), 1);
+
+        assert!(
+            new_planning_card(dir.path(), "Another workflow").is_err(),
+            "an unfinished workflow must remain the only active one"
+        );
+    }
+
+    fn test_substep(id: &str, title: &str, depends_on: Vec<String>) -> PlanSubstep {
+        PlanSubstep {
+            id: id.into(),
+            title: title.into(),
+            kind: StepKind::Work,
+            summary: String::new(),
+            depends_on,
+            produces: Vec::new(),
+            tools: Vec::new(),
+            ask: Vec::new(),
+            gate: None,
+            subagent: None,
+        }
     }
 }

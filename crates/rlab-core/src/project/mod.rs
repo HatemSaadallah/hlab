@@ -3,6 +3,7 @@
 
 pub mod card;
 pub mod flow;
+pub mod plan;
 pub mod playbook;
 pub mod rules;
 pub mod scaffold;

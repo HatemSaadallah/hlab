@@ -3,10 +3,12 @@
 A desktop studio, written in Rust, for running coding agents on AI research work:
 experiments, fine-tuning, evaluation, data preparation and papers.
 
-Each piece of work is a card that follows a playbook. The playbook's steps, gates and
-checker verdicts are drawn as a flow you can trace, and every step is recorded in plain
-files in the research repo. A separate checker agent has to pass a card before it
-counts as done.
+Work starts from one prompt and is organized as major steps with actionable substeps.
+Substeps declare their dependencies: independent work can run concurrently, while dependent
+work waits for its prerequisites. Each substep is checked independently, and its activity
+is recorded in plain files in the research repo. Contributors and coding agents should read
+the [decision log](docs/decision-log.md) for product direction and current implementation
+assumptions before changing workflow behavior.
 
 Status: early development.
 
@@ -19,7 +21,8 @@ Status: early development.
 ```sh
 CARGO_INCREMENTAL=0 cargo build
 ./target/debug/rlab init ~/research/my-study      # uv Python package, research/ folders, rules
-./target/debug/rlab-gui ~/research/my-study       # or: ./target/debug/rlab-gui examples/demo
+./target/debug/rlab-studio ~/research/my-study    # current GPUI studio
+# or: ./target/debug/rlab-studio examples/demo
 ```
 
 `rlab init` creates a `src/` uv package (Pydantic config loader, metrics writer, tests),
@@ -29,20 +32,20 @@ working-style sections of `~/.codex/AGENTS.md`.
 
 ## How work flows
 
-1. A card follows a playbook (`assets/playbooks/*.toml`): experiment, finetune, eval,
-   data, sweep, reproduce, feature or lit.
-2. **Start agent** runs Claude Code on your subscription for that card. The agent works
-   one step at a time and calls `complete_step` when it is done; rlab checks the step's
-   required files and gates before the card moves on. Pre-registration (G1) freezes the
-   plan, and the lint gate (G3) refuses the card if frozen files changed.
+1. **Plan from prompt** drafts a workflow with major steps, substeps and dependencies.
+   Review it, request revisions in the planner chat, and explicitly approve it before work
+   starts.
+2. rlab starts ready substeps concurrently up to the project's `[agents] max_sessions`
+   limit. A substep only becomes ready after all of its declared dependencies pass.
+   Each substep agent calls `complete_step` when done; rlab checks required files and gates,
+   then an independent checker reviews it.
 3. Decisions that belong to you (budget, metric, base model, dataset, licence) come up
    as questions in the agent panel. Tools that need permission ask you there too.
-4. The last step belongs to the checker. `rlab check <card>` (or the studio, which runs
-   it automatically) asks Codex, Claude or your own command to review the card
-   read-only. A pass marks the card done; a fail sends it back with the findings in
-   `research/checks/<card>/NNN.md`.
-5. Every step, message, tool call, file, answer, gate and verdict is appended to
-   `research/traces/<card>.jsonl`.
+4. `rlab check <task>` (or the studio, which runs it automatically) asks Codex, Claude or
+   your own command to review each substep read-only. A pass unblocks dependent work; a
+   failure sends that substep back with findings in `research/checks/<task>/NNN.md`.
+5. Every step, message, tool call, file, answer, gate and verdict is appended to that
+   substep's trace in `research/traces/`.
 
 If your plan's usage limit runs out, the agent panel offers to switch model, switch the
 session to an API key (billed, stored outside the project), or snooze until the limit
@@ -53,19 +56,19 @@ resets.
 | Command | What it does |
 |---|---|
 | `rlab init [dir]` | Set up a research project |
-| `rlab new <kind> "<title>" [--parent <sweep>]` | Create a card |
-| `rlab run <card> [--smoke] [--target <name>]` | Start `run.sh` detached, locally, over SSH or on Slurm |
-| `rlab runs <card>` / `rlab logs <card> <run>` / `rlab cancel <card> <run>` | Follow runs |
-| `rlab metrics summary <card> <run>` | Last, min and max of every metric |
-| `rlab metrics ci <card> --metric m` | Mean, std and bootstrap 95% CI across runs |
-| `rlab metrics aggregate <sweep> --metric m` | Mean ± std per child of a sweep |
+| `rlab new <kind> "<title>" [--parent <sweep>]` | Create a standalone task (legacy/CLI) |
+| `rlab run <task> [--smoke] [--target <name>]` | Start `run.sh` detached, locally, over SSH or on Slurm |
+| `rlab runs <task>` / `rlab logs <task> <run>` / `rlab cancel <task> <run>` | Follow runs |
+| `rlab metrics summary <task> <run>` | Last, min and max of every metric |
+| `rlab metrics ci <task> --metric m` | Mean, std and bootstrap 95% CI across runs |
+| `rlab metrics aggregate <sweep> --metric m` | Mean ± std per child task |
 | `rlab data hash <files>` / `rlab data split-check <files>` | Data card hashes; split overlap |
 | `rlab vram-estimate --params 1.1e9 --method qlora` | Will it fit on the GPU? |
-| `rlab budget show|set <card> [hours]` | GPU-hour budget (agents need your approval to set it) |
+| `rlab budget show|set <task> [hours]` | GPU-hour budget (agents need your approval to set it) |
 | `rlab env` | What a run records about the environment |
 | `rlab targets list|test <name>` | Compute targets from `~/.config/rlab/targets.toml` |
 | `rlab rules list|sync` | Rule packs for the project |
-| `rlab check <card>` | Run the checker |
+| `rlab check <task>` | Run the checker |
 
 ### Safeguards against known research-agent failures
 
@@ -73,16 +76,16 @@ Recent work on AI research agents (2025-2026) reports agents that cherry-pick se
 quote numbers from the wrong run, peek at test data, substitute synthetic data when real
 data is missing, and overclaim. rlab answers these mechanically where it can:
 
-- The plan (question, hypothesis, baseline, config, run script) is approved by you and
-  then frozen; the lint gate refuses the card if frozen files change.
+- The workflow is approved by you before execution; the lint gate refuses a task if
+  frozen files change.
 - Results are `claims:` that rlab recomputes from the run's metrics. Citing one run while
   other runs used the same config is refused as cherry-picking.
 - Every run is recorded with its config hash and environment; the checker sees all of
   them, including failed ones, along with the trace and the frozen plan.
-- The agent can report a card as blocked instead of improvising around missing data.
+- The agent can report a task as blocked instead of improvising around missing data.
 - GPU-hour budgets warn at 50% and 90% and stop new runs when used up; only you extend them.
 - Research subagents (data auditor, eval runner, literature reviewer, VRAM planner, code
-  reviewer) are available to the card's agent.
+  reviewer) are available to task agents.
 
 ### Checker settings (`research/rlab.toml`)
 
@@ -111,7 +114,8 @@ crates/
     deck/               presentation briefs, slide parsing and rendering
     git.rs  error.rs
   rlab-cli/src/         the `rlab` command and `rlab mcp` (the agent's tools)
-  rlab-gui/src/         the studio (egui)
+  rlab-studio/src/      the current GPUI studio (prompt-first planning and agent chat)
+  rlab-gui/src/         the older egui studio
     ui/                 design system: theme, icons, components, prompt box, ToolWindow trait
     workspace/          top bar, project switcher, board, new card
     flow/               flow canvas, trace timeline, step inspector
@@ -124,14 +128,18 @@ docs/design.md          the studio's design system
 
 ## In the studio
 
+- **Current app:** `rlab-studio` is the GPUI studio for prompt-first planning, workflow
+  review, agent chat, settings and appearance. `rlab-gui` remains available as the older
+  egui interface.
 - **Projects:** create or open from the project menu or the welcome screen; recent projects are remembered.
-- **Prompt box:** type what the agent should do; it starts the card's agent if needed.
-- **Settings:** agent model, effort and permissions, compute targets and rule packs, saved in the project (`research/rlab.toml`, `research/targets.toml`) and committed with **Commit settings** so they sync. API keys stay personal in `~/.config/rlab`.
-- **Claude sign-in** and **usage limits**: sign in from Settings → Agent; when the limit is reached, choose snooze, another model, or an API key.
-- **Git:** changes, diffs, staging, commit, push and pull. Commits never credit an AI co-author (sessions disable it, the studio strips it, and new projects get a commit-msg hook).
-- **Data & models:** a table viewer with column statistics, Hugging Face and Kaggle search and pull, and a provenance record in `research/data.toml`.
-- **Playbooks:** edit every step of every playbook for the project.
-- **Decks:** a Deck card turns results into PPTX, PDF or HTML slides to a brief.
+- **Plan from prompt:** describe the task once, optionally attach local files or images for context, and generate major steps, substeps and their dependency graph. Review it, ask the planner for changes in chat, and explicitly approve it before execution starts. Independent substeps can run concurrently.
+- **Agent chat:** send text or links, or use **Attach files** to include local files and images. Attachments are passed as local paths for the agent to read.
+- **Settings:** open the Settings modal for the Claude core-agent model, Codex/Claude/custom-command checker and optional checker model, Claude MCP servers, project config, compute targets, and appearance. Claude authentication can be checked, started, and logged out there. Project display names are saved as `[project].name` in `research/rlab.toml` without renaming the folder.
+- **Claude usage limits:** circular indicators show reported five-hour and seven-day utilization; reset times use your local timezone. When the limit is reached, choose snooze, another model, or an API key. Usage appears after a Claude session reports it.
+- **Window and tray:** the top-bar `X` minimizes rlab to the system tray. Use the tray icon to restore the window or choose **Quit** to exit.
+- **Appearance:** adjust the font in Settings → Appearance, or use `Ctrl+=` / `Ctrl+-` to resize it and `Ctrl+0` to reset (use `Cmd` instead of `Ctrl` on macOS).
+- **Legacy egui features (`rlab-gui`):** Git changes and remotes, data/model browsing,
+  playbook editing, and slide decks remain in the older interface.
 
 ## Build
 

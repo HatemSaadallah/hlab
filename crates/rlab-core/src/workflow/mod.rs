@@ -21,6 +21,7 @@ use crate::runs::RunKind;
 /// Why a step could not be completed. Shown to the agent so it can fix the problem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
+    PlanNotApproved,
     WrongStep { current: String },
     CheckerOnly,
     MissingFiles(Vec<String>),
@@ -30,6 +31,12 @@ pub enum Refusal {
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Refusal::PlanNotApproved => {
+                write!(
+                    f,
+                    "the proposed flow must be approved before work can begin"
+                )
+            }
             Refusal::WrongStep { current } => write!(f, "the card is on step `{current}`"),
             Refusal::CheckerOnly => write!(f, "only the checker can complete a checker step"),
             Refusal::MissingFiles(files) => {
@@ -57,6 +64,9 @@ pub fn complete_step(root: &Path, card_id: &str, step_id: &str) -> Result<Outcom
         .card(card_id)
         .ok_or_else(|| Error::UnknownCard(card_id.to_string()))?
         .clone();
+    if crate::project::plan::is_planning_card(&card) {
+        return Ok(Err(Refusal::PlanNotApproved));
+    }
     let playbook = project.playbook(&card)?;
     let trace_path = project.trace_path(card_id);
     if card.meta.step != step_id {

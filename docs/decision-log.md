@@ -1,0 +1,142 @@
+# Decision log
+
+This file records product direction and implementation constraints so future agents can
+continue the work without reintroducing rejected concepts. Update it when a decision
+changes; distinguish confirmed requirements from assumptions.
+
+## Confirmed product decisions
+
+- **Prompt-first planning:** a researcher gives one prompt; rlab drafts a workflow in
+  planning mode. No implementation starts until the researcher reviews and explicitly
+  approves the proposal. Revisions happen through the planner conversation.
+- **Workflow hierarchy, not cards:** the user-facing unit is a workflow made of major
+  steps, each containing actionable substeps. Do not make manual card creation the
+  primary studio flow or describe the interface in card terms.
+- **Dependencies are flexible:** major steps are groupings, not an implied sequence.
+  Substeps may depend on one or more other substeps, or have no prerequisites. Independent
+  substeps may run concurrently; dependencies must be respected before work starts.
+- **Prompt and chat input:** planning and agent conversations accept ordinary text and
+  URLs, and support local file and image attachments.
+- **Earlier studio requests:** button hover feedback should be visible; Claude usage reset
+  times should use local time; font size should be adjustable with VS Code-style keyboard
+  shortcuts (`Ctrl+=`, `Ctrl+-`, `Ctrl+0`, or `Cmd` on macOS).
+- **UX is a top priority (2026-11-27).** Judge changes by the researcher's journeys: first
+  launch, open or create a project, prompt, review and approve the plan, watch the work,
+  answer questions, hit the usage limit, review results. Each needs crisp type, visible
+  hover and focus states, clear hierarchy, plain wording, and visible running, waiting and
+  failed states.
+- **GPUI studio (2026-11-27).** The studio is being rewritten in GPUI with `gpui-kit` 0.11.
+  The egui studio (`crates/rlab-gui`) stays only until the GPUI studio reaches parity,
+  then it is deleted.
+- **Themes (2026-11-27):** built-in Graphite (neutral dark), Nord, Light and High contrast.
+  Every theme is editable: accent, base colours, font size, UI scale, density and corner
+  radius. The researcher's display resolution is left as it is; rlab must look sharp at
+  the current 1704×1065.
+- **Claude through the subscription (2026-11-26).** Sessions use the unmodified `claude`
+  CLI in stream-json mode, signed in by the researcher. An Anthropic API key is optional,
+  stored only in personal config, and the model and effort can be switched. When the usage
+  limit is reached, the studio offers three choices: snooze until reset, switch model, or
+  use an API key.
+- **Independent checker (2026-11-26):** Codex by default, configurable: backend, model,
+  rubric, gates and pass policy. No work counts as done until it passes the checker.
+- **Research safeguards (2026-11-26):** the agent asks the researcher at decision points.
+  Python follows the owner's rules (uv, ruff, pyright, pytest). Runs can go to local, SSH
+  or Slurm targets. Each project gets a rules skill built from the owner's rule packs,
+  which the researcher can edit.
+- **Data, models and decks (2026-11-27):** a dataset viewer, Hugging Face and Kaggle
+  search and pull with recorded revision and licence, and presentations or slide decks
+  generated to a brief.
+- **Every step is configurable (2026-11-27):** playbook steps are editable per project.
+- **Project configuration lives in the repository (2026-11-27)** so it syncs (`research/`
+  settings, playbooks, rubrics and targets, the rules skill, `AGENTS.md`). API keys, recent
+  projects and other personal settings stay in `~/.config/rlab`.
+- **Commits never credit Claude or any AI (2026-11-26).** Sessions disable attribution, the
+  studio strips AI co-author lines, and new projects get a `commit-msg` hook that removes
+  them.
+- **Code structure (2026-11-27):** sources are organised by domain. Traits are used where
+  several types share behaviour. Files stay under about 400 lines and functions under
+  about 40, following Rust best practices.
+
+## Working agreements
+
+- While another agent (Copilot or Codex) is editing the tree, Claude reviews read-only and
+  changes code only after the researcher says the hand-off is done (2026-11-27).
+- Every agent keeps this log current: add decisions with dates, and mark anything the
+  researcher has not confirmed as a proposal.
+
+## Current implementation choices
+
+- A proposal is stored as major steps containing substeps. Each substep has a stable id
+  and an explicit `depends_on` list; an empty list means it can start independently.
+  Validation rejects duplicate/unknown ids, self-dependencies, cycles, and unsafe output
+  paths.
+- Approved substeps use the existing task execution, session, trace, and checker
+  infrastructure internally. The studio presents the grouped workflow, not those
+  implementation-level task records.
+- Ready substeps start up to the configured `[agents] max_sessions` limit. A dependent
+  substep waits until every prerequisite has passed its independent check.
+- There is no workflow-level root task or final aggregate checker. Each substep owns its
+  execution and independent check; add a workflow-level review only after defining who
+  owns its recovery when it fails.
+- The workflow manifest is stored in `research/workflow.json`. Per-substep execution and
+  review history remains in the existing task files and `research/traces/`.
+- The Settings modal groups Agent, Core checker, Claude MCP, Project, Compute targets and
+  Appearance. The interactive core agent remains Claude Code; its model accepts supported
+  aliases such as `fable` or a full model ID. The checker can use Codex CLI, Claude Code, or
+  a configured custom command, with an optional model ID.
+  Additional MCP server definitions are personal (`~/.config/rlab/agent.json`) and are
+  merged with rlab's reserved, per-session `rlab` server.
+- Custom MCP server commands run on the researcher's machine when a Claude session starts;
+  inspect server definitions before saving them.
+- Attachments are selected locally and sent as local path references in planning prompts
+  or chat messages; links remain ordinary message text. The agent must be able to read the
+  selected path. The studio does not upload or copy attachment contents.
+- Project display names are stored in `[project].name` in `research/rlab.toml`; renaming
+  changes the displayed name only and does not move the project folder.
+- The top-bar `X` minimizes the studio to the system tray when tray initialization
+  succeeds. The tray restores the window and provides an explicit Quit action.
+
+## Provisional assumptions
+
+- **One active workflow per project.** A new workflow is blocked until the current
+  workflow's substeps are done. The manifest represents the current workflow; completed
+  workflows are not yet retained as a workflow history.
+- **Generate all substeps up front.** This was chosen as a pragmatic default, not confirmed
+  as a permanent product requirement.
+- Existing task/card files and CLI commands remain supported internally for compatibility;
+  their presence should not drive the new studio's user-facing workflow.
+
+## Proposals awaiting the researcher's decision
+
+These come from Claude's review of 2026-11-27 and are **not** confirmed:
+
+1. **Define what a substep executes.** Today a substep reuses a task that runs a whole
+   playbook, which makes four levels (workflow → major step → substep → playbook steps).
+   Proposal: a substep is one task with one playbook, and the studio shows it that way.
+2. **Keep workflow history.** Proposal: archive each workflow as
+   `research/workflows/<id>.json`, with a pointer to the current one, and keep every
+   planner revision, so an approved plan is never lost when a new workflow starts.
+3. **Failure and re-planning.** Define what happens to dependent substeps when a substep
+   fails its check or is blocked, and allow re-planning only the affected part, with
+   re-approval.
+4. **Attachments and reproducibility.** Paths outside the project are invisible to the
+   checker, remote targets and collaborators. Proposal: an option to copy attachments
+   into `research/attachments/`, on by default for files used while planning.
+5. **Synthesis substeps.** Rather than a workflow-level checker, the planner may add a
+   normal "synthesis" substep that combines results and is checked like any other.
+
+## Open follow-ups
+
+- **Review of 2026-11-27:** `docs/review-2026-11-27.md` ranks 29 findings and gives a
+  fix order. The most urgent: prerequisites enforced only in the studio, a missing
+  `depends_on` silently allowed, approval racing a new proposal, `tick()` running inside
+  `render()`, a full reload on every agent event, no hover states, and incomplete themes.
+  Fix them after the hand-off, in the order the review gives.
+
+- Codex CLI is available as a checker, but the interactive core-agent session runner is
+  still Claude Code-only; do not expose Codex as a core-agent choice until its session and
+  MCP tool execution path is implemented.
+- Decide whether workflow history or multiple simultaneous workflows are needed before
+  changing the single-manifest behavior.
+- If attachment UX needs drag-and-drop or clipboard image paste, add it separately from
+  the initial file-picker and path-reference support.

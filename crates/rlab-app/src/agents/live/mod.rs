@@ -1,7 +1,7 @@
 //! A live agent session for one card: the running `claude` process, the chat as the
 //! studio shows it, and the trace events it records while the agent works.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,6 +9,7 @@ use rlab_core::agent::{
     AgentEvent, AgentSession, Backend, PermissionRequest, SessionConfig, Usage, prompt, registry,
 };
 use rlab_core::project::card::Card;
+use rlab_core::project::plan;
 use rlab_core::project::playbook::Playbook;
 use rlab_core::project::trace::{self, TraceEvent, TraceKind};
 use serde_json::Value;
@@ -16,7 +17,27 @@ use serde_json::Value;
 pub const ASK_TOOL: &str = "mcp__rlab__ask_user";
 pub const COMPLETE_TOOL: &str = "mcp__rlab__complete_step";
 pub const BLOCKED_TOOL: &str = "mcp__rlab__report_blocked";
+pub const PROPOSE_TOOL: &str = "mcp__rlab__propose_flow";
 const RESUME_MESSAGE: &str = "The usage limit has reset. Continue where you left off.";
+
+/// Include local file references in a user prompt so the agent can
+/// inspect attachments with its existing read tools. URLs remain normal prompt text.
+pub fn prompt_with_attachments(text: &str, paths: &[PathBuf]) -> String {
+    let mut prompt = text.trim().to_string();
+    if paths.is_empty() {
+        return prompt;
+    }
+    if prompt.is_empty() {
+        prompt.push_str("Please inspect the attached files.");
+    }
+    prompt.push_str("\n\nAttached local files:\n");
+    for path in paths {
+        prompt.push_str("- ");
+        prompt.push_str(&path.display().to_string());
+        prompt.push('\n');
+    }
+    prompt
+}
 
 pub enum ChatItem {
     User(String),
@@ -74,6 +95,7 @@ pub struct SessionChoice {
     pub effort: Option<String>,
     pub permission_mode: String,
     pub backend: Backend,
+    pub mcp_servers: BTreeMap<String, Value>,
 }
 
 impl SessionChoice {
@@ -100,6 +122,7 @@ impl SessionChoice {
             effort: explicit(&shared.effort),
             permission_mode: shared.permission_mode.clone(),
             backend,
+            mcp_servers: personal.mcp_servers.clone(),
         }
     }
 }
@@ -112,6 +135,7 @@ impl LiveSession {
         choice: SessionChoice,
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
+        let planning = plan::is_planning_card(card);
         let (session_id, resume) =
             registry::session_for(root, &card.meta.id).map_err(|err| err.to_string())?;
         let config = SessionConfig {
@@ -123,9 +147,18 @@ impl LiveSession {
             resume,
             model: choice.model,
             effort: choice.effort,
-            permission_mode: choice.permission_mode,
+            permission_mode: if planning {
+                "plan".to_string()
+            } else {
+                choice.permission_mode
+            },
             backend: choice.backend,
-            system_prompt: prompt::render(card, playbook),
+            mcp_servers: choice.mcp_servers,
+            system_prompt: if planning {
+                prompt::render_planning(card)
+            } else {
+                prompt::render(card, playbook)
+            },
         };
         let session = AgentSession::spawn(&config, wake)
             .map_err(|err| format!("cannot start claude: {err}"))?;
@@ -304,3 +337,28 @@ pub fn unix_now() -> u64 {
 }
 
 mod events;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attachments_and_links_are_included_in_the_message_sent_to_the_agent() {
+        let paths = vec![
+            PathBuf::from("/tmp/chart.png"),
+            PathBuf::from("/tmp/notes.txt"),
+        ];
+        let prompt = prompt_with_attachments("Compare this with https://example.com/paper", &paths);
+
+        assert!(prompt.contains("Compare this with https://example.com/paper"));
+        assert!(prompt.contains("/tmp/chart.png"));
+        assert!(prompt.contains("/tmp/notes.txt"));
+    }
+
+    #[test]
+    fn attachment_only_messages_get_a_useful_instruction() {
+        let prompt = prompt_with_attachments("", &[PathBuf::from("/tmp/image.png")]);
+        assert!(prompt.starts_with("Please inspect the attached files."));
+        assert!(prompt.contains("/tmp/image.png"));
+    }
+}
