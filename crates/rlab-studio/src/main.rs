@@ -129,7 +129,7 @@ impl Studio {
                         .text_color(subtle)
                         .child(workflow.proposal.summary.clone()),
                 );
-            for phase in &workflow.proposal.phases {
+            for phase in &workflow.proposal.major_steps {
                 board = board.child(
                     div()
                         .pt_2()
@@ -138,25 +138,16 @@ impl Studio {
                         .child(phase.title.clone()),
                 );
                 for step in &phase.substeps {
-                    let Some(id) = workflow.cards.get(&step.id) else {
+                    let Some(id) = workflow.task_of(&step.id) else {
                         continue;
                     };
                     let Some(card) = project.card(id) else {
                         continue;
                     };
-                    let id = id.clone();
+                    let id = id.to_string();
                     let selected = self.workspace.selection.card.as_ref() == Some(&id);
                     let waiting = card.meta.status != rlab_core::project::card::Status::Done
-                        && step.depends_on.iter().any(|dependency| {
-                            workflow
-                                .cards
-                                .get(dependency)
-                                .and_then(|dependency_id| project.card(dependency_id))
-                                .map_or(true, |dependency_card| {
-                                    dependency_card.meta.status
-                                        != rlab_core::project::card::Status::Done
-                                })
-                        });
+                        && !workflow.waiting_on(project, &step.id).is_empty();
                     let state = if waiting {
                         "Waiting"
                     } else {
@@ -195,7 +186,7 @@ impl Studio {
             );
         }
         for card in project.cards.iter().filter(|card| {
-            if rlab_core::project::plan::is_planning_card(card) {
+            if rlab_core::project::plan::is_planner(card) {
                 return true;
             }
             card.meta.parent.is_none()
@@ -207,7 +198,7 @@ impl Studio {
         }) {
             let id = card.meta.id.clone();
             let selected = self.workspace.selection.card.as_ref() == Some(&id);
-            let label = if rlab_core::project::plan::is_planning_card(card) {
+            let label = if rlab_core::project::plan::is_planner(card) {
                 "Planning"
             } else {
                 "Prior task"
@@ -249,20 +240,22 @@ impl Studio {
             .project
             .as_ref()
             .and_then(|project| project.card(&view.card_id))
-            .is_some_and(rlab_core::project::plan::is_planning_card);
+            .is_some_and(rlab_core::project::plan::is_planner);
         if is_planning {
             pane = pane
                 .child(div().text_xl().child("Planning"))
                 .child(div().text_sm().child(view.card_id.clone()));
-            let Some(proposal) = &self.workspace.plan_draft else {
+            let Some(draft) = &self.workspace.plan_draft else {
                 return pane.child(
                     "The planner has not submitted a workflow yet. Start planning or send more context in chat.",
                 );
             };
+            let proposal = &draft.proposal;
+            let revision = draft.revision.clone();
             pane = pane
                 .child(div().text_lg().child(proposal.title.clone()))
                 .child(proposal.summary.clone());
-            for phase in &proposal.phases {
+            for phase in &proposal.major_steps {
                 pane = pane
                     .child(div().pt_2().text_lg().child(phase.title.clone()))
                     .child(div().text_sm().child(phase.summary.clone()));
@@ -301,13 +294,30 @@ impl Studio {
                         .child("Request changes in the planner chat, or approve to start work."),
                 )
                 .child(
-                    Button::new("approve-workflow")
-                        .primary()
-                        .label("Approve workflow & start")
-                        .on_click(cx.listener(move |studio, _, _, cx| {
-                            studio.workspace.approve_plan(&card_id);
-                            cx.notify();
-                        })),
+                    div()
+                        .h_flex()
+                        .gap_2()
+                        .child(
+                            Button::new("approve-workflow")
+                                .primary()
+                                .label("Approve workflow & start")
+                                .on_click(cx.listener({
+                                    let card_id = card_id.clone();
+                                    move |studio, _, _, cx| {
+                                        studio.workspace.approve_plan(&card_id, &revision);
+                                        cx.notify();
+                                    }
+                                })),
+                        )
+                        .child(
+                            Button::new("discard-plan")
+                                .ghost()
+                                .label("Discard plan")
+                                .on_click(cx.listener(move |studio, _, _, cx| {
+                                    studio.workspace.discard_plan(&card_id);
+                                    cx.notify();
+                                })),
+                        ),
                 );
         }
         pane = pane
@@ -317,18 +327,18 @@ impl Studio {
             .workspace
             .workflow
             .as_ref()
-            .filter(|workflow| workflow.cards.values().any(|id| id == &view.card_id))
+            .filter(|workflow| workflow.tasks.values().any(|id| id == &view.card_id))
         {
             pane = pane.child(div().text_lg().child(workflow.proposal.title.clone()));
-            for phase in &workflow.proposal.phases {
+            for phase in &workflow.proposal.major_steps {
                 pane = pane
                     .child(div().pt_2().text_lg().child(phase.title.clone()))
                     .child(div().text_sm().child(phase.summary.clone()));
                 for step in &phase.substeps {
-                    let Some(card_id) = workflow.cards.get(&step.id) else {
+                    let Some(card_id) = workflow.task_of(&step.id) else {
                         continue;
                     };
-                    let card_id = card_id.clone();
+                    let card_id = card_id.to_string();
                     let selected = card_id == view.card_id;
                     let dependency = if step.depends_on.is_empty() {
                         "No prerequisites".to_string()

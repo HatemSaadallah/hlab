@@ -23,6 +23,22 @@ pub enum StepKind {
     Check,
 }
 
+impl StepKind {
+    /// Kinds a planner may give a substep; the check is always added by rlab.
+    pub const PLANNABLE: [StepKind; 4] =
+        [StepKind::Work, StepKind::Ask, StepKind::Run, StepKind::Gate];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            StepKind::Work => "work",
+            StepKind::Ask => "ask",
+            StepKind::Run => "run",
+            StepKind::Gate => "gate",
+            StepKind::Check => "check",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub id: String,
@@ -94,6 +110,10 @@ pub fn bundled_ids() -> Vec<&'static str> {
     BUNDLED.iter().map(|(id, _)| *id).collect()
 }
 
+pub fn generated_path(research_dir: &Path, id: &str) -> std::path::PathBuf {
+    research_dir.join("generated").join(format!("{id}.toml"))
+}
+
 fn override_path(research_dir: &Path, id: &str) -> std::path::PathBuf {
     research_dir.join("playbooks").join(format!("{id}.toml"))
 }
@@ -113,12 +133,32 @@ impl Playbook {
 
     /// The project's override if it has one, otherwise the bundled playbook.
     pub fn for_project(research_dir: &Path, id: &str) -> Result<Playbook> {
-        let path = research_dir.join("playbooks").join(format!("{id}.toml"));
-        match std::fs::read_to_string(&path) {
-            Ok(text) => Playbook::parse(&text).map_err(|err| err.in_file(&path)),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Playbook::bundled(id),
-            Err(source) => Err(Error::Io { path, source }),
+        for path in [
+            override_path(research_dir, id),
+            generated_path(research_dir, id),
+        ] {
+            match std::fs::read_to_string(&path) {
+                Ok(text) => return Playbook::parse(&text).map_err(|err| err.in_file(&path)),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(source) => return Err(Error::Io { path, source }),
+            }
         }
+        Playbook::bundled(id)
+    }
+
+    /// Save a playbook rlab generated (for a planner or a workflow substep). Generated
+    /// playbooks live apart from the researcher's own overrides, and are committed.
+    pub fn save_generated(&self, research_dir: &Path) -> Result<()> {
+        let problems = self.problems();
+        if !problems.is_empty() {
+            return Err(Error::Config(problems.join("; ")));
+        }
+        let text = toml::to_string_pretty(self).map_err(|err| Error::Config(err.to_string()))?;
+        crate::fsutil::write_atomic(&generated_path(research_dir, &self.id), text.as_bytes())
+    }
+
+    pub fn remove_generated(research_dir: &Path, id: &str) -> Result<()> {
+        crate::fsutil::remove_if_present(&generated_path(research_dir, id))
     }
 
     pub fn step_index(&self, step_id: &str) -> Option<usize> {

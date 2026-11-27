@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::error::{Error, Result};
 use crate::project::Project;
 use crate::project::card::{Card, GateState, Status};
+use crate::project::plan;
 use crate::project::playbook::{Playbook, Step, StepKind};
 use crate::project::trace::{self, TraceEvent, TraceKind};
 use crate::runs::RunKind;
@@ -22,10 +23,17 @@ use crate::runs::RunKind;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     PlanNotApproved,
-    WrongStep { current: String },
+    /// Substeps of the workflow that must pass their checks first.
+    WaitingOn(Vec<String>),
+    WrongStep {
+        current: String,
+    },
     CheckerOnly,
     MissingFiles(Vec<String>),
-    GateFailed { gate: String, reasons: Vec<String> },
+    GateFailed {
+        gate: String,
+        reasons: Vec<String>,
+    },
 }
 
 impl std::fmt::Display for Refusal {
@@ -37,6 +45,11 @@ impl std::fmt::Display for Refusal {
                     "the proposed flow must be approved before work can begin"
                 )
             }
+            Refusal::WaitingOn(substeps) => write!(
+                f,
+                "this substep waits on {} to pass their checks first",
+                substeps.join(", ")
+            ),
             Refusal::WrongStep { current } => write!(f, "the card is on step `{current}`"),
             Refusal::CheckerOnly => write!(f, "only the checker can complete a checker step"),
             Refusal::MissingFiles(files) => {
@@ -64,8 +77,11 @@ pub fn complete_step(root: &Path, card_id: &str, step_id: &str) -> Result<Outcom
         .card(card_id)
         .ok_or_else(|| Error::UnknownCard(card_id.to_string()))?
         .clone();
-    if crate::project::plan::is_planning_card(&card) {
+    if plan::is_planner(&card) {
         return Ok(Err(Refusal::PlanNotApproved));
+    }
+    if let Some(waiting) = unfinished_prerequisites(root, &project, card_id)? {
+        return Ok(Err(Refusal::WaitingOn(waiting)));
     }
     let playbook = project.playbook(&card)?;
     let trace_path = project.trace_path(card_id);
@@ -373,6 +389,13 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
         .card(card_id)
         .ok_or_else(|| Error::UnknownCard(card_id.to_string()))?
         .clone();
+    // A planner that cannot plan says so in its proposal or a question; blocking it
+    // would leave a planner no one can approve or discard from the studio.
+    if plan::is_planner(&card) {
+        return Err(Error::Config(
+            "a planner cannot be blocked; ask the researcher instead".to_string(),
+        ));
+    }
     card.meta.status = Status::Blocked;
     save_card(&project, &card)?;
     let event = TraceKind::Message {
@@ -385,6 +408,23 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
         &project.trace_path(card_id),
         &TraceEvent::now(card_id, &card.meta.step, event),
     )
+}
+
+/// For a workflow task, the prerequisite substeps that have not passed yet (`None` when
+/// the card is not part of the workflow or nothing is outstanding).
+fn unfinished_prerequisites(
+    root: &Path,
+    project: &Project,
+    card_id: &str,
+) -> Result<Option<Vec<String>>> {
+    let Some(manifest) = plan::load_manifest(root)? else {
+        return Ok(None);
+    };
+    let Some(substep) = manifest.substep_of_task(card_id) else {
+        return Ok(None);
+    };
+    let waiting = manifest.waiting_on(project, &substep.id);
+    Ok((!waiting.is_empty()).then_some(waiting))
 }
 
 /// The deck's render gate: it renders, or every problem with the slides.

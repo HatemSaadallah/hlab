@@ -135,7 +135,7 @@ impl LiveSession {
         choice: SessionChoice,
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
-        let planning = plan::is_planning_card(card);
+        let planning = plan::is_planner(card);
         let (session_id, resume) =
             registry::session_for(root, &card.meta.id).map_err(|err| err.to_string())?;
         let config = SessionConfig {

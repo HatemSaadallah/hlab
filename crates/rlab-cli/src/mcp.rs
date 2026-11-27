@@ -10,8 +10,10 @@ use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 use rlab_core::project::Project;
-use rlab_core::project::plan::{self, PlanProposal};
+use rlab_core::project::card::Kind;
+use rlab_core::project::plan::{self, Proposal};
 use rlab_core::project::playbook::Playbook;
+use rlab_core::project::playbook::StepKind;
 use rlab_core::workflow::{self, Advanced};
 use serde_json::{Value, json};
 
@@ -165,47 +167,53 @@ fn call_tool(context: &Context, params: &Value) -> Value {
 }
 
 pub fn propose_tool_definition() -> Value {
+    let kinds: Vec<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
+    let step_kinds: Vec<&str> = StepKind::PLANNABLE.iter().map(|kind| kind.name()).collect();
+    let id = json!({ "type": "string", "pattern": "^[a-z0-9_-]+$" });
+    let strings = json!({ "type": "array", "items": { "type": "string" } });
+    let substep = json!({
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+            "id": id,
+            "title": { "type": "string" },
+            "kind": { "type": "string", "enum": step_kinds },
+            "summary": { "type": "string" },
+            "depends_on": strings,
+            "produces": strings,
+            "tools": strings,
+            "ask": strings,
+            "gate": { "type": "string", "enum": ["G2", "G3"] },
+            "subagent": { "type": "string" }
+        },
+        "required": ["id", "title", "kind", "depends_on"]
+    });
     json!({
         "name": PROPOSE_TOOL,
-        "description": "Submit or revise a hierarchical project workflow during planning. Major steps group substeps; depends_on defines which substeps wait and which can run concurrently. rlab validates and saves it as a draft; it cannot start work. The researcher must approve the workflow in the studio.",
+        "description": "Submit or revise the workflow during planning. Major steps group substeps; depends_on (required, [] for none) says which substeps must pass their checks first, so independent substeps run in parallel. rlab validates and saves it as a draft; it cannot start work. The researcher approves it in the studio.",
         "inputSchema": {
             "type": "object",
+            "additionalProperties": false,
             "properties": {
-                "title": { "type": "string", "description": "Concise workflow title." },
-                "kind": {
-                    "type": "string",
-                    "enum": ["experiment", "finetune", "eval", "data", "sweep", "reproduce", "feature", "lit", "deck"]
-                },
+                "title": { "type": "string", "maxLength": 120, "description": "Concise workflow title." },
+                "kind": { "type": "string", "enum": kinds },
                 "summary": { "type": "string", "description": "Short explanation of the workflow and assumptions." },
                 "phases": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 12,
+                    "maxItems": plan::proposal::MAX_MAJOR_STEPS,
                     "items": {
                         "type": "object",
+                        "additionalProperties": false,
                         "properties": {
-                            "id": { "type": "string" },
+                            "id": id,
                             "title": { "type": "string" },
                             "summary": { "type": "string" },
                             "substeps": {
                                 "type": "array",
                                 "minItems": 1,
-                                "items": {
-                                    "type": "object",
-                                    "properties": {
-                                        "id": { "type": "string" },
-                                        "title": { "type": "string" },
-                                        "kind": { "type": "string", "enum": ["work", "ask", "run", "gate"] },
-                                        "summary": { "type": "string" },
-                                        "depends_on": { "type": "array", "items": { "type": "string" } },
-                                        "produces": { "type": "array", "items": { "type": "string" } },
-                                        "tools": { "type": "array", "items": { "type": "string" } },
-                                        "ask": { "type": "array", "items": { "type": "string" } },
-                                        "gate": { "type": "string" },
-                                        "subagent": { "type": "string" }
-                                    },
-                                    "required": ["id", "title", "kind", "depends_on"]
-                                }
+                                "maxItems": plan::proposal::MAX_SUBSTEPS,
+                                "items": substep
                             }
                         },
                         "required": ["id", "title", "substeps"]
@@ -222,19 +230,16 @@ fn propose(context: &Context, params: &Value) -> Value {
         return tool_text("No card is attached to this session.", true);
     };
     let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
-    let proposal: PlanProposal = match serde_json::from_value(arguments) {
+    let proposal: Proposal = match serde_json::from_value(arguments) {
         Ok(proposal) => proposal,
-        Err(err) => return tool_text(&format!("Invalid flow proposal: {err}"), true),
+        Err(err) => return tool_text(&format!("Invalid workflow proposal: {err}"), true),
     };
-    match plan::save_draft(root, card, &proposal) {
-        Ok(()) => tool_text(
-            "The proposed workflow is saved for review. The researcher can request revisions or approve it in the studio.",
+    match plan::propose(root, card, &proposal) {
+        Ok(_) => tool_text(
+            "The workflow is saved for review. Stop here: the researcher will ask for changes or approve it in the studio.",
             false,
         ),
-        Err(err) => tool_text(
-            &format!("rlab could not save the flow proposal: {err}"),
-            true,
-        ),
+        Err(err) => tool_text(&format!("rlab could not save the workflow: {err}"), true),
     }
 }
 

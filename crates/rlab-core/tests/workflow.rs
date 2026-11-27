@@ -161,3 +161,75 @@ fn smoke_step_needs_a_successful_smoke_run_with_metrics() {
     let advanced = complete_step(dir.path(), CARD, "smoke").unwrap().unwrap();
     assert_eq!(advanced.next_step, "run");
 }
+
+mod workflow_tasks {
+    use rlab_core::project::card::Kind;
+    use rlab_core::project::plan::{self, MajorStep, Proposal, Substep};
+    use rlab_core::project::playbook::StepKind;
+    use rlab_core::workflow::{Refusal, complete_step};
+
+    fn substep(id: &str, depends_on: &[&str]) -> Substep {
+        Substep {
+            id: id.to_string(),
+            title: format!("Do {id}"),
+            kind: StepKind::Work,
+            summary: String::new(),
+            depends_on: depends_on.iter().map(|dep| dep.to_string()).collect(),
+            produces: Vec::new(),
+            tools: Vec::new(),
+            ask: Vec::new(),
+            gate: None,
+            subagent: None,
+        }
+    }
+
+    fn approved(dir: &std::path::Path) -> plan::WorkflowManifest {
+        let planner = plan::start_planning(dir, "Prepare data, then train").unwrap();
+        let proposal = Proposal {
+            title: "Data then training".to_string(),
+            kind: Kind::Feature,
+            summary: String::new(),
+            major_steps: vec![MajorStep {
+                id: "main".to_string(),
+                title: "Main".to_string(),
+                summary: String::new(),
+                substeps: vec![substep("data", &[]), substep("train", &["data"])],
+            }],
+        };
+        let revision = plan::save_draft(dir, &planner.meta.id, &proposal).unwrap();
+        plan::approve(dir, &planner.meta.id, &revision).unwrap()
+    }
+
+    #[test]
+    fn a_task_cannot_finish_before_its_prerequisites_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = approved(dir.path());
+        let outcome = complete_step(dir.path(), &manifest.tasks["train"], "work").unwrap();
+        assert_eq!(outcome, Err(Refusal::WaitingOn(vec!["data".to_string()])));
+    }
+
+    #[test]
+    fn a_task_without_prerequisites_can_finish_its_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = approved(dir.path());
+        let outcome = complete_step(dir.path(), &manifest.tasks["data"], "work").unwrap();
+        assert!(outcome.is_ok(), "{outcome:?}");
+    }
+
+    #[test]
+    fn a_planner_cannot_complete_steps() {
+        let dir = tempfile::tempdir().unwrap();
+        let planner = plan::start_planning(dir.path(), "Plan something").unwrap();
+        let outcome = complete_step(dir.path(), &planner.meta.id, "planning").unwrap();
+        assert_eq!(outcome, Err(Refusal::PlanNotApproved));
+    }
+
+    #[test]
+    fn abandoning_a_workflow_allows_a_new_plan() {
+        let dir = tempfile::tempdir().unwrap();
+        approved(dir.path());
+        assert!(plan::start_planning(dir.path(), "Next idea").is_err());
+        assert_eq!(plan::abandon_workflow(dir.path()).unwrap(), 2);
+        assert!(plan::start_planning(dir.path(), "Next idea").is_ok());
+    }
+}

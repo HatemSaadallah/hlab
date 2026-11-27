@@ -25,7 +25,7 @@ impl Studio {
                     .as_ref()
                     .and_then(|project| project.card(card))
             })
-            .is_some_and(rlab_core::project::plan::is_planning_card);
+            .is_some_and(rlab_core::project::plan::is_planner);
         let panel = div()
             .v_flex()
             .w(px(380.))

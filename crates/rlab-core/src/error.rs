@@ -28,6 +28,16 @@ pub enum Error {
     Config(String),
     #[error("checker {name} failed to run: {reason}")]
     Checker { name: String, reason: String },
+    #[error("{path}: invalid JSON: {source}")]
+    Json {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+    #[error("{cause}; cleaning up also failed, so these files may be left over: {leftovers:?}")]
+    RollbackFailed {
+        cause: Box<Error>,
+        leftovers: Vec<PathBuf>,
+    },
     #[error("{path}: {inner}")]
     InFile { path: PathBuf, inner: Box<Error> },
 }
