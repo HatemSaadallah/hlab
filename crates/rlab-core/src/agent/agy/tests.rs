@@ -89,11 +89,26 @@ fn start(script: &str, saved_session: Option<&str>, model: Option<&str>) -> Fake
     std::fs::write(&path, source).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     let config = config(dir.path().to_path_buf(), path, saved_session, model);
-    let (session, events) = AgySession::spawn(&config, || {}).unwrap();
+    let (session, events) = spawn_retrying(&config);
     Fake {
         _dir: dir,
         session,
         events,
+    }
+}
+
+/// Another test forking while this one's script was open for writing makes exec fail
+/// with "text file busy" until that child execs; it clears within moments.
+fn spawn_retrying(config: &SessionConfig) -> (AgySession, Receiver<AgentEvent>) {
+    let mut tries = 0;
+    loop {
+        match AgySession::spawn(config, || {}) {
+            Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 20 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            spawned => return spawned.unwrap(),
+        }
     }
 }
 
@@ -201,4 +216,5 @@ fn notices(events: &[AgentEvent]) -> Vec<(String, bool)> {
 }
 
 mod handshake;
+mod live;
 mod requests;
