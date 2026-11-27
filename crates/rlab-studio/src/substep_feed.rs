@@ -31,6 +31,25 @@ impl StepNote {
 
 impl Studio {
     pub fn substep_feed(&self, task: &str, cx: &mut Context<Self>) -> Div {
+        let folded = self.panels.feed;
+        let header = self.section_header(
+            "feed",
+            div().text_sm().child("Activity"),
+            folded,
+            |panels| panels.feed = !panels.feed,
+            cx,
+        );
+        if folded {
+            return div().child(header);
+        }
+        div()
+            .v_flex()
+            .gap_2()
+            .child(header)
+            .child(self.substep_feed_body(task, cx))
+    }
+
+    fn substep_feed_body(&self, task: &str, cx: &mut Context<Self>) -> Div {
         let state = self.workspace.agents.state(task);
         let live = self.workspace.agents.live.get(task);
         let running = live.is_some_and(LiveSession::running);

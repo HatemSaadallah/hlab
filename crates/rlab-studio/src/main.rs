@@ -5,6 +5,7 @@ mod activity;
 mod agent;
 mod appearance;
 mod chat;
+mod collapse;
 mod create;
 mod decision_log_view;
 mod git_view;
@@ -58,6 +59,7 @@ struct Studio {
     question: question_popup::QuestionPopup,
     resume: resume_banner::ResumeBanner,
     step_note: substep_feed::StepNote,
+    panels: collapse::Panels,
     menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
     /// Keeps menu actions routed to the studio when no input has focus.
     focus: FocusHandle,
@@ -148,6 +150,7 @@ impl Studio {
             question: question_popup::QuestionPopup::new(window, cx),
             resume: resume_banner::ResumeBanner::default(),
             step_note: substep_feed::StepNote::new(window, cx),
+            panels: collapse::Panels::default(),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
             tray_icon: None,
@@ -168,7 +171,18 @@ impl Studio {
             .bg(cx.theme().sidebar)
             .border_r_1()
             .border_color(cx.theme().border)
-            .child(div().text_lg().child("Workflow"));
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .child(div().flex_1().text_lg().child("Workflow"))
+                    .child(self.collapse_button(
+                        "Workflow",
+                        collapse::Side::Left,
+                        |p| p.list = true,
+                        cx,
+                    )),
+            );
         let Some(project) = &self.workspace.project else {
             return board;
         };
@@ -180,33 +194,58 @@ impl Studio {
             theme.muted_foreground,
         );
         if let Some(workflow) = &self.workspace.workflow {
+            let open = self.panels.summary_open;
+            let summary = div()
+                .text_xs()
+                .text_color(subtle)
+                .child(workflow.proposal.summary.clone());
             board = board
                 .child(div().text_sm().child(workflow.proposal.title.clone()))
+                .child(if open { summary } else { summary.line_clamp(2) })
                 .child(
                     div()
+                        .id("summary-toggle")
                         .text_xs()
-                        .text_color(subtle)
-                        .child(workflow.proposal.summary.clone()),
+                        .text_color(primary)
+                        .cursor_pointer()
+                        .child(if open { "Less" } else { "More" })
+                        .on_click(cx.listener(|studio, _, _, cx| {
+                            studio.panels.summary_open = !studio.panels.summary_open;
+                            cx.notify();
+                        })),
                 );
             let statuses =
                 rlab_app::graph::substep_statuses(workflow, project, &self.workspace.agents);
             for (major_index, phase) in workflow.proposal.major_steps.iter().enumerate() {
-                board = board.child(
-                    div()
-                        .pt_2()
-                        .h_flex()
-                        .gap_2()
-                        .items_center()
-                        .text_sm()
-                        .text_color(primary)
-                        .child(
-                            div()
-                                .size(px(9.))
-                                .rounded_sm()
-                                .bg(graph::major_color(major_index)),
-                        )
-                        .child(phase.title.clone()),
-                );
+                let folded = self.panels.groups.contains(&phase.id);
+                let group = phase.id.clone();
+                let title = div()
+                    .h_flex()
+                    .gap_2()
+                    .items_center()
+                    .text_sm()
+                    .text_color(primary)
+                    .child(
+                        div()
+                            .size(px(9.))
+                            .rounded_sm()
+                            .bg(graph::major_color(major_index)),
+                    )
+                    .child(phase.title.clone());
+                board = board.child(div().pt_2().child(self.section_header(
+                    &format!("group-{}", phase.id),
+                    title,
+                    folded,
+                    move |panels| {
+                        if !panels.groups.remove(&group) {
+                            panels.groups.insert(group.clone());
+                        }
+                    },
+                    cx,
+                )));
+                if folded {
+                    continue;
+                }
                 for step in &phase.substeps {
                     let Some(id) = workflow.task_of(&step.id) else {
                         continue;
@@ -348,9 +387,18 @@ impl Studio {
                     studio.workspace.select_card(task);
                 }
             });
+            let graph_folded = self.panels.graph;
             pane = pane
                 .child(div().text_xl().child(workflow.proposal.title.clone()))
-                .child(self.workflow_graph(
+                .child(self.section_header(
+                    "graph",
+                    div().text_sm().child("Graph"),
+                    graph_folded,
+                    |panels| panels.graph = !panels.graph,
+                    cx,
+                ));
+            if !graph_folded {
+                pane = pane.child(self.workflow_graph(
                     "workflow-graph",
                     &workflow.proposal,
                     |substep| graph::NodeLook {
@@ -360,6 +408,7 @@ impl Studio {
                     open,
                     cx,
                 ));
+            }
             if let Some(step) = workflow.substep_of_task(&view.card_id) {
                 pane = pane.child(div().pt_3().text_lg().child(step.title.clone()));
                 if !step.summary.is_empty() {
@@ -523,9 +572,33 @@ impl Render for Studio {
         } else if self.prompt_tab_open() || self.empty_project() {
             self.plan_tab(cx).into_any_element()
         } else {
-            let board = self.board(cx);
+            let board = if self.panels.list {
+                self.rail(
+                    collapse::Side::Left,
+                    "Workflow",
+                    None,
+                    |p| p.list = false,
+                    cx,
+                )
+                .into_any_element()
+            } else {
+                self.board(cx).into_any_element()
+            };
             let inspector = self.inspector_panel(cx);
-            let agent = self.agent_panel(cx);
+            let agent = if self.panels.chat {
+                let target = self.chat_target();
+                let marker = activity::card_marker(&self.workspace.agents.state(&target), cx);
+                self.rail(
+                    collapse::Side::Right,
+                    "Chat",
+                    marker,
+                    |p| p.chat = false,
+                    cx,
+                )
+                .into_any_element()
+            } else {
+                self.agent_panel(cx).into_any_element()
+            };
             div()
                 .h_flex()
                 .items_stretch()

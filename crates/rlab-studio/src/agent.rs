@@ -37,11 +37,22 @@ impl Studio {
             .gap_3()
             .border_l_1()
             .border_color(cx.theme().border)
-            .child(div().text_lg().child(if planning {
-                "Workflow planner"
-            } else {
-                "Project chat"
-            }));
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .child(div().flex_1().text_lg().child(if planning {
+                        "Workflow planner"
+                    } else {
+                        "Project chat"
+                    }))
+                    .child(self.collapse_button(
+                        "Chat",
+                        crate::collapse::Side::Right,
+                        |p| p.chat = true,
+                        cx,
+                    )),
+            );
         let panel = if planning {
             panel
         } else {
