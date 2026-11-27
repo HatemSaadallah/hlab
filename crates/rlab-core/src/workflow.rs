@@ -119,6 +119,9 @@ fn run_gate(
                 card.meta.kind,
             )?);
             reasons.extend(crate::code_gate::run(root)?);
+            if card.meta.kind == crate::card::Kind::Deck {
+                reasons.extend(deck_reasons(root, &card.meta.id)?);
+            }
         }
         _ => {}
     }
@@ -369,4 +372,12 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
         &project.trace_path(card_id),
         &TraceEvent::now(card_id, &card.meta.step, event),
     )
+}
+
+/// The deck's render gate: it renders, or every problem with the slides.
+fn deck_reasons(root: &Path, card_id: &str) -> Result<Vec<String>> {
+    Ok(match crate::deck::render(root, card_id)? {
+        Ok(_) => Vec::new(),
+        Err(problems) => problems,
+    })
 }

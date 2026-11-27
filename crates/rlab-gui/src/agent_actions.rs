@@ -160,16 +160,10 @@ fn start(studio: &mut Studio, card_id: &str, ctx: &egui::Context) {
             return;
         }
     };
-    let prefs = rlab_core::settings::load_prefs();
-    let project_model = rlab_core::settings::load(&studio.root)
-        .map(|settings| settings.model)
-        .unwrap_or_default();
-    let panel_model = if studio.agent.model.is_empty() || studio.agent.model == "default" {
-        project_model
-    } else {
-        studio.agent.model.clone()
-    };
-    let choice = SessionChoice::from_prefs(&prefs, Some(&panel_model));
+    let shared = rlab_core::settings::load(&studio.root).unwrap_or_default();
+    let personal = rlab_core::settings::load_prefs();
+    let panel_model = (!studio.agent.model.is_empty()).then(|| studio.agent.model.clone());
+    let choice = SessionChoice::from_settings(&shared, &personal, panel_model.as_deref());
     match LiveSession::start(&studio.root, card, &playbook, choice, waker(ctx)) {
         Ok(mut live) => {
             if live.config.resume {

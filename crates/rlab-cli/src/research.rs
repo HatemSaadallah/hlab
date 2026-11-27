@@ -215,8 +215,8 @@ pub fn env(root: &Path) -> Outcome {
     serde_json::to_string_pretty(&rlab_core::runs::env::capture(root)).map_err(text)
 }
 
-pub fn targets_list() -> Outcome {
-    let all = targets::load(targets::targets_path().as_deref()).map_err(text)?;
+pub fn targets_list(root: &Path) -> Outcome {
+    let all = targets::load_for(root).map_err(text)?;
     let lines: Vec<String> = all
         .iter()
         .map(|(name, target)| {
@@ -231,8 +231,8 @@ pub fn targets_list() -> Outcome {
 }
 
 /// Check that a target is usable: SSH works, the workdir exists, and the tools are there.
-pub fn targets_test(name: &str) -> Outcome {
-    let target = targets::find(name).map_err(text)?;
+pub fn targets_test(root: &Path, name: &str) -> Outcome {
+    let target = targets::find(root, name).map_err(text)?;
     if target.kind == targets::TargetKind::Local {
         return Ok("local: nothing to test".to_string());
     }

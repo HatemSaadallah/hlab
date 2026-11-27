@@ -4,7 +4,9 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use egui::{RichText, Ui};
-use rlab_core::settings::{AgentPrefs, load_prefs, save_prefs};
+use std::path::Path;
+
+use rlab_core::settings::{AgentPrefs, AgentSettings, load_prefs, save_prefs};
 use serde_json::Value;
 
 use crate::{api_key, icons, kit, theme};
@@ -29,7 +31,10 @@ type Shared<T> = Arc<Mutex<Option<T>>>;
 
 #[derive(Default)]
 pub struct AgentTab {
-    prefs: Option<AgentPrefs>,
+    /// Shared with the project: `[agents]` in research/rlab.toml.
+    shared: Option<AgentSettings>,
+    /// Personal: the API key command, in ~/.config/rlab.
+    personal: Option<AgentPrefs>,
     auth: Shared<Result<Value, String>>,
     checking: bool,
     api_key: String,
@@ -37,21 +42,29 @@ pub struct AgentTab {
 }
 
 impl AgentTab {
-    pub fn show(&mut self, ui: &mut Ui) {
-        let prefs = self.prefs.get_or_insert_with(load_prefs);
+    pub fn show(&mut self, ui: &mut Ui, root: &Path) {
+        let shared = self
+            .shared
+            .get_or_insert_with(|| rlab_core::settings::load(root).unwrap_or_default());
+        ui.label(kit::muted("Saved in research/rlab.toml, so the project and everyone working on it use the same settings. Commit it to sync.").size(11.5));
         let mut changed = false;
         kit::section_label(ui, "Model");
-        changed |= model_choice(ui, &mut prefs.model);
+        changed |= model_choice(ui, &mut shared.model);
         kit::section_label(ui, "Effort (thinking depth)");
-        changed |= effort_choice(ui, &mut prefs.effort);
+        changed |= effort_choice(ui, &mut shared.effort);
         kit::section_label(ui, "Permissions");
-        changed |= permission_choice(ui, &mut prefs.permission_mode);
+        changed |= permission_choice(ui, &mut shared.permission_mode);
+        kit::section_label(ui, "Agents at once");
+        changed |= ui
+            .add(egui::Slider::new(&mut shared.max_sessions, 1..=8))
+            .changed();
         kit::section_label(ui, "Billing");
         changed |= self.billing(ui);
-        if changed && let Some(prefs) = &self.prefs {
-            self.message = Some(match save_prefs(prefs) {
+        if changed && let Some(shared) = &self.shared {
+            self.message = Some(match rlab_core::settings::save_agents(root, shared) {
                 Ok(()) => (
-                    "Saved. New agent sessions use these settings.".to_string(),
+                    "Saved to research/rlab.toml. New agent sessions use these settings."
+                        .to_string(),
                     false,
                 ),
                 Err(err) => (err.to_string(), true),
@@ -61,63 +74,72 @@ impl AgentTab {
         self.auth_section(ui);
         if let Some((text, error)) = &self.message {
             ui.add_space(6.0);
-            ui.label(RichText::new(text).color(if *error {
+            let color = if *error {
                 theme::DANGER
             } else {
                 theme::SUCCESS
-            }));
+            };
+            ui.label(RichText::new(text).color(color));
         }
     }
 
     fn billing(&mut self, ui: &mut Ui) -> bool {
-        let Some(prefs) = self.prefs.as_mut() else {
+        let (Some(shared), personal) = (
+            self.shared.as_mut(),
+            self.personal.get_or_insert_with(load_prefs),
+        ) else {
             return false;
         };
         let mut changed = false;
         changed |= ui
             .radio_value(
-                &mut prefs.use_api_key,
+                &mut shared.use_api_key,
                 false,
                 "Claude subscription (Pro/Max): no extra cost",
             )
             .changed();
         changed |= ui
             .radio_value(
-                &mut prefs.use_api_key,
+                &mut shared.use_api_key,
                 true,
                 "Anthropic API key: billed per token",
             )
             .changed();
-        if prefs.use_api_key {
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.api_key)
-                        .password(true)
-                        .hint_text("sk-ant-… paste to save")
-                        .desired_width(200.0),
-                );
-                if kit::button(ui, icons::KEY, "Save key").clicked() {
-                    match api_key::save(&self.api_key) {
-                        Ok(helper) => {
-                            prefs.api_key_command = helper;
-                            self.api_key.clear();
-                            changed = true;
-                        }
-                        Err(err) => self.message = Some((err, true)),
+        if !shared.use_api_key {
+            return changed;
+        }
+        let mut personal_changed = false;
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.api_key)
+                    .password(true)
+                    .hint_text("sk-ant-… paste to save")
+                    .desired_width(200.0),
+            );
+            if kit::button(ui, icons::KEY, "Save key").clicked() {
+                match api_key::save(&self.api_key) {
+                    Ok(helper) => {
+                        personal.api_key_command = helper;
+                        self.api_key.clear();
+                        personal_changed = true;
                     }
+                    Err(err) => self.message = Some((err, true)),
                 }
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(kit::muted("or a command that prints it:"));
+            let edit = egui::TextEdit::singleline(&mut personal.api_key_command)
+                .hint_text("pass show anthropic")
+                .desired_width(200.0);
+            personal_changed |= ui.add(edit).lost_focus();
+        });
+        ui.label(kit::muted("The key is personal: stored in ~/.config/rlab, readable only by you, never in the project.").size(11.5));
+        if personal_changed {
+            self.message = Some(match save_prefs(personal) {
+                Ok(()) => ("API key saved for this machine.".to_string(), false),
+                Err(err) => (err.to_string(), true),
             });
-            ui.horizontal(|ui| {
-                ui.label(kit::muted("or a command that prints it:"));
-                changed |= ui
-                    .add(
-                        egui::TextEdit::singleline(&mut prefs.api_key_command)
-                            .hint_text("pass show anthropic")
-                            .desired_width(200.0),
-                    )
-                    .lost_focus();
-            });
-            ui.label(kit::muted("The key is stored in ~/.config/rlab, readable only by you, never in a project.").size(11.5));
         }
         changed
     }

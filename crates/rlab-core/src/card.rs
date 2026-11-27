@@ -20,10 +20,11 @@ pub enum Kind {
     Reproduce,
     Feature,
     Lit,
+    Deck,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Experiment,
         Kind::Finetune,
         Kind::Eval,
@@ -32,6 +33,7 @@ impl Kind {
         Kind::Reproduce,
         Kind::Feature,
         Kind::Lit,
+        Kind::Deck,
     ];
 
     /// One-letter prefix used in card ids, e.g. `e0007-lr-warmup`.
@@ -45,6 +47,7 @@ impl Kind {
             Kind::Reproduce => 'r',
             Kind::Feature => 'f',
             Kind::Lit => 'p',
+            Kind::Deck => 'k',
         }
     }
 
@@ -58,6 +61,7 @@ impl Kind {
             Kind::Reproduce => "reproduce",
             Kind::Feature => "feature",
             Kind::Lit => "lit",
+            Kind::Deck => "deck",
         }
     }
 }

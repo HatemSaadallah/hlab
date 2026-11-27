@@ -216,6 +216,53 @@ pub fn install_commit_hook(root: &Path) -> Result<bool> {
     Ok(true)
 }
 
+/// Project files that hold its shared configuration: committed so every machine and
+/// collaborator gets the same playbooks, checkers, rules, targets and agent settings.
+pub const SHARED_CONFIG: [&str; 10] = [
+    "research/rlab.toml",
+    "research/targets.toml",
+    "research/playbooks",
+    "research/checkers",
+    "research/data.toml",
+    "research/program.md",
+    "research/decks",
+    ".claude/skills/project-rules",
+    "AGENTS.md",
+    ".gitignore",
+];
+
+/// Stage the shared configuration files that exist and commit them, if anything changed.
+/// Returns the new commit's hash, or `None` when there was nothing to commit.
+pub fn commit_shared_config(root: &Path, message: &str) -> Result<Option<String>> {
+    let present: Vec<&str> = SHARED_CONFIG
+        .iter()
+        .copied()
+        .filter(|path| root.join(path).exists())
+        .collect();
+    if present.is_empty() {
+        return Ok(None);
+    }
+    let mut args = vec!["add", "--"];
+    args.extend(present.iter().copied());
+    git(root, &args)?;
+    let staged = git(root, &["diff", "--cached", "--name-only"])?;
+    if staged.trim().is_empty() {
+        return Ok(None);
+    }
+    commit(root, message).map(Some)
+}
+
+/// Stage everything and commit: for the first commit of a project rlab just created.
+pub fn commit_everything(root: &Path, message: &str) -> Result<String> {
+    git(root, &["add", "-A"])?;
+    commit(root, message)
+}
+
+/// Whether git knows who the user is, so commits can be made in their name.
+pub fn has_identity(root: &Path) -> bool {
+    git(root, &["config", "user.email"]).is_ok_and(|email| !email.trim().is_empty())
+}
+
 pub fn log(root: &Path, count: usize) -> Result<Vec<Commit>> {
     let text = match git(
         root,
@@ -295,6 +342,27 @@ mod tests {
         assert!(status(root).unwrap().changes.is_empty());
         assert_eq!(log(root, 5).unwrap()[0].subject, "Add a");
         assert!(!init_if_needed(root).unwrap());
+    }
+
+    #[test]
+    fn shared_config_is_committed_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        init_if_needed(root).unwrap();
+        git(root, &["config", "user.email", "test@example.com"]).unwrap();
+        git(root, &["config", "user.name", "Test"]).unwrap();
+        std::fs::create_dir_all(root.join("research")).unwrap();
+        std::fs::write(root.join("research/rlab.toml"), "[agents]\n").unwrap();
+        std::fs::write(root.join("scratch.py"), "x = 1\n").unwrap();
+        assert!(
+            commit_shared_config(root, "Update rlab settings")
+                .unwrap()
+                .is_some()
+        );
+        let status = status(root).unwrap();
+        assert_eq!(status.changes.len(), 1);
+        assert_eq!(status.changes[0].path, "scratch.py");
+        assert!(commit_shared_config(root, "again").unwrap().is_none());
     }
 
     #[test]

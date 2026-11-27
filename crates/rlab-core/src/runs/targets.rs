@@ -110,12 +110,27 @@ pub fn load(path: Option<&Path>) -> Result<BTreeMap<String, Target>> {
     Ok(targets)
 }
 
-pub fn find(name: &str) -> Result<Target> {
-    let targets = load(targets_path().as_deref())?;
-    targets
-        .get(name)
-        .cloned()
-        .ok_or_else(|| Error::Config(format!("no target named `{name}` in targets.toml")))
+/// The project's shared targets, committed with it.
+pub fn project_targets_path(root: &Path) -> PathBuf {
+    root.join("research/targets.toml")
+}
+
+/// Your personal targets, overlaid with the project's (the project wins on a name clash).
+pub fn load_for(root: &Path) -> Result<BTreeMap<String, Target>> {
+    let mut targets = load(targets_path().as_deref())?;
+    let project = project_targets_path(root);
+    if project.exists() {
+        targets.extend(load(Some(&project))?);
+    }
+    Ok(targets)
+}
+
+pub fn find(root: &Path, name: &str) -> Result<Target> {
+    load_for(root)?.get(name).cloned().ok_or_else(|| {
+        Error::Config(format!(
+            "no target named `{name}` in research/targets.toml or ~/.config/rlab/targets.toml"
+        ))
+    })
 }
 
 /// The `#SBATCH` header for a Slurm target.
@@ -162,6 +177,20 @@ mod tests {
         let targets = load(Some(&path)).unwrap();
         assert_eq!(targets["hpc"].kind, TargetKind::Slurm);
         assert_eq!(targets["hpc"].host("hpc").unwrap(), "login");
+    }
+
+    #[test]
+    fn project_targets_override_personal_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        std::fs::write(
+            project_targets_path(dir.path()),
+            "[targets.hpc]\nkind = \"slurm\"\nhost = \"shared-login\"\nworkdir = \"/w\"\n",
+        )
+        .unwrap();
+        let target = find(dir.path(), "hpc").unwrap();
+        assert_eq!(target.host.as_deref(), Some("shared-login"));
+        assert!(find(dir.path(), "local").is_ok());
     }
 
     #[test]

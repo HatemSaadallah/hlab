@@ -34,7 +34,7 @@ pub fn start(root: &Path, card_id: &str, target_name: &str, kind: RunKind) -> Re
             run_script(card_id)
         )));
     }
-    let target = targets::find(target_name)?;
+    let target = targets::find(root, target_name)?;
     super::budget::check(root, card_id)?;
     let mut run = RunRecord {
         run: record::next_id(root, card_id)?,
@@ -223,7 +223,7 @@ fn push(root: &Path, host: &str, project: &str) -> Result<()> {
 
 /// Bring a remote run's folder (log, metrics, exit code) back into the project.
 pub fn fetch(root: &Path, run: &RunRecord) -> Result<()> {
-    let (Some(remote), Ok(target)) = (&run.remote_dir, targets::find(&run.target)) else {
+    let (Some(remote), Ok(target)) = (&run.remote_dir, targets::find(root, &run.target)) else {
         return Ok(());
     };
     let host = target.host(&run.target)?;
@@ -248,7 +248,7 @@ pub fn refresh(root: &Path, run: &RunRecord) -> Result<RunState> {
     let Some(job) = &run.job_id else {
         return Ok(state);
     };
-    let target = targets::find(&run.target)?;
+    let target = targets::find(root, &run.target)?;
     let queued = ssh(
         target.host(&run.target)?,
         &format!("squeue -h -j {job} -o %T"),
@@ -262,7 +262,7 @@ pub fn refresh(root: &Path, run: &RunRecord) -> Result<RunState> {
 /// Stop a run: kill the local process group, or `scancel` the Slurm job.
 pub fn cancel(root: &Path, run: &RunRecord) -> Result<()> {
     if let Some(job) = &run.job_id {
-        let target = targets::find(&run.target)?;
+        let target = targets::find(root, &run.target)?;
         ssh(target.host(&run.target)?, &format!("scancel {job}"))?;
         return Ok(());
     }

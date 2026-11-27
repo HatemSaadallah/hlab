@@ -36,6 +36,7 @@ fn describe(kind: Kind) -> &'static str {
         Kind::Reproduce => "Re-implement a paper's result",
         Kind::Feature => "Research tooling, test-first",
         Kind::Lit => "Structured notes on a paper",
+        Kind::Deck => "Presentation or slide deck from results",
     }
 }
 

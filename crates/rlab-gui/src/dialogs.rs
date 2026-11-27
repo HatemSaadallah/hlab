@@ -38,9 +38,7 @@ fn read(path: &Path) -> String {
 impl Settings {
     fn load(&mut self, root: &Path) {
         self.project_toml = read(&root.join("research/rlab.toml"));
-        self.targets_toml = rlab_core::runs::targets::targets_path()
-            .map(|path| read(&path))
-            .unwrap_or_default();
+        self.targets_toml = read(&rlab_core::runs::targets::project_targets_path(root));
         self.loaded = true;
     }
 
@@ -62,21 +60,26 @@ impl Settings {
                     ui.selectable_value(&mut self.tab, Tab::Project, "Project (rlab.toml)");
                     ui.selectable_value(&mut self.tab, Tab::Targets, "Compute targets");
                     ui.selectable_value(&mut self.tab, Tab::Rules, "Rules");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let commit = crate::kit::button(ui, crate::icons::GIT_COMMIT, "Commit settings")
+                            .on_hover_text("Commit the project's shared settings so they sync");
+                        if commit.clicked() {
+                            self.message = Some(commit_settings(root));
+                        }
+                    });
                 });
                 ui.separator();
                 match self.tab {
                     Tab::Agent => {
                         egui::ScrollArea::vertical()
                             .id_salt("agent-settings")
-                            .show(ui, |ui| self.agent.show(ui));
+                            .show(ui, |ui| self.agent.show(ui, root));
                     }
                     Tab::Project => self.toml_editor(ui, root.join("research/rlab.toml"), true),
-                    Tab::Targets => match rlab_core::runs::targets::targets_path() {
-                        Some(path) => self.toml_editor(ui, path, false),
-                        None => {
-                            ui.label("HOME is not set, so there is no targets file.");
-                        }
-                    },
+                    Tab::Targets => {
+                        ui.label(crate::kit::muted("Shared with the project. Your personal targets in ~/.config/rlab/targets.toml are also available; the project wins on a name clash.").size(11.5));
+                        self.toml_editor(ui, rlab_core::runs::targets::project_targets_path(root), false);
+                    }
                     Tab::Rules => self.rules(ui, root),
                 }
                 if let Some((text, error)) = &self.message {
@@ -176,6 +179,20 @@ fn save(path: &Path, text: &str) -> (String, bool) {
     }
     match std::fs::write(path, text) {
         Ok(()) => (format!("Saved {}", path.display()), false),
+        Err(err) => (err.to_string(), true),
+    }
+}
+
+fn commit_settings(root: &Path) -> (String, bool) {
+    match rlab_core::git::commit_shared_config(root, "Update rlab project settings") {
+        Ok(Some(hash)) => (
+            format!("Committed {hash}. Push from the Git window to sync."),
+            false,
+        ),
+        Ok(None) => (
+            "Nothing to commit: the settings are already committed.".to_string(),
+            false,
+        ),
         Err(err) => (err.to_string(), true),
     }
 }

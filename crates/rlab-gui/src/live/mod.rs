@@ -77,16 +77,18 @@ pub struct SessionChoice {
 }
 
 impl SessionChoice {
-    /// From the researcher's saved preferences, with an optional model chosen in the panel.
-    pub fn from_prefs(
-        prefs: &rlab_core::settings::AgentPrefs,
+    /// From the project's shared `[agents]` settings, the personal API key command, and
+    /// a model chosen in the panel, if any.
+    pub fn from_settings(
+        shared: &rlab_core::settings::AgentSettings,
+        personal: &rlab_core::settings::AgentPrefs,
         model_override: Option<&str>,
     ) -> SessionChoice {
         let explicit =
             |value: &str| (value != "default" && !value.is_empty()).then(|| value.to_string());
-        let backend = if prefs.use_api_key && !prefs.api_key_command.is_empty() {
+        let backend = if shared.use_api_key && !personal.api_key_command.is_empty() {
             Backend::Api {
-                key_command: prefs.api_key_command.clone(),
+                key_command: personal.api_key_command.clone(),
             }
         } else {
             Backend::Subscription
@@ -94,9 +96,9 @@ impl SessionChoice {
         SessionChoice {
             model: model_override
                 .and_then(explicit)
-                .or_else(|| explicit(&prefs.model)),
-            effort: explicit(&prefs.effort),
-            permission_mode: prefs.permission_mode.clone(),
+                .or_else(|| explicit(&shared.model)),
+            effort: explicit(&shared.effort),
+            permission_mode: shared.permission_mode.clone(),
             backend,
         }
     }

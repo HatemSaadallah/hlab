@@ -36,6 +36,15 @@ The card is on step `{current_step}`.
 - The last step is the checker's. When you reach it, stop and say the card is ready for
   review.
 
+## Data, models and slides
+- Get public datasets and models with `rlab data pull hf:<owner>/<name>`,
+  `rlab data pull kaggle:<owner>/<name>` or `rlab model pull hf:<owner>/<name>`; find them
+  with `rlab data search <query>` / `rlab model search <query>`. Ask the researcher before
+  pulling anything large, and check the licence rlab records in research/data.toml.
+- For a deck card, write research/decks/<card>/slides.md (slides separated by `---`,
+  `# Title`, `- bullet`, `![caption](path)`, then `Notes:` for speaker notes), follow
+  brief.toml, and render with `rlab deck render <card>`.
+
 ## Git
 Commits are the researcher's: never add Co-Authored-By trailers or mention Claude, AI or
 agents in commit messages or pull requests. Commit only when asked.

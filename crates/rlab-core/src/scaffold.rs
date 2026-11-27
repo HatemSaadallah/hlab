@@ -91,8 +91,13 @@ pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
     }
     created.extend(rules::sync(root, global_rules)?);
     // Version control from the start; a folder already inside a repository keeps it.
-    crate::git::init_if_needed(root)?;
+    let new_repository = crate::git::init_if_needed(root)?;
     crate::git::install_commit_hook(root)?;
+    // Commit the fresh setup so the project syncs from the start. Without a git
+    // identity the files are left for the researcher to commit.
+    if new_repository && crate::git::has_identity(root) {
+        crate::git::commit_everything(root, "Set up rlab research project")?;
+    }
     Ok(created)
 }
 

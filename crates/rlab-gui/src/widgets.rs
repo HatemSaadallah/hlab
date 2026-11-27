@@ -85,29 +85,58 @@ pub fn gpu_strip(ui: &mut Ui, studio: &Studio) {
         return;
     };
     let Some(gpu) = &monitor.gpu else {
-        ui.label(RichText::new("no GPU").small().color(theme::TEXT_DIM));
+        crate::kit::pill(ui, crate::icons::CPU, "No GPU", theme::TEXT_MUTED);
         return;
     };
     let short = gpu
         .name
         .trim_start_matches("NVIDIA ")
-        .trim_start_matches("GeForce ");
-    let text = format!(
-        "{short}  {:.0}%  {:.1}/{:.1} GB  {:.0}°C",
+        .trim_start_matches("GeForce ")
+        .trim_end_matches(" Laptop GPU");
+    let details = format!(
+        "{short}\nload {:.0}%  ·  memory {:.1} of {:.1} GB  ·  {:.0}°C  ·  {:.0} W",
         gpu.util_percent,
         gpu.mem_used_mib / 1024.0,
         gpu.mem_total_mib / 1024.0,
-        gpu.temp_c
+        gpu.temp_c,
+        gpu.power_w
     );
-    ui.label(RichText::new(text).small().monospace());
-    sparkline(ui, &monitor.util_history, theme::GREEN);
-    sparkline(ui, &monitor.mem_history, theme::PURPLE);
+    let frame = egui::Frame::new()
+        .fill(theme::BG_SURFACE)
+        .stroke(egui::Stroke::new(1.0, theme::BORDER))
+        .corner_radius(egui::CornerRadius::same(12))
+        .inner_margin(egui::Margin::symmetric(9, 3));
+    frame
+        .show(ui, |ui| {
+            let layout = egui::Layout::left_to_right(egui::Align::Center);
+            ui.allocate_ui_with_layout(egui::vec2(250.0, 20.0), layout, |ui| {
+                ui.label(RichText::new(crate::icons::CPU).color(theme::SUCCESS));
+                ui.label(
+                    RichText::new(format!("{:.0}%", gpu.util_percent)).font(theme::medium(12.0)),
+                );
+                sparkline(ui, &monitor.util_history, theme::SUCCESS);
+                ui.label(RichText::new(crate::icons::MEMORY).color(theme::STALE));
+                let memory = format!(
+                    "{:.1}/{:.0} GB",
+                    gpu.mem_used_mib / 1024.0,
+                    gpu.mem_total_mib / 1024.0
+                );
+                ui.label(RichText::new(memory).font(theme::medium(12.0)));
+                sparkline(ui, &monitor.mem_history, theme::STALE);
+            });
+        })
+        .response
+        .on_hover_text(details);
 }
 
+/// A small filled line chart of the last minute or so, 0 to 100.
 pub fn sparkline(ui: &mut Ui, values: &std::collections::VecDeque<f32>, color: egui::Color32) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(60.0, 16.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(44.0, 14.0), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, theme::NODE_BG);
+    painter.line_segment(
+        [rect.left_bottom(), rect.right_bottom()],
+        egui::Stroke::new(1.0, theme::BORDER),
+    );
     if values.len() < 2 {
         return;
     }
@@ -120,5 +149,5 @@ pub fn sparkline(ui: &mut Ui, values: &std::collections::VecDeque<f32>, color: e
             egui::pos2(rect.left() + index as f32 * step, y)
         })
         .collect();
-    painter.add(egui::Shape::line(points, egui::Stroke::new(1.5, color)));
+    painter.add(egui::Shape::line(points, egui::Stroke::new(1.4, color)));
 }

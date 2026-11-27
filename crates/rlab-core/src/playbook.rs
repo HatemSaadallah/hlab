@@ -3,12 +3,12 @@
 
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
 /// How a step is carried out. Drives the node shape on the flow canvas.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StepKind {
     /// The agent writes code, configs or notes.
@@ -23,7 +23,7 @@ pub enum StepKind {
     Check,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub id: String,
     pub title: String,
@@ -36,13 +36,13 @@ pub struct Step {
     pub tools: Vec<String>,
     #[serde(default)]
     pub ask: Vec<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gate: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Playbook {
     pub id: String,
     pub title: String,
@@ -53,7 +53,7 @@ pub struct Playbook {
 
 /// Playbooks shipped inside the binary. Projects may override any of them in
 /// `research/playbooks/<id>.toml`.
-const BUNDLED: [(&str, &str); 8] = [
+const BUNDLED: [(&str, &str); 9] = [
     (
         "experiment",
         include_str!("../../../assets/playbooks/experiment.toml"),
@@ -77,7 +77,17 @@ const BUNDLED: [(&str, &str); 8] = [
         include_str!("../../../assets/playbooks/feature.toml"),
     ),
     ("lit", include_str!("../../../assets/playbooks/lit.toml")),
+    ("deck", include_str!("../../../assets/playbooks/deck.toml")),
 ];
+
+/// Ids of every bundled playbook.
+pub fn bundled_ids() -> Vec<&'static str> {
+    BUNDLED.iter().map(|(id, _)| *id).collect()
+}
+
+fn override_path(research_dir: &Path, id: &str) -> std::path::PathBuf {
+    research_dir.join("playbooks").join(format!("{id}.toml"))
+}
 
 impl Playbook {
     pub fn parse(text: &str) -> Result<Playbook> {
@@ -104,6 +114,73 @@ impl Playbook {
 
     pub fn step_index(&self, step_id: &str) -> Option<usize> {
         self.steps.iter().position(|step| step.id == step_id)
+    }
+
+    /// Problems that would break cards using this playbook. Empty means it is valid.
+    pub fn problems(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        if self.steps.is_empty() {
+            problems.push("a playbook needs at least one step".to_string());
+        }
+        let mut seen = std::collections::HashSet::new();
+        for step in &self.steps {
+            let valid_id = !step.id.is_empty()
+                && step
+                    .id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            if !valid_id {
+                problems.push(format!(
+                    "step id `{}` must be letters, digits, - or _",
+                    step.id
+                ));
+            }
+            if !seen.insert(step.id.as_str()) {
+                problems.push(format!("step id `{}` is used twice", step.id));
+            }
+            if step.title.trim().is_empty() {
+                problems.push(format!("step `{}` needs a title", step.id));
+            }
+        }
+        if self
+            .steps
+            .last()
+            .is_some_and(|step| step.kind != StepKind::Check)
+        {
+            problems.push("the last step must be the checker's (kind = check)".to_string());
+        }
+        problems
+    }
+
+    /// Save as the project's override of this playbook, after validating it.
+    pub fn save_override(&self, research_dir: &Path) -> Result<()> {
+        let problems = self.problems();
+        if !problems.is_empty() {
+            return Err(Error::Config(problems.join("; ")));
+        }
+        let path = override_path(research_dir, &self.id);
+        let text = toml::to_string_pretty(self).map_err(|err| Error::Config(err.to_string()))?;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|source| Error::Io {
+                path: parent.to_path_buf(),
+                source,
+            })?;
+        }
+        std::fs::write(&path, text).map_err(|source| Error::Io { path, source })
+    }
+
+    /// Go back to the bundled playbook by removing the project's override.
+    pub fn reset_override(research_dir: &Path, id: &str) -> Result<()> {
+        let path = override_path(research_dir, id);
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(Error::Io { path, source }),
+        }
+    }
+
+    pub fn has_override(research_dir: &Path, id: &str) -> bool {
+        override_path(research_dir, id).exists()
     }
 }
 
@@ -135,6 +212,31 @@ mod tests {
                 "{id} must end with a check step"
             );
         }
+    }
+
+    #[test]
+    fn edited_playbook_round_trips_through_its_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut playbook = Playbook::bundled("feature").unwrap();
+        playbook.steps[0].title = "Write the acceptance criteria".to_string();
+        playbook.save_override(dir.path()).unwrap();
+        assert_eq!(
+            Playbook::for_project(dir.path(), "feature").unwrap(),
+            playbook
+        );
+        Playbook::reset_override(dir.path(), "feature").unwrap();
+        assert_eq!(
+            Playbook::for_project(dir.path(), "feature").unwrap(),
+            Playbook::bundled("feature").unwrap()
+        );
+    }
+
+    #[test]
+    fn playbook_without_a_final_checker_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut playbook = Playbook::bundled("feature").unwrap();
+        playbook.steps.pop();
+        assert!(playbook.save_override(dir.path()).is_err());
     }
 
     #[test]

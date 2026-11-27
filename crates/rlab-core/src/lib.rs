@@ -6,6 +6,7 @@ pub mod checker;
 pub mod claims;
 pub mod code_gate;
 pub mod data_tools;
+pub mod deck;
 pub mod error;
 pub mod flow;
 pub mod git;

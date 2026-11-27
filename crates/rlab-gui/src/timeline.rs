@@ -1,20 +1,22 @@
-//! The trace timeline: every recorded event as a marker, grouped into bands by step.
-//! Clicking a marker selects that event and its step everywhere else in the studio.
+//! The trace timeline: every recorded event as a marker on a track, grouped into
+//! bands by step. Clicking a marker selects that event and its step everywhere else.
 
-use egui::{Align2, CornerRadius, FontId, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, CornerRadius, Rect, Sense, Stroke, Ui, pos2, vec2};
 use rlab_core::trace::TraceEvent;
 
 use crate::state::Selection;
 use crate::theme;
 
-const SPACING: f32 = 34.0;
-const HEIGHT: f32 = 74.0;
-const MARKER_Y: f32 = 46.0;
+const SPACING: f32 = 30.0;
+const HEIGHT: f32 = 64.0;
+const TRACK_Y: f32 = 40.0;
 
 /// Draw the timeline and return the index of the event the user clicked.
 pub fn show(ui: &mut Ui, trace: &[TraceEvent], selection: &Selection) -> Option<usize> {
     if trace.is_empty() {
-        ui.weak("No trace events yet. They appear here as the agent works through the steps.");
+        ui.label(crate::kit::muted(
+            "No trace events yet. They appear here as the agent works through the steps.",
+        ));
         return None;
     }
     let mut clicked = None;
@@ -22,24 +24,23 @@ pub fn show(ui: &mut Ui, trace: &[TraceEvent], selection: &Selection) -> Option<
         .id_salt("timeline")
         .show(ui, |ui| {
             let width = (trace.len() as f32 + 1.0) * SPACING;
-            let (canvas, painter) = ui.allocate_painter(
-                vec2(width.max(ui.available_width()), HEIGHT),
-                Sense::hover(),
+            let size = vec2(width.max(ui.available_width()), HEIGHT);
+            let (canvas, painter) = ui.allocate_painter(size, Sense::hover());
+            let area = canvas.rect;
+            painter.rect_filled(area, CornerRadius::same(theme::RADIUS_MD), theme::BG_BASE);
+            let left = area.min.x + SPACING * 0.5;
+            draw_step_bands(&painter, trace, area, left, selection);
+            let track = area.min.y + TRACK_Y;
+            let end = left + trace.len() as f32 * SPACING;
+            painter.line_segment(
+                [pos2(left, track), pos2(end, track)],
+                Stroke::new(1.0, theme::BORDER_STRONG),
             );
-            painter.rect_filled(canvas.rect, CornerRadius::ZERO, theme::CANVAS_BG);
-            let left = canvas.rect.min.x + SPACING * 0.5;
-            draw_step_bands(&painter, trace, canvas.rect, left, selection);
             for (index, event) in trace.iter().enumerate() {
-                let center = pos2(
-                    left + index as f32 * SPACING + SPACING * 0.5,
-                    canvas.rect.min.y + MARKER_Y,
-                );
-                let hit = Rect::from_center_size(center, vec2(SPACING, 28.0));
-                let response = ui.interact(
-                    hit,
-                    ui.scope_id().with(("trace-event", index)),
-                    Sense::click(),
-                );
+                let center = pos2(left + index as f32 * SPACING + SPACING * 0.5, track);
+                let hit = Rect::from_center_size(center, vec2(SPACING, 26.0));
+                let id = ui.scope_id().with(("trace-event", index));
+                let response = ui.interact(hit, id, Sense::click());
                 let is_selected = selection.event == Some(index);
                 let dimmed = selection
                     .step
@@ -47,26 +48,28 @@ pub fn show(ui: &mut Ui, trace: &[TraceEvent], selection: &Selection) -> Option<
                     .is_some_and(|step| step != event.step);
                 let mut color = theme::event_color(&event.kind);
                 if dimmed {
-                    color = color.gamma_multiply(0.3);
+                    color = color.gamma_multiply(0.28);
                 }
                 let radius = if is_selected || response.hovered() {
-                    9.0
+                    7.0
                 } else {
-                    6.0
+                    4.5
                 };
-                let stroke = if is_selected {
-                    Stroke::new(2.0, theme::SELECTED)
-                } else {
-                    Stroke::NONE
-                };
-                painter.circle(center, radius, color, stroke);
+                if is_selected {
+                    painter.circle_filled(center, radius + 4.0, theme::ACCENT.gamma_multiply(0.25));
+                }
+                painter.circle(center, radius, color, Stroke::new(1.5, theme::BG_BASE));
                 let tip = format!(
                     "{}\n{} · step {}",
                     event.label(),
                     theme::clock(event.ts_ms),
                     event.step
                 );
-                if response.on_hover_text(tip).clicked() {
+                if response
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(tip)
+                    .clicked()
+                {
                     clicked = Some(index);
                 }
             }
@@ -78,7 +81,7 @@ pub fn show(ui: &mut Ui, trace: &[TraceEvent], selection: &Selection) -> Option<
 fn draw_step_bands(
     painter: &egui::Painter,
     trace: &[TraceEvent],
-    canvas: Rect,
+    area: Rect,
     left: f32,
     selection: &Selection,
 ) {
@@ -90,22 +93,35 @@ fn draw_step_bands(
             .position(|event| &event.step != step)
             .map_or(trace.len(), |offset| start + offset);
         let band = Rect::from_min_max(
-            pos2(left + start as f32 * SPACING + 2.0, canvas.min.y + 6.0),
-            pos2(left + end as f32 * SPACING - 2.0, canvas.max.y - 6.0),
+            pos2(left + start as f32 * SPACING + 2.0, area.min.y + 6.0),
+            pos2(left + end as f32 * SPACING - 2.0, area.max.y - 6.0),
         );
         let highlighted = selection.step.as_deref() == Some(step.as_str());
-        let fill = if highlighted {
-            theme::BLUE.gamma_multiply(0.25)
+        let (fill, stroke) = if highlighted {
+            (
+                theme::ACCENT.gamma_multiply(0.14),
+                Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.6)),
+            )
         } else {
-            theme::NODE_BG
+            (theme::BG_SURFACE, Stroke::new(1.0, theme::BORDER))
         };
-        painter.rect_filled(band, CornerRadius::same(6), fill);
+        painter.rect(
+            band,
+            CornerRadius::same(theme::RADIUS_SM),
+            fill,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
         painter.text(
-            band.min + vec2(6.0, 10.0),
+            band.min + vec2(7.0, 11.0),
             Align2::LEFT_CENTER,
-            step,
-            FontId::proportional(11.0),
-            theme::TEXT_DIM,
+            step.to_uppercase(),
+            theme::semibold(9.5),
+            if highlighted {
+                theme::ACCENT
+            } else {
+                theme::TEXT_MUTED
+            },
         );
         start = end;
     }

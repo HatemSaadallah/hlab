@@ -79,6 +79,7 @@ pub fn show(
     ui.separator();
     // The compose area is pinned to the bottom; the chat fills what is left above it.
     let compose = egui::Panel::bottom("agent-compose")
+        .show_separator_line(false)
         .resizable(false)
         .show(ui, |ui| {
             let answered = if live.pending.is_empty() {
@@ -107,6 +108,7 @@ pub fn show(
 fn not_started(ui: &mut Ui, settings: &mut AgentSettings) -> Option<Action> {
     let mut action = None;
     let compose = egui::Panel::bottom("agent-compose-new")
+        .show_separator_line(false)
         .resizable(false)
         .frame(egui::Frame::NONE)
         .show(ui, |ui| {

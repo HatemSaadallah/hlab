@@ -35,15 +35,12 @@ pub const STALE: Color32 = Color32::from_rgb(0xB0, 0x7C, 0xF0);
 pub const CYAN: Color32 = Color32::from_rgb(0x3C, 0xC2, 0xC8);
 
 // Older names used across the panels, mapped onto the tokens.
-pub const CANVAS_BG: Color32 = BG_BASE;
 pub const NODE_BG: Color32 = BG_SURFACE;
 pub const TEXT_DIM: Color32 = TEXT_SECONDARY;
-pub const SELECTED: Color32 = ACCENT;
 pub const GREEN: Color32 = SUCCESS;
 pub const BLUE: Color32 = INFO;
 pub const RED: Color32 = DANGER;
 pub const ORANGE: Color32 = WARNING;
-pub const PURPLE: Color32 = STALE;
 pub const TEAL: Color32 = CYAN;
 pub const GREY: Color32 = TEXT_MUTED;
 
@@ -298,6 +295,7 @@ pub fn kind_icon(kind: Kind) -> &'static str {
         Kind::Reproduce => icons::ARROWS_CLOCKWISE,
         Kind::Feature => icons::WRENCH,
         Kind::Lit => icons::BOOKS,
+        Kind::Deck => icons::PRESENTATION,
     }
 }
 
@@ -311,6 +309,7 @@ pub fn kind_color(kind: Kind) -> Color32 {
         Kind::Reproduce => SUCCESS,
         Kind::Feature => TEXT_SECONDARY,
         Kind::Lit => STALE,
+        Kind::Deck => Color32::from_rgb(0xF2, 0x8C, 0x5A),
     }
 }
 

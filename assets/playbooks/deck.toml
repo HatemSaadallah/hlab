@@ -1,0 +1,55 @@
+id = "deck"
+title = "Presentation / slide deck"
+summary = "Turn finished results into slides that meet the brief, with every number traceable to a claim."
+
+[[steps]]
+id = "brief"
+title = "Brief"
+kind = "ask"
+summary = "The researcher fixes audience, length, format, theme and requirements in the deck brief."
+produces = ["research/decks/{id}/brief.toml"]
+ask = ["Audience and purpose", "Length (minutes or slides) and format", "Which cards' results to include", "Anything the deck must or must not contain"]
+
+[[steps]]
+id = "gather"
+title = "Gather results"
+kind = "work"
+summary = "Collect the claims, figures and conclusions of the included cards; only done cards are used unless the brief says otherwise."
+produces = ["research/decks/{id}/sources.md"]
+tools = ["rlab metrics summary", "rlab metrics ci"]
+
+[[steps]]
+id = "outline"
+title = "Outline"
+kind = "work"
+summary = "One line per slide: its message, and the claim or figure behind it."
+produces = ["research/decks/{id}/outline.md"]
+
+[[steps]]
+id = "approve"
+title = "Approve the outline"
+kind = "ask"
+summary = "The researcher approves the outline or asks for changes before slides are written."
+ask = ["Approve this outline, or say what to change"]
+
+[[steps]]
+id = "slides"
+title = "Write slides"
+kind = "work"
+summary = "slides.md in rlab's slide format, following the brief; speaker notes if asked for."
+produces = ["research/decks/{id}/slides.md"]
+
+[[steps]]
+id = "render"
+title = "Render"
+kind = "gate"
+summary = "rlab renders the formats in the brief (PPTX, PDF, HTML) and checks every slide fits."
+gate = "G3"
+tools = ["rlab deck render {id}"]
+
+[[steps]]
+id = "review"
+title = "Checker review"
+kind = "check"
+summary = "Every number on a slide matches a recorded claim, the brief's requirements are met, and nothing is overclaimed."
+gate = "G4"

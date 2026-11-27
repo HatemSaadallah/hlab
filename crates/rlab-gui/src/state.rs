@@ -71,6 +71,8 @@ pub struct Studio {
     pub first_prompts: HashMap<String, String>,
     pub git: crate::git_panel::GitWindow,
     pub data: crate::data_window::DataWindow,
+    pub playbooks: crate::playbook_editor::PlaybookEditor,
+    pub deck: crate::deck_panel::DeckPanel,
     /// Branch and changed-file count for the top bar, refreshed on reload.
     pub git_summary: Option<(String, usize)>,
 }
@@ -97,6 +99,8 @@ impl Studio {
             first_prompts: HashMap::new(),
             git: crate::git_panel::GitWindow::default(),
             data: crate::data_window::DataWindow::default(),
+            playbooks: crate::playbook_editor::PlaybookEditor::default(),
+            deck: crate::deck_panel::DeckPanel::default(),
             git_summary: None,
         };
         studio.reload();
