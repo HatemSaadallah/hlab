@@ -12,8 +12,17 @@ use serde_json::{Value, json};
 
 use super::protocol::{self, AgentEvent};
 
-/// rlab's question tool, as Claude Code names it.
+/// rlab's question tool, as the agent CLI names it.
 pub const ASK_USER_TOOL: &str = "mcp__rlab__ask_user";
+
+/// rlab's own tools never need the researcher's approval. `ask_user` is not here: its
+/// ask rule is how the question reaches the studio.
+const RLAB_TOOLS: [&str; 4] = [
+    "mcp__rlab__complete_step",
+    "mcp__rlab__report_blocked",
+    "mcp__rlab__propose_flow",
+    "mcp__rlab__record_decision",
+];
 use crate::types::{Billing, Effort, Model, PermissionMode};
 
 #[derive(Debug, Clone)]
@@ -63,7 +72,7 @@ impl SessionConfig {
             super::subagents::definitions().to_string(),
         ]);
         let mut settings = json!({
-            "permissions": { "ask": self.ask_rules() },
+            "permissions": { "ask": self.ask_rules(), "allow": RLAB_TOOLS },
             // Commits and pull requests are the researcher's alone: no AI co-author.
             "attribution": { "commit": "", "pr": "" },
             "includeCoAuthoredBy": false
@@ -320,6 +329,16 @@ mod tests {
         let settings: Value =
             serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
         assert_eq!(settings["permissions"]["ask"], json!([ASK_USER_TOOL]));
+    }
+
+    #[test]
+    fn rlab_tools_never_wait_for_approval() {
+        let args = config(Billing::Subscription, false).args();
+        let settings: Value =
+            serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
+        let allowed = settings["permissions"]["allow"].as_array().unwrap();
+        assert!(allowed.contains(&json!("mcp__rlab__record_decision")));
+        assert!(!allowed.contains(&json!(ASK_USER_TOOL)));
     }
 
     #[test]

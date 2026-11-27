@@ -49,6 +49,11 @@ The card is on step `{current_step}`.
 Commits are the researcher's: never add Co-Authored-By trailers or mention Claude, AI or
 agents in commit messages or pull requests. Commit only when asked.
 
+## Decisions
+Record every choice the plan did not dictate with `mcp__rlab__record_decision` (what and
+why): splits, hyperparameters, deviations from the paper, libraries, shortcuts. The
+project's decision log is how the researcher and the checker understand your work.
+
 ## Sources and data
 Keep everything you fetch inside the project so the work can be reproduced and checked:
 downloaded papers, supplements and datasets go under `data/` (not committed), and your

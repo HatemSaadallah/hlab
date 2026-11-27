@@ -2,6 +2,7 @@
 //! and the pieces that describe it: cards, playbooks, traces, flows, settings and rules.
 
 pub mod card;
+pub mod decisions;
 pub mod flow;
 pub mod plan;
 pub mod playbook;

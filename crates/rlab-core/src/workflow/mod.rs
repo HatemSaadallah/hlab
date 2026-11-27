@@ -12,6 +12,7 @@ use std::path::Path;
 use crate::error::{Error, Result};
 use crate::project::Project;
 use crate::project::card::Card;
+use crate::project::decisions;
 use crate::project::plan;
 use crate::project::playbook::{Playbook, Step};
 use crate::project::trace::{self, TraceEvent, TraceKind};
@@ -108,13 +109,25 @@ pub fn complete_step(root: &Path, card_id: &str, step_id: &str) -> Result<Outcom
     // The gate runs first because some gates create their step's files (G1 writes run.lock).
     if let Some(refusal) = run_gate(root, &card, &playbook, index, &trace_path)? {
         record_gate_failure(&project, card, step, &refusal)?;
+        decisions::event(
+            root,
+            Some(card_id),
+            &format!("Step `{step_id}` was refused: {refusal}"),
+        )?;
         return Ok(Err(refusal));
     }
     let missing = missing_files(root, &card, step);
     if !missing.is_empty() {
         return Ok(Err(Refusal::MissingFiles(missing)));
     }
-    advance(&project, card, &playbook, index).map(Ok)
+    let advanced = advance(&project, card, &playbook, index)?;
+    let what = if advanced.status == Status::Check {
+        format!("Finished step `{step_id}`; handed to the independent checker")
+    } else {
+        format!("Finished step `{step_id}`; now on `{}`", advanced.next_step)
+    };
+    decisions::event(root, Some(card_id), &what)?;
+    Ok(Ok(advanced))
 }
 
 fn missing_files(root: &Path, card: &Card, step: &Step) -> Vec<String> {
@@ -390,6 +403,15 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
     }
     card.meta.status = Status::Blocked;
     save_card(&project, &card)?;
+    decisions::record(
+        root,
+        &decisions::Entry {
+            author: decisions::Author::Agent,
+            task: Some(card_id),
+            what: "Reported the task blocked",
+            why: Some(reason),
+        },
+    )?;
     let event = TraceKind::Message {
         session: String::new(),
         uuid: String::new(),

@@ -260,6 +260,16 @@ fn apply_to_card(
     trace::append(
         &project.trace_path(&card.meta.id),
         &TraceEvent::now(&card.meta.id, &check_step, event),
+    )?;
+    let verdict = if record.passed { "passed" } else { "failed" };
+    crate::project::decisions::event(
+        &project.root,
+        Some(&card.meta.id),
+        &format!(
+            "The checker {verdict} it (verdict {:03}): {}",
+            record.number,
+            record.summary()
+        ),
     )
 }
 

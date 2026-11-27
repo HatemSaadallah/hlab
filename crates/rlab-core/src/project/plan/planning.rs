@@ -5,11 +5,11 @@ use std::path::Path;
 use super::proposal::Proposal;
 use super::store;
 use crate::error::{Error, Result};
-use crate::project::Project;
 use crate::project::card::{Card, CardMeta};
 use crate::project::playbook::{Playbook, Step};
 use crate::project::scaffold::next_card_number;
 use crate::project::trace::{self, TraceEvent, TraceKind};
+use crate::project::{Project, decisions};
 use crate::types::{Kind, Status, StepKind};
 use crate::util::fs;
 use crate::util::text::{first_line_title, slug};
@@ -73,6 +73,11 @@ pub fn start_planning(root: &Path, prompt: &str) -> Result<Card> {
         &project.trace_path(&id),
         &TraceEvent::now(&id, PLANNING_STEP, TraceKind::StepEntered),
     )?;
+    decisions::by_researcher(
+        root,
+        Some(&id),
+        &format!("Asked for a plan: {}", card.meta.title),
+    )?;
     Ok(card)
 }
 
@@ -88,7 +93,15 @@ pub fn propose(root: &Path, planner_id: &str, proposal: &Proposal) -> Result<Str
             "only an active planner can propose a workflow".to_string(),
         ));
     }
-    store::save_draft(root, planner_id, proposal)
+    let revision = store::save_draft(root, planner_id, proposal)?;
+    let what = format!(
+        "The planner proposed “{}” ({} major steps, {} substeps; revision {revision})",
+        proposal.title,
+        proposal.major_steps.len(),
+        proposal.substeps().count()
+    );
+    decisions::event(root, Some(planner_id), &what)?;
+    Ok(revision)
 }
 
 /// Refuse to plan while an approved workflow still has unsettled substeps.
@@ -127,6 +140,11 @@ pub fn abandon_workflow(root: &Path) -> Result<usize> {
         fs::write_atomic(&path, card.render()?.as_bytes())?;
         abandoned += 1;
     }
+    let what = format!(
+        "Abandoned the workflow “{}”; {abandoned} unfinished substeps stopped",
+        manifest.proposal.title
+    );
+    decisions::by_researcher(root, None, &what)?;
     Ok(abandoned)
 }
 
@@ -147,7 +165,8 @@ pub fn discard_planner(root: &Path, planner_id: &str) -> Result<()> {
         .join("cards")
         .join(format!("{planner_id}.md"));
     fs::write_atomic(&path, card.render()?.as_bytes())?;
-    store::remove_draft(root, planner_id)
+    store::remove_draft(root, planner_id)?;
+    decisions::by_researcher(root, Some(planner_id), "Discarded the plan")
 }
 
 fn planner_card(id: &str, kind: Kind, title: String, prompt: &str, playbook: &Playbook) -> Card {

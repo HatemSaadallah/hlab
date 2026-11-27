@@ -305,6 +305,14 @@ impl LiveSession {
                 text: text.clone(),
                 answer: answer.clone(),
             });
+            let logged = rlab_core::project::decisions::by_researcher(
+                &self.config.project,
+                Some(&self.card_id),
+                &format!("Answered “{text}”: {answer}"),
+            );
+            if let Err(err) = logged {
+                self.notice(&format!("Could not write the decision log: {err}"), true);
+            }
             let event = TraceKind::Question {
                 text,
                 answer: Some(answer),

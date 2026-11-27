@@ -5824,6 +5824,7 @@ dependencies = [
 name = "rlab-core"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "csv",
  "libc",
  "serde",

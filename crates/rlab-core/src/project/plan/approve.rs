@@ -11,9 +11,9 @@ use super::planning::{ensure_no_active_workflow, is_planner, planner_playbook_id
 use super::proposal::Proposal;
 use super::store::{self, WorkflowManifest};
 use crate::error::{Error, Result};
-use crate::project::Project;
 use crate::project::scaffold::next_card_number;
 use crate::project::trace::{self, TraceEvent, TraceKind};
+use crate::project::{Project, decisions};
 use crate::util::fs;
 use crate::util::text::slug;
 
@@ -45,10 +45,16 @@ pub fn approve(root: &Path, planner_id: &str, reviewed_revision: &str) -> Result
         proposal: draft.proposal,
     };
     let mut transaction = Transaction::default();
-    match apply(root, &project, planner_id, &manifest, &mut transaction) {
-        Ok(()) => Ok(manifest),
-        Err(cause) => Err(transaction.roll_back(cause)),
+    if let Err(cause) = apply(root, &project, planner_id, &manifest, &mut transaction) {
+        return Err(transaction.roll_back(cause));
     }
+    let what = format!(
+        "Approved the workflow “{}” (revision {reviewed_revision}); {} substeps created as tasks",
+        manifest.proposal.title,
+        manifest.tasks.len()
+    );
+    decisions::by_researcher(root, None, &what)?;
+    Ok(manifest)
 }
 
 /// A fresh task id for every substep, numbered after every existing card.

@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 use rlab_core::project::Project;
 
+use rlab_core::project::decisions;
 use rlab_core::project::plan::{self, Proposal};
 use rlab_core::project::playbook::Playbook;
 
@@ -22,6 +23,12 @@ pub const ASK_TOOL: &str = "ask_user";
 pub const COMPLETE_TOOL: &str = "complete_step";
 pub const BLOCKED_TOOL: &str = "report_blocked";
 pub const PROPOSE_TOOL: &str = "propose_flow";
+pub const DECISION_TOOL: &str = "record_decision";
+
+const DECISION_DESCRIPTION: &str = "Add a decision you made to the project's decision log \
+(research/decision-log.md), with the reason. Use it for every choice the plan did not dictate: \
+a dataset split, a hyperparameter, a deviation from the paper, a library, a shortcut you took. \
+The researcher and the checker read the log to understand why the work looks the way it does.";
 
 const BLOCKED_DESCRIPTION: &str = "Report that the card cannot continue as planned: data or \
 resources are missing, the budget cannot cover it, or the premise turned out wrong. The card \
@@ -91,7 +98,7 @@ pub fn handle(context: &Context, request: &Value) -> Option<Value> {
         "initialize" => initialize(&params),
         "ping" => json!({}),
         "tools/list" => {
-            json!({ "tools": [ask_tool_definition(), complete_tool_definition(), blocked_tool_definition(), propose_tool_definition()] })
+            json!({ "tools": [ask_tool_definition(), complete_tool_definition(), blocked_tool_definition(), propose_tool_definition(), decision_tool_definition()] })
         }
         "tools/call" => call_tool(context, &params),
         _ => return Some(error_reply(id, -32601, &format!("unknown method {method}"))),
@@ -162,6 +169,7 @@ fn call_tool(context: &Context, params: &Value) -> Value {
         ASK_TOOL => ask(params),
         COMPLETE_TOOL => complete(context, params),
         BLOCKED_TOOL => blocked(context, params),
+        DECISION_TOOL => record_decision(context, params),
         PROPOSE_TOOL => propose(context, params),
         _ => tool_text(&format!("unknown tool {name}"), true),
     }
@@ -242,6 +250,53 @@ fn propose(context: &Context, params: &Value) -> Value {
             false,
         ),
         Err(err) => tool_text(&format!("rlab could not save the workflow: {err}"), true),
+    }
+}
+
+pub fn decision_tool_definition() -> Value {
+    json!({
+        "name": DECISION_TOOL,
+        "description": DECISION_DESCRIPTION,
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "decision": { "type": "string", "description": "What you decided, in one sentence." },
+                "reason": { "type": "string", "description": "Why: the evidence or constraint behind it." }
+            },
+            "required": ["decision", "reason"]
+        }
+    })
+}
+
+fn record_decision(context: &Context, params: &Value) -> Value {
+    let Some(root) = &context.project else {
+        return tool_text("No project is attached to this session.", true);
+    };
+    let text = |field: &str| {
+        params
+            .pointer(&format!("/arguments/{field}"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
+    let (decision, reason) = (text("decision"), text("reason"));
+    if decision.is_empty() {
+        return tool_text("Say what you decided.", true);
+    }
+    let entry = decisions::Entry {
+        author: decisions::Author::Agent,
+        task: context.card.as_deref(),
+        what: &decision,
+        why: Some(&reason),
+    };
+    match decisions::record(root, &entry) {
+        Ok(()) => tool_text("Recorded in the decision log.", false),
+        Err(err) => tool_text(
+            &format!("rlab could not write the decision log: {err}"),
+            true,
+        ),
     }
 }
 
