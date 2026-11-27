@@ -204,10 +204,20 @@ pub fn install_commit_hook(root: &Path) -> Result<bool> {
     }
     crate::util::fs::create_dir_all(&hooks)?;
     crate::util::fs::write_atomic(&hook, COMMIT_MSG_HOOK)?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))
-        .map_err(Error::io(&hook))?;
+    make_executable(&hook)?;
     Ok(true)
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).map_err(Error::io(path))
+}
+
+/// Git for Windows runs hooks through its own shell and ignores the executable bit.
+#[cfg(not(unix))]
+fn make_executable(_path: &Path) -> Result<()> {
+    Ok(())
 }
 
 /// Project files that hold its shared configuration: committed so every machine and

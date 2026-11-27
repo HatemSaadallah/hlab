@@ -198,6 +198,7 @@ impl Drop for AgentSession {
 
 /// Ask Linux to send the agent SIGTERM if the studio dies, so a crashed or killed studio
 /// never leaves `claude` processes behind.
+#[cfg(target_os = "linux")]
 fn end_with_parent(command: &mut Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: the closure runs in the forked child before exec and only calls prctl,
@@ -211,6 +212,11 @@ fn end_with_parent(command: &mut Command) {
         });
     }
 }
+
+/// Other systems have no parent-death signal; `Drop` still ends the agent whenever the
+/// studio closes normally.
+#[cfg(not(target_os = "linux"))]
+fn end_with_parent(_command: &mut Command) {}
 
 type Tail = Arc<Mutex<VecDeque<String>>>;
 

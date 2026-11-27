@@ -10,20 +10,49 @@ use crate::types::RunState;
 
 pub struct LocalRunner;
 
+/// Start `command` detached from the studio's console and its Ctrl+C.
+#[cfg(windows)]
+fn new_session(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+}
+
+/// Start `command` in a new session, away from the studio's terminal and signals.
+#[cfg(unix)]
+fn new_session(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: the closure runs in the forked child before exec and only calls setsid,
+    // which is async-signal-safe.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
 impl Runner for LocalRunner {
-    /// `setsid --fork` detaches the run: it is not the studio's child and survives it.
+    /// The run is detached: a shell in its own session starts it in the background and
+    /// exits, so the run is not the studio's child and survives it. This works on Linux
+    /// and macOS alike (macOS has no `setsid` command).
     fn launch(&self, root: &Path, run: &mut RunRecord) -> Result<()> {
-        let status = Command::new("setsid")
-            .args(["--fork", "bash", "-c", &wrapped(run, &relative_dir(run))])
+        let script = format!("( {} ) &", wrapped(run, &relative_dir(run)));
+        let mut command = Command::new("bash");
+        command
+            .args(["-c", &script])
             .current_dir(root)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map_err(Error::io("setsid"))?;
+            .stderr(Stdio::null());
+        new_session(&mut command);
+        let status = command.status().map_err(Error::io("bash"))?;
         if !status.success() {
             return Err(Error::Config(format!(
-                "could not start the run: setsid exited with {status}"
+                "could not start the run: bash exited with {status}"
             )));
         }
         Ok(())
