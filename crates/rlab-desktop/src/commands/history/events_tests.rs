@@ -242,6 +242,7 @@ fn agent_messages_lose_their_markdown() {
         uuid: "u1".into(),
         role: Role::Agent,
         summary: "I fixed the epoch count at **E = 625** in `budget.md`".into(),
+        text: None,
     };
     let item = &present_all(&[at(1, "work", message)], &Fixture::new().context())[0];
     assert_eq!(

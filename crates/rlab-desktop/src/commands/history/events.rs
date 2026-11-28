@@ -241,6 +241,7 @@ fn present(
             uuid,
             role,
             summary,
+            ..
         } => message(*role, summary).facts(session_facts(session, uuid)),
         TraceKind::ToolCall {
             session,

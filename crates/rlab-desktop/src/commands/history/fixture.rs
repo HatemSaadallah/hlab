@@ -89,6 +89,7 @@ pub fn said(seconds: u64, text: &str) -> TraceEvent {
             uuid: format!("u{seconds}"),
             role: rlab_core::project::trace::Role::Agent,
             summary: text.into(),
+            text: None,
         },
     )
 }

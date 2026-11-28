@@ -83,9 +83,7 @@ impl Agents {
             Ok(live) => live,
             Err(err) => return Some(err),
         };
-        if live.config.resume
-            && let Some(project) = ctx.project
-        {
+        if let Some(project) = ctx.project {
             match project.trace(LEAD_ID) {
                 Ok(trace) => live.replay(&trace),
                 Err(err) => live.notice(&format!("Could not read the trace: {err}"), true),

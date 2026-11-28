@@ -98,8 +98,14 @@ pub fn chat_entries(live: Option<&LiveSession>, limit: Option<usize>) -> (Vec<Ch
     let Some(live) = live else {
         return (Vec::new(), 0);
     };
-    let skip = limit.map_or(0, |limit| live.chat.len().saturating_sub(limit));
-    let entries = live.chat.iter().skip(skip).filter_map(chat_entry).collect();
+    chat_entries_from_items(&live.chat, limit)
+}
+
+/// Convert `ChatItem`s (either from a live session or replayed from a saved trace) into
+/// `ChatEntry`s, keeping at most the last `limit` items.
+pub fn chat_entries_from_items(items: &[ChatItem], limit: Option<usize>) -> (Vec<ChatEntry>, u32) {
+    let skip = limit.map_or(0, |limit| items.len().saturating_sub(limit));
+    let entries = items.iter().skip(skip).filter_map(chat_entry).collect();
     (entries, skip as u32)
 }
 

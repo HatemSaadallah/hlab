@@ -41,6 +41,9 @@ pub enum TraceKind {
         uuid: String,
         role: Role,
         summary: String,
+        /// Full message text (Markdown) when saved; older traces only have `summary`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
     },
     ToolCall {
         session: String,

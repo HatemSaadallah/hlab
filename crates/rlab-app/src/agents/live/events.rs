@@ -58,7 +58,7 @@ impl LiveSession {
             }
             AgentEvent::Text { uuid, text } => {
                 let summary = first_line(&text, 100);
-                self.chat.push(ChatItem::Agent(text));
+                self.chat.push(ChatItem::Agent(text.clone()));
                 let session = self.config.session_id.clone();
                 self.record(
                     trace_path,
@@ -68,6 +68,7 @@ impl LiveSession {
                         uuid,
                         role: Role::Agent,
                         summary,
+                        text: Some(text),
                     },
                 );
             }
@@ -281,12 +282,39 @@ impl LiveSession {
         self.pending.push_back(request);
     }
 
-    /// Rebuild the visible chat from the card's trace, for a resumed session.
-    pub fn replay(&mut self, trace: &[TraceEvent]) {
+    /// Rebuild the visible chat items from a card's (or lead's) trace. Returns empty when
+    /// the trace has no conversation events yet (e.g. only an initial `StepEntered`).
+    pub fn replay_items(trace: &[TraceEvent]) -> Vec<ChatItem> {
+        let has_conversation = trace.iter().any(|event| {
+            matches!(
+                event.kind,
+                TraceKind::Message { .. }
+                    | TraceKind::ToolCall { .. }
+                    | TraceKind::Question { .. }
+            )
+        });
+        if !has_conversation {
+            return Vec::new();
+        }
         let mut history = Vec::new();
         for event in trace {
             let item = match &event.kind {
-                TraceKind::Message { summary, .. } => ChatItem::Agent(summary.clone()),
+                TraceKind::Message {
+                    role,
+                    summary,
+                    text,
+                    ..
+                } => {
+                    let body = text.as_ref().unwrap_or(summary).clone();
+                    match role {
+                        Role::User => ChatItem::User(body),
+                        Role::Agent => ChatItem::Agent(body),
+                        Role::Checker => ChatItem::Notice {
+                            text: body,
+                            error: false,
+                        },
+                    }
+                }
                 TraceKind::ToolCall { tool, summary, .. } => ChatItem::Tool {
                     id: String::new(),
                     name: tool.clone(),
@@ -298,7 +326,7 @@ impl LiveSession {
                     text: text.clone(),
                     answer: answer.clone().unwrap_or_default(),
                 },
-                TraceKind::StepEntered => ChatItem::Notice {
+                TraceKind::StepEntered if event.step != crate::agents::LEAD_ID => ChatItem::Notice {
                     text: format!("Step {}", event.step),
                     error: false,
                 },
@@ -306,6 +334,12 @@ impl LiveSession {
             };
             history.push(item);
         }
+        history
+    }
+
+    /// Rebuild the visible chat from the card's trace, for a resumed session.
+    pub fn replay(&mut self, trace: &[TraceEvent]) {
+        let mut history = Self::replay_items(trace);
         if history.is_empty() {
             return;
         }

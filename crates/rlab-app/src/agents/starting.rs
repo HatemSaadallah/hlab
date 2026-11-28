@@ -124,11 +124,9 @@ impl Agents {
             Ok(live) => live,
             Err(err) => return Some(err),
         };
-        if live.config.resume {
-            match project.trace(card_id) {
-                Ok(trace) => live.replay(&trace),
-                Err(err) => live.notice(&format!("Could not read the trace: {err}"), true),
-            }
+        match project.trace(card_id) {
+            Ok(trace) => live.replay(&trace),
+            Err(err) => live.notice(&format!("Could not read the trace: {err}"), true),
         }
         let handed_off = self.hand_over_if_moved(ctx, card_id, &mut live);
         let prompt = self.first_prompts.remove(card_id);

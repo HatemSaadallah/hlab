@@ -75,6 +75,7 @@ fn record(project: &Project, card_id: &str, step: &str, notes: &str) -> Result<(
         uuid: String::new(),
         role: Role::User,
         summary: format!("Reopened: {notes}"),
+        text: None,
     };
     trace::append(&trace_path, &TraceEvent::now(card_id, step, reopened))?;
     trace::append(

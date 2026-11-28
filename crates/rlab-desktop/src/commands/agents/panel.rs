@@ -9,7 +9,8 @@ use rlab_core::types::{AgentBackend, Effort, Model};
 use serde::{Deserialize, Serialize};
 
 use super::chat_items::{
-    AgentBackendOption, ChatEntry, PendingRequest, backend_option, chat_entries, pending_request,
+    AgentBackendOption, ChatEntry, PendingRequest, backend_option, chat_entries,
+    chat_entries_from_items, pending_request,
 };
 use super::status_card::{StatusCard, agent_card};
 
@@ -124,7 +125,18 @@ pub fn chat_panel(workspace: &Workspace) -> ChatPanel {
     let who = if planning { "The planner" } else { "The lead" };
     let live = workspace.agents.live.get(&target);
     let running = workspace.agent_running(&target);
-    let (entries, _) = chat_entries(live, None);
+    let (entries, _) = match live {
+        Some(_) => chat_entries(live, None),
+        None => workspace
+            .project
+            .as_ref()
+            .and_then(|project| project.trace(&target).ok())
+            .map(|trace| {
+                let items = LiveSession::replay_items(&trace);
+                chat_entries_from_items(&items, None)
+            })
+            .unwrap_or_default(),
+    };
     let (pending, more_pending) = pending_request(live);
     let composer = (!workspace.agents.is_queued(&target)).then(|| ComposerView {
         send_label: if planning && !running {
@@ -286,5 +298,52 @@ mod tests {
         let labels: Vec<&str> = options.iter().map(|option| option.label.as_str()).collect();
         assert_eq!(labels, ["Codex", "AGY"]);
         assert_eq!(panel.usage.unwrap().resets_at, Some(1_900_000_000.0));
+    }
+
+    #[test]
+    fn saved_lead_history_is_shown_before_the_lead_restarts() {
+        let fx = Fixture::new(&[]);
+        let trace_path = fx.workspace.project.as_ref().unwrap().trace_path(LEAD_ID);
+        rlab_core::project::trace::append(
+            &trace_path,
+            &rlab_core::project::trace::TraceEvent::now(
+                LEAD_ID,
+                LEAD_ID,
+                rlab_core::project::trace::TraceKind::Message {
+                    session: "s1".into(),
+                    uuid: String::new(),
+                    role: rlab_core::project::trace::Role::User,
+                    summary: "Switch everything to notebooks".into(),
+                    text: Some("Switch everything to notebooks\nincluding training.".into()),
+                },
+            ),
+        )
+        .unwrap();
+        rlab_core::project::trace::append(
+            &trace_path,
+            &rlab_core::project::trace::TraceEvent::now(
+                LEAD_ID,
+                LEAD_ID,
+                rlab_core::project::trace::TraceKind::Message {
+                    session: "s1".into(),
+                    uuid: "m1".into(),
+                    role: rlab_core::project::trace::Role::Agent,
+                    summary: "Stopped active runs".into(),
+                    text: Some("Stopped active runs.\n\nReady for the new plan.".into()),
+                },
+            ),
+        )
+        .unwrap();
+        let panel = chat_panel(&fx.workspace);
+        assert_eq!(panel.status.kind, StatusKind::NotStarted);
+        assert_eq!(panel.entries.len(), 2);
+        assert!(matches!(
+            &panel.entries[0],
+            ChatEntry::User { text } if text.contains("including training.")
+        ));
+        assert!(matches!(
+            &panel.entries[1],
+            ChatEntry::Agent { text } if text.contains("Ready for the new plan.")
+        ));
     }
 }

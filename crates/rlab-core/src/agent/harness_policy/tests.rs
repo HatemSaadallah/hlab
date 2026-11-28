@@ -139,6 +139,7 @@ fn handoff_prompt_quotes_recent_agent_messages() {
                 uuid: format!("u{index}"),
                 role: Role::Agent,
                 summary: format!("message {index}"),
+                text: None,
             };
             TraceEvent::now("e0001-prep", "work", kind)
         })

@@ -265,6 +265,37 @@ impl LiveSession {
         };
         match session.send_user(message) {
             Ok(()) => {
+                if let ChatItem::User(ref text) = shown {
+                    let visible = crate::workspace::messaging::shown_text(text);
+                    let trace_path = rlab_core::project::layout::traces_dir(&self.config.project)
+                        .join(format!("{}.jsonl", self.card_id));
+                    let step = if self.card_id == crate::agents::LEAD_ID {
+                        crate::agents::LEAD_ID.to_string()
+                    } else {
+                        rlab_core::project::Project::load(&self.config.project)
+                            .ok()
+                            .and_then(|project| {
+                                project
+                                    .card(&self.card_id)
+                                    .map(|card| card.meta.step.clone())
+                            })
+                            .unwrap_or_else(|| "work".to_string())
+                    };
+                    let _ = rlab_core::project::trace::append(
+                        &trace_path,
+                        &rlab_core::project::trace::TraceEvent::now(
+                            &self.card_id,
+                            &step,
+                            rlab_core::project::trace::TraceKind::Message {
+                                session: self.config.session_id.clone(),
+                                uuid: String::new(),
+                                role: rlab_core::project::trace::Role::User,
+                                summary: crate::agents::summaries::first_line(visible, 100),
+                                text: Some(visible.to_string()),
+                            },
+                        ),
+                    );
+                }
                 self.chat.push(shown);
                 self.busy_since.get_or_insert_with(std::time::Instant::now);
             }

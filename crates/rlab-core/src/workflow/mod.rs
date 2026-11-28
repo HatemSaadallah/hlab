@@ -429,6 +429,7 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
         uuid: String::new(),
         role: crate::project::trace::Role::Agent,
         summary: format!("Blocked: {reason}"),
+        text: None,
     };
     trace::append(
         &project.trace_path(card_id),

@@ -3,6 +3,7 @@
 //! its agent waits on.
 
 use rlab_app::agents::FirstPrompt;
+use rlab_app::agents::live::LiveSession;
 use rlab_app::workspace::Workspace;
 use rlab_app::workspace::substep_status::Toggle;
 use rlab_core::types::{AgentBackend, Status};
@@ -10,7 +11,7 @@ use serde::Serialize;
 
 use super::chat_items::{
     AgentBackendOption, Backend, ChatEntry, PendingRequest, backend_option, chat_entries,
-    pending_request,
+    chat_entries_from_items, pending_request,
 };
 use super::panel::{LimitView, limit_view};
 use super::status_card::{StatusCard, substep_card};
@@ -89,7 +90,19 @@ pub fn substep_feed(workspace: &Workspace, task: &str, all: bool) -> Result<Subs
     let live = workspace.agents.live.get(task);
     let running = workspace.agent_running(task);
     let state = workspace.agents.state(task);
-    let (entries, earlier) = chat_entries(live, (!all).then_some(FEED_ITEMS));
+    let limit = (!all).then_some(FEED_ITEMS);
+    let (entries, earlier) = match live {
+        Some(_) => chat_entries(live, limit),
+        None => workspace
+            .project
+            .as_ref()
+            .and_then(|project| project.trace(task).ok())
+            .map(|trace| {
+                let items = LiveSession::replay_items(&trace);
+                chat_entries_from_items(&items, limit)
+            })
+            .unwrap_or_default(),
+    };
     let (pending, more_pending) = pending_request(live);
     Ok(SubstepFeed {
         card_id: task.to_string(),

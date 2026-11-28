@@ -255,6 +255,7 @@ pub fn skip_check(root: &Path, card_id: &str, reason: &str) -> Result<()> {
         uuid: String::new(),
         role: crate::project::trace::Role::Checker,
         summary: format!("Check skipped: {reason}"),
+        text: None,
     };
     trace::append(
         &project.trace_path(card_id),

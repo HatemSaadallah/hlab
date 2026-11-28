@@ -169,6 +169,7 @@ fn message() -> TraceKind {
         uuid: String::new(),
         role: rlab_core::project::trace::Role::Agent,
         summary: "working".to_string(),
+        text: None,
     }
 }
 
