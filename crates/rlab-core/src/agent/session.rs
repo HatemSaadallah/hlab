@@ -16,8 +16,9 @@ pub use super::tools::{ASK_USER_TOOL, STUDIO_TOOLS};
 
 /// rlab's own tools never need the researcher's approval. `ask_user` is not here: its
 /// ask rule is how the question reaches the studio.
-const RLAB_TOOLS: [&str; 7] = [
+const RLAB_TOOLS: [&str; 8] = [
     "mcp__rlab__complete_step",
+    "mcp__rlab__update_eta",
     "mcp__rlab__report_blocked",
     "mcp__rlab__propose_flow",
     "mcp__rlab__record_decision",

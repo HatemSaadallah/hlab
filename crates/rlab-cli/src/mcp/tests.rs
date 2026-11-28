@@ -198,3 +198,58 @@ fn ask_user_through_the_bridge_returns_the_studio_answer() {
         "The researcher answered: blue"
     );
 }
+
+fn project_with_card(card_id: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let card = format!(
+        "---\nid: {card_id}\nkind: feature\ntitle: Loader\nplaybook: feature\nstep: implement\nstatus: implement\n---\n"
+    );
+    let path = rlab_core::project::layout::cards_dir(dir.path()).join(format!("{card_id}.md"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, card).unwrap();
+    dir
+}
+
+fn eta_call(dir: &tempfile::TempDir, card_id: &str, arguments: Value) -> Value {
+    let context = Context {
+        project: Some(dir.path().to_path_buf()),
+        card: Some(card_id.to_string()),
+        ..Context::default()
+    };
+    let request = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": ETA_TOOL, "arguments": arguments }
+    });
+    handle(&context, &request).unwrap()["result"].clone()
+}
+
+#[test]
+fn an_agents_eta_is_recorded_in_its_substeps_trace() {
+    let dir = project_with_card("f0001-loader");
+    let result = eta_call(
+        &dir,
+        "f0001-loader",
+        json!({ "minutes_left": 45, "note": "two runs" }),
+    );
+    assert_eq!(result["isError"], false);
+    let project = rlab_core::project::Project::load(dir.path()).unwrap();
+    let trace = project.trace("f0001-loader").unwrap();
+    let last = trace.last().unwrap();
+    assert_eq!(last.step, "implement");
+    assert_eq!(
+        last.kind,
+        rlab_core::project::trace::TraceKind::Estimate {
+            minutes_left: 45,
+            note: "two runs".to_string()
+        }
+    );
+}
+
+#[test]
+fn an_eta_in_the_wrong_unit_is_refused() {
+    let dir = project_with_card("f0001-loader");
+    let result = eta_call(&dir, "f0001-loader", json!({ "minutes_left": 600_000 }));
+    assert_eq!(result["isError"], true);
+    let project = rlab_core::project::Project::load(dir.path()).unwrap();
+    assert!(project.trace("f0001-loader").unwrap().is_empty());
+}

@@ -18,7 +18,9 @@ use serde_json::{Value, json};
 
 pub use rlab_core::agent::tools::ASK_TOOL;
 
+mod eta;
 mod tools;
+pub use eta::{ETA_TOOL, eta_tool_definition};
 pub use tools::*;
 /// Which project and card this server acts on, given by the studio in the environment.
 #[derive(Debug, Clone, Default)]
@@ -129,6 +131,7 @@ fn tool_definitions(context: &Context) -> Vec<Value> {
         blocked_tool_definition(),
         propose_tool_definition(),
         decision_tool_definition(),
+        eta_tool_definition(),
     ]);
     if is_lead {
         tools.extend(crate::mcp_lead::definitions(lead_studio_tools));
@@ -217,6 +220,7 @@ fn run_tool(context: &Context, name: &str, params: &Value) -> Value {
         BLOCKED_TOOL => blocked(context, params),
         DECISION_TOOL => record_decision(context, params),
         PROPOSE_TOOL => propose(context, params),
+        ETA_TOOL => eta::update_eta(context, params),
         other => crate::mcp_lead::call(context, other, params)
             .unwrap_or_else(|| tool_text(&format!("unknown tool {other}"), true)),
     }

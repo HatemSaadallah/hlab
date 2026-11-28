@@ -72,6 +72,7 @@ mod tests {
             ask: Vec::new(),
             gate: None,
             subagent: None,
+            estimate_minutes: None,
         };
         Proposal {
             title: "LPL".to_string(),

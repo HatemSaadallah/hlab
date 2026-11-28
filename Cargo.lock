@@ -5819,6 +5819,7 @@ dependencies = [
  "rlab-core",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

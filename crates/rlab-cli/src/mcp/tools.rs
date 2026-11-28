@@ -69,7 +69,8 @@ pub fn propose_tool_definition() -> Value {
             "tools": strings,
             "ask": strings,
             "gate": { "type": "string", "enum": gates },
-            "subagent": { "type": "string" }
+            "subagent": { "type": "string" },
+            "estimate_minutes": { "type": "integer", "minimum": 1, "description": "Your estimate of the agent's working time for this substep in minutes, runs included." }
         },
         "required": ["id", "title", "kind", "depends_on"]
     });

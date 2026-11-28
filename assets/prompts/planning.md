@@ -21,6 +21,9 @@ You are planning a project workflow in rlab, not executing it.
   project and may use `{id}` for the task id. rlab's own records (`research/cards`,
   `research/traces`, `research/checks`, `research/generated`, `research/workflow.json`,
   `.git`) are never outputs.
+- Give each substep `estimate_minutes`: the agent's working time in minutes, including
+  any runs it must wait for. Be realistic about compute; the studio shows an ETA built
+  from these until the agents report their own.
 - `gate` is optional: `G2` for a run substep that must succeed and log metrics, `G3` for
   lint, claims and the code gate. Leave it out otherwise.
 - Do not add a final checker substep: rlab checks each substep independently. The researcher

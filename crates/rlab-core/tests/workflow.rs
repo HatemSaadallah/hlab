@@ -191,6 +191,7 @@ mod workflow_tasks {
             ask: Vec::new(),
             gate: None,
             subagent: None,
+            estimate_minutes: None,
         }
     }
 

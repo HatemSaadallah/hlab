@@ -72,6 +72,10 @@ pub struct Substep {
     pub gate: Option<Gate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subagent: Option<String>,
+    /// The planner's estimate of the agent's working time, in minutes, runs included.
+    /// It feeds the workflow's ETA until the agent reports its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimate_minutes: Option<u32>,
 }
 
 impl Proposal {
@@ -335,6 +339,7 @@ pub(crate) mod tests {
             ask: Vec::new(),
             gate: None,
             subagent: None,
+            estimate_minutes: None,
         }
     }
 

@@ -49,6 +49,12 @@ The card is on step `{current_step}`.
 Commits are the researcher's: never add Co-Authored-By trailers or mention Claude, AI or
 agents in commit messages or pull requests. Commit only when asked.
 
+## Time estimate
+Tell the researcher how long this substep has left with `mcp__rlab__update_eta` (minutes
+until you finish its last step, runs included): when you start, after each run finishes,
+and whenever your estimate changes by more than about a quarter. The studio's ETA is built
+from these numbers, so keep them honest rather than optimistic.
+
 ## Decisions
 Record every choice the plan did not dictate with `mcp__rlab__record_decision` (what and
 why): splits, hyperparameters, deviations from the paper, libraries, shortcuts. The

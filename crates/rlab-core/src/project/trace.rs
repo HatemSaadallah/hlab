@@ -76,6 +76,12 @@ pub enum TraceKind {
         run: String,
         exit_code: i32,
     },
+    /// The agent's own estimate of the minutes left on its substep.
+    Estimate {
+        minutes_left: u32,
+        #[serde(default)]
+        note: String,
+    },
 }
 
 impl TraceEvent {
@@ -107,6 +113,7 @@ impl TraceEvent {
             TraceKind::Question { text, .. } => format!("asked: {text}"),
             TraceKind::RunStarted { run, target } => format!("run {run} started on {target}"),
             TraceKind::RunFinished { run, exit_code } => format!("run {run} exited {exit_code}"),
+            TraceKind::Estimate { minutes_left, .. } => format!("estimates {minutes_left} min left"),
         }
     }
 }
