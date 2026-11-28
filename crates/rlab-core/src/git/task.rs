@@ -207,7 +207,7 @@ mod tests {
         let root = dir.path();
         assert_eq!(
             super::super::uncommitted_cards(root).unwrap(),
-            [task.clone()]
+            vec![task.clone()]
         );
         let project = Project::load(root).unwrap();
         commit_task(&project, &task, "Finish substep").unwrap();
