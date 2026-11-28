@@ -133,7 +133,7 @@ fn tick_does_not_auto_spawn_cards_with_saved_sessions_or_pending_resume() {
         .unwrap();
     }
     // e0001-a already has a saved Claude session; e0002-b is marked interrupted.
-    let _ = rlab_core::agent::registry::session_for(root, "e0001-a").unwrap();
+    rlab_core::agent::registry::save_claude_session(root, "e0001-a", "saved-session").unwrap();
     fs::create_dir_all(root.join(".rlab/state")).unwrap();
     fs::write(root.join(".rlab/state/working.json"), r#"["e0002-b"]"#).unwrap();
 

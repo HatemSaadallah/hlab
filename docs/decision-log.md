@@ -214,6 +214,14 @@ changes; distinguish confirmed requirements from assumptions.
   decision log, and starts its agent in its own conversation with the notes. A reopened
   substep never keeps its old pass. Substeps already built on the old result are named to
   the agent and the researcher but not redone automatically.
+- **Claude session ids are saved only once Claude confirms them (2026-11-28).** rlab used
+  to save a new Claude session id before starting Claude; a start that ended before
+  Claude wrote anything left an id for a conversation that never existed, and resuming it
+  failed with "No conversation found". The id is now saved from Claude's start message,
+  as Codex thread and AGY session ids already were. A saved id Claude does not know is
+  forgotten and the agent starts again in a new conversation, with a notice; nothing is
+  lost, because no conversation existed. The exit is reported only after the agent's
+  stderr has been read (up to 2 s), so its error message is never missing.
 - **Questions answer on double-click (2026-11-28).** One click on an option highlights
   it; a double-click answers with it at once. The Answer button is unchanged.
 

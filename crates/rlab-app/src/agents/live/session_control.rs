@@ -94,10 +94,21 @@ impl LiveSession {
         let project = self.config.project.clone();
         match backend {
             AgentBackend::Claude => {
-                let (id, existed) =
-                    registry::session_for(&project, &self.card_id).map_err(|e| e.to_string())?;
-                self.config.session_id = id;
-                self.config.resume = existed;
+                match registry::claude_session(&project, &self.card_id)
+                    .map_err(|e| e.to_string())?
+                {
+                    Some(id) => {
+                        self.config.session_id = id;
+                        self.config.resume = true;
+                    }
+                    None if !self.config.resume && self.backend() == AgentBackend::Claude => {
+                        // Not confirmed yet: keep the id this start already uses.
+                    }
+                    None => {
+                        self.config.session_id = registry::new_claude_session_id();
+                        self.config.resume = false;
+                    }
+                }
             }
             AgentBackend::Codex => {
                 let thread =

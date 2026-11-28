@@ -335,13 +335,33 @@ pub(super) fn end_with_parent(command: &mut Command) {
 #[cfg(not(target_os = "linux"))]
 pub(super) fn end_with_parent(_command: &mut Command) {}
 
-pub(super) type Tail = Arc<Mutex<VecDeque<String>>>;
+/// The last lines the agent wrote on stderr, read on their own thread.
+pub(super) struct Tail {
+    lines: Arc<Mutex<VecDeque<String>>>,
+    /// Signalled when stderr closes, i.e. the agent has written its last line.
+    closed: Receiver<()>,
+}
+
+impl Tail {
+    /// The tail once stderr has closed. The process's exit closes stdout and stderr
+    /// together, but the two readers race: without waiting, the exit could be reported
+    /// before its error message (e.g. Claude's "No conversation found") is read. A
+    /// child the agent left running may keep stderr open, so the wait is bounded.
+    pub(super) fn text(&self) -> String {
+        let _ = self.closed.recv_timeout(STDERR_GRACE);
+        let lines = self.lines.lock().expect("stderr tail lock");
+        lines.iter().cloned().collect::<Vec<_>>().join("\n")
+    }
+}
 
 const STDERR_LINES: usize = 20;
+/// How long to wait for the rest of stderr after stdout closes.
+const STDERR_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
 
 pub(super) fn collect_stderr(stderr: std::process::ChildStderr) -> Tail {
-    let tail: Tail = Arc::default();
-    let writer = Arc::clone(&tail);
+    let lines: Arc<Mutex<VecDeque<String>>> = Arc::default();
+    let writer = Arc::clone(&lines);
+    let (closed_tx, closed) = mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             let mut lines = writer.lock().expect("stderr tail lock");
@@ -350,8 +370,10 @@ pub(super) fn collect_stderr(stderr: std::process::ChildStderr) -> Tail {
             }
             lines.push_back(line);
         }
+        // The reader may already have given up waiting; nobody to tell then.
+        let _ = closed_tx.send(());
     });
-    tail
+    Tail { lines, closed }
 }
 
 fn read_events(
@@ -372,8 +394,7 @@ fn read_events(
         }
         wake();
     }
-    let tail = stderr_tail.lock().expect("stderr tail lock");
-    let stderr_tail = tail.iter().cloned().collect::<Vec<_>>().join("\n");
+    let stderr_tail = stderr_tail.text();
     let _ = sender.send(AgentEvent::Exited {
         code: None,
         stderr_tail,

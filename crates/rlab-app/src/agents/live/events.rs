@@ -9,6 +9,9 @@ use rlab_core::types::AgentBackend;
 use super::{BLOCKED_TOOL, COMPLETE_TOOL, ChatItem, LiveSession, PROPOSE_TOOL};
 use crate::agents::summaries::{first_line, tool_summary};
 
+/// What Claude Code prints when asked to resume a conversation it does not have.
+const NO_CONVERSATION: &str = "No conversation found with session ID";
+
 impl LiveSession {
     pub(super) fn apply(
         &mut self,
@@ -21,7 +24,10 @@ impl LiveSession {
             AgentEvent::Init {
                 session_id, model, ..
             } => {
-                if self.config.agent_backend == AgentBackend::Codex && !session_id.is_empty() {
+                if self.config.agent_backend == AgentBackend::Claude && !session_id.is_empty() {
+                    self.confirm_claude_session(&session_id);
+                } else if self.config.agent_backend == AgentBackend::Codex && !session_id.is_empty()
+                {
                     self.config.codex_thread_id = Some(session_id.clone());
                     self.config.session_id = session_id.clone();
                     if let Err(err) = registry::save_codex_thread(
@@ -139,6 +145,9 @@ impl LiveSession {
             AgentEvent::Exited { stderr_tail, .. } => {
                 self.session = None;
                 self.busy_since = None;
+                if self.missing_claude_conversation(&stderr_tail) {
+                    return true;
+                }
                 let detail = if stderr_tail.is_empty() {
                     String::new()
                 } else {
@@ -294,5 +303,47 @@ impl LiveSession {
         });
         history.append(&mut self.chat);
         self.chat = history;
+    }
+
+    /// Claude started the conversation: save its id so later starts resume it.
+    fn confirm_claude_session(&mut self, session_id: &str) {
+        self.config.session_id = session_id.to_string();
+        self.config.resume = true;
+        let saved = registry::save_claude_session(&self.config.project, &self.card_id, session_id);
+        if let Err(err) = saved {
+            self.notice(
+                &format!("Could not save the Claude session id: {err}"),
+                true,
+            );
+        }
+    }
+
+    /// Claude has no conversation under the saved id: an earlier start ended before
+    /// Claude wrote anything, so there is nothing to lose. Forget the id and ask for a
+    /// fresh start. Returns whether that was the case.
+    fn missing_claude_conversation(&mut self, stderr_tail: &str) -> bool {
+        let missing = self.config.agent_backend == AgentBackend::Claude
+            && self.config.resume
+            && stderr_tail.contains(NO_CONVERSATION);
+        if !missing {
+            return false;
+        }
+        if let Err(err) = registry::forget_claude_session(&self.config.project, &self.card_id) {
+            self.notice(
+                &format!("Could not forget the dead Claude session id: {err}"),
+                true,
+            );
+            return false;
+        }
+        self.config.resume = false;
+        self.config.session_id = registry::new_claude_session_id();
+        self.fresh_start = true;
+        self.notice(
+            "Claude had no saved conversation for this agent: its first start ended before \
+             Claude saved anything. Starting it again in a new conversation; its trace and \
+             files are kept.",
+            false,
+        );
+        true
     }
 }

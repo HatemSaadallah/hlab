@@ -254,6 +254,8 @@ fn a_conversation_moved_to_codex_and_back_resumes_its_claude_session() {
     let mut fx = Fixture::new(&[("e1", "implement")], 2);
     fx.start_between_turns("e1");
     let claude_session = fx.live("e1").config.session_id.clone();
+    // What Claude's start message does once it has begun the conversation.
+    registry::save_claude_session(&fx.root(), "e1", &claude_session).unwrap();
     fx.apply("e1", AgentCommand::SwitchBackend(AgentBackend::Codex));
     registry::save_codex_thread(&fx.root(), "e1", "thread-1").unwrap();
     fx.live("e1").busy_since = None;
@@ -313,4 +315,41 @@ fn a_message_for_a_busy_agent_waits_for_its_turn_to_end() {
         .iter()
         .any(|item| matches!(item, ChatItem::User(text) if text == "Also plot the loss."));
     assert!(delivered);
+}
+
+#[test]
+fn a_new_claude_session_id_is_not_saved_before_claude_confirms_it() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    fx.start_between_turns("e1");
+    assert!(!fx.live("e1").config.resume);
+    assert_eq!(registry::claude_session(&fx.root(), "e1").unwrap(), None);
+}
+
+#[test]
+fn a_saved_claude_conversation_that_does_not_exist_starts_again_fresh() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    let claude = fx.root().join("bin/claude");
+    // Like Claude Code: refuse to resume an unknown conversation, otherwise wait.
+    let script = "#!/bin/sh\ncase \"$*\" in *--resume*) \
+        echo 'No conversation found with session ID: dead-id' >&2; exit 1;; esac\ncat > /dev/null\n";
+    std::fs::write(&claude, script).unwrap();
+    std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+    fx.agents.binaries.claude = claude;
+    registry::save_claude_session(&fx.root(), "e1", "dead-id").unwrap();
+
+    assert_eq!(fx.apply("e1", AgentCommand::Start), None);
+    let deadline = Instant::now() + std::time::Duration::from_secs(10);
+    while fx.live("e1").config.resume && Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fx.pump();
+    }
+
+    let live = fx.live("e1");
+    assert!(
+        !live.config.resume,
+        "never noticed the missing conversation"
+    );
+    assert!(live.running(), "did not start again");
+    assert_ne!(live.config.session_id, "dead-id".to_string());
+    assert_eq!(registry::claude_session(&fx.root(), "e1").unwrap(), None);
 }

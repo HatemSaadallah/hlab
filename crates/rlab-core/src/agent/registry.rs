@@ -35,17 +35,36 @@ fn save(root: &Path, sessions: &BTreeMap<String, String>) -> Result<()> {
     crate::util::fs::write_atomic(&file, text)
 }
 
-/// The card's Claude session id, creating and saving a new one if it has none.
-/// Returns the id and whether it already existed (and so should be resumed).
-pub fn session_for(root: &Path, card_id: &str) -> Result<(String, bool)> {
+/// The card's Claude session id, if Claude has confirmed a conversation for it.
+pub fn claude_session(root: &Path, agent_id: &str) -> Result<Option<String>> {
+    Ok(load(root)?.get(agent_id).cloned())
+}
+
+/// A new id for a Claude conversation that has not started yet. It is saved only once
+/// Claude confirms the conversation ([`save_claude_session`]): an id saved earlier would
+/// outlive a start that ended before Claude wrote anything, and resuming it fails with
+/// "No conversation found".
+pub fn new_claude_session_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// Record the Claude session id once Claude has started that conversation.
+pub fn save_claude_session(root: &Path, agent_id: &str, session_id: &str) -> Result<()> {
     let mut sessions = load(root)?;
-    if let Some(existing) = sessions.get(card_id) {
-        return Ok((existing.clone(), true));
+    if sessions.get(agent_id).map(String::as_str) == Some(session_id) {
+        return Ok(());
     }
-    let fresh = uuid::Uuid::new_v4().to_string();
-    sessions.insert(card_id.to_string(), fresh.clone());
-    save(root, &sessions)?;
-    Ok((fresh, false))
+    sessions.insert(agent_id.to_string(), session_id.to_string());
+    save(root, &sessions)
+}
+
+/// Drop a Claude session id that Claude does not know, so the next start begins anew.
+pub fn forget_claude_session(root: &Path, agent_id: &str) -> Result<()> {
+    let mut sessions = load(root)?;
+    if sessions.remove(agent_id).is_some() {
+        save(root, &sessions)?;
+    }
+    Ok(())
 }
 
 /// The card's saved Codex thread id, if a Codex session has already been started for it.
@@ -87,21 +106,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_card_keeps_its_session_id() {
+    fn a_claude_session_is_saved_only_once_confirmed() {
         let dir = tempfile::tempdir().unwrap();
-        let (first, existed) = session_for(dir.path(), "e0001").unwrap();
-        assert!(!existed);
-        let (again, existed) = session_for(dir.path(), "e0001").unwrap();
-        assert!(existed);
-        assert_eq!(first, again);
-        let (other, _) = session_for(dir.path(), "e0002").unwrap();
-        assert_ne!(first, other);
+        let id = new_claude_session_id();
+        assert_eq!(claude_session(dir.path(), "e0001").unwrap(), None);
+        save_claude_session(dir.path(), "e0001", &id).unwrap();
+        assert_eq!(
+            claude_session(dir.path(), "e0001").unwrap(),
+            Some(id.clone())
+        );
+        assert_ne!(new_claude_session_id(), id);
+    }
+
+    #[test]
+    fn a_forgotten_claude_session_is_not_resumed() {
+        let dir = tempfile::tempdir().unwrap();
+        save_claude_session(dir.path(), "e0001", "dead").unwrap();
+        save_codex_thread(dir.path(), "e0001", "thr_1").unwrap();
+        forget_claude_session(dir.path(), "e0001").unwrap();
+        assert_eq!(claude_session(dir.path(), "e0001").unwrap(), None);
+        assert_eq!(
+            codex_thread(dir.path(), "e0001").unwrap().as_deref(),
+            Some("thr_1")
+        );
     }
 
     #[test]
     fn codex_thread_ids_are_stored_under_codex_prefix() {
         let dir = tempfile::tempdir().unwrap();
-        let (claude_id, _) = session_for(dir.path(), "e0001").unwrap();
+        let claude_id = new_claude_session_id();
+        save_claude_session(dir.path(), "e0001", &claude_id).unwrap();
         assert_eq!(codex_thread(dir.path(), "e0001").unwrap(), None);
 
         save_codex_thread(dir.path(), "e0001", "thr_123").unwrap();
@@ -110,7 +144,10 @@ mod tests {
             Some("thr_123")
         );
         let all = load(dir.path()).unwrap();
-        assert_eq!(all.get("e0001").map(String::as_str), Some(claude_id.as_str()));
+        assert_eq!(
+            all.get("e0001").map(String::as_str),
+            Some(claude_id.as_str())
+        );
         assert_eq!(all.get("codex/e0001").map(String::as_str), Some("thr_123"));
     }
 
@@ -136,7 +173,7 @@ mod tests {
         assert!(!has_saved_session(dir.path(), "e0002").unwrap());
         save_agy_session(dir.path(), "e0002", "agy_1").unwrap();
         assert!(has_saved_session(dir.path(), "e0002").unwrap());
-        let _ = session_for(dir.path(), "e0003").unwrap();
+        save_claude_session(dir.path(), "e0003", "abc").unwrap();
         assert!(has_saved_session(dir.path(), "e0003").unwrap());
     }
 }

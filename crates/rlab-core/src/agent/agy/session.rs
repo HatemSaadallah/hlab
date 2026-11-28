@@ -283,8 +283,7 @@ fn read_events(
             return;
         }
     }
-    let tail = stderr_tail.lock().expect("stderr tail lock");
-    let stderr_tail = tail.iter().cloned().collect::<Vec<_>>().join("\n");
+    let stderr_tail = stderr_tail.text();
     emitter.emit(vec![AgentEvent::Exited {
         code: None,
         stderr_tail,

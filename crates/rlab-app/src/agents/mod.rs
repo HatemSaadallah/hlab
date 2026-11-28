@@ -293,6 +293,27 @@ impl Agents {
 
     /// Feed every session's events into the chat and trace, then apply what waited for
     /// a turn to end. Returns whether files changed, and an error for the workspace.
+    /// Start again, in a new conversation, every agent whose saved Claude conversation
+    /// turned out not to exist. It keeps the session slot it already had.
+    fn start_fresh_conversations(&mut self, ctx: &AgentContext) {
+        for (agent_id, live) in &mut self.live {
+            if !live.fresh_start {
+                continue;
+            }
+            live.fresh_start = false;
+            if let Err(err) = live.restart(ctx.wake()) {
+                live.notice(&err, true);
+                continue;
+            }
+            if agent_id != LEAD_ID {
+                live.send_automatic(
+                    KICKOFF,
+                    "rlab started this task again in a new conversation.",
+                );
+            }
+        }
+    }
+
     pub fn pump(&mut self, ctx: &AgentContext) -> (bool, Option<String>) {
         let mut changed = false;
         for (card_id, live) in &mut self.live {
@@ -302,6 +323,7 @@ impl Agents {
             changed |= live.pump(ctx.root, &trace_path, &step);
         }
         changed |= self.run_lead_actions(ctx);
+        self.start_fresh_conversations(ctx);
         let mut error = self.settle_backends(ctx);
         error = self.resume_snoozed(ctx).or(error);
         for live in self.live.values_mut() {

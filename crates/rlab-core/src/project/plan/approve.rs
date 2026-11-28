@@ -268,7 +268,7 @@ mod tests {
     fn approval_retires_both_claude_and_codex_planner_sessions() {
         let dir = tempfile::tempdir().unwrap();
         let (planner, revision) = planned(dir.path());
-        crate::agent::registry::session_for(dir.path(), &planner).unwrap();
+        crate::agent::registry::save_claude_session(dir.path(), &planner, "plan-session").unwrap();
         crate::agent::registry::save_codex_thread(dir.path(), &planner, "thr_plan").unwrap();
         approve(dir.path(), &planner, &revision).unwrap();
         let sessions = crate::agent::registry::load(dir.path()).unwrap();

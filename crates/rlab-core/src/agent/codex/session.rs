@@ -170,13 +170,7 @@ fn read_events(
         }
         call(wake);
     }
-    let stderr_tail = stderr_tail
-        .lock()
-        .expect("stderr tail lock")
-        .iter()
-        .cloned()
-        .collect::<Vec<_>>()
-        .join("\n");
+    let stderr_tail = stderr_tail.text();
     let _ = sender.send(AgentEvent::Exited {
         code: None,
         stderr_tail,

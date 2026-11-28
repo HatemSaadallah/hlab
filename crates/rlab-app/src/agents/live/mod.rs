@@ -84,6 +84,9 @@ pub struct LiveSession {
     pub running_model: Option<String>,
     /// A model asked for but not yet confirmed by the session ("switching…").
     pub requested_model: Option<String>,
+    /// Claude had no conversation under the saved id (an earlier start ended before
+    /// Claude wrote anything): start it again in a new conversation on the next pump.
+    pub fresh_start: bool,
     pub usage: Option<Usage>,
     pub limit_hit: bool,
     pub snooze_until: Option<u64>,
@@ -145,9 +148,10 @@ impl LiveSession {
     ) -> Result<LiveSession, String> {
         let (session_id, codex_thread_id, agy_session_id, resume) = match choice.agent_backend {
             AgentBackend::Claude => {
-                let (id, existed) =
-                    registry::session_for(root, agent_id).map_err(|err| err.to_string())?;
-                (id, None, None, existed)
+                match registry::claude_session(root, agent_id).map_err(|err| err.to_string())? {
+                    Some(id) => (id, None, None, true),
+                    None => (registry::new_claude_session_id(), None, None, false),
+                }
             }
             AgentBackend::Codex => {
                 let thread =
@@ -202,6 +206,7 @@ impl LiveSession {
             busy_since: None,
             running_model: None,
             requested_model: None,
+            fresh_start: false,
             usage: None,
             limit_hit: false,
             snooze_until: None,
