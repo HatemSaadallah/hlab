@@ -236,6 +236,11 @@ changes; distinguish confirmed requirements from assumptions.
   gitignored paths are skipped. rlab's own records get their own commit, and every
   minute done substeps that were never committed are committed. Failed automatic commits
   go to the decision log as well as the screen.
+- **Files written by shell commands belong to the agent that ran them (2026-11-28).**
+  When an agent's shell command ends, the files git reports as changed and modified since
+  it started (not ignored, not under `.rlab/`) are recorded as that substep's produced
+  files, so they are committed with it and shown to the checker. Commands of two agents
+  running at once both get a shared file; it is committed with whichever finishes first.
 - **The top bar's status opens a list (2026-11-28).** Clicking the working, check and
   queue counts lists each agent with what it is doing; a row jumps to its substep.
 - **Questions answer on double-click (2026-11-28).** One click on an option highlights

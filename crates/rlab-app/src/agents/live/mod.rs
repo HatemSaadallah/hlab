@@ -92,6 +92,9 @@ pub struct LiveSession {
     pub turn_ended: bool,
     /// Times in a row rlab asked it to carry on without the substep moving forward.
     pub nudges: u32,
+    /// When each running shell command started (Unix ms), by tool call id: files it
+    /// changes are credited to this agent when it ends.
+    pub(crate) shell_started: std::collections::HashMap<String, u64>,
     pub usage: Option<Usage>,
     pub limit_hit: bool,
     pub snooze_until: Option<u64>,
@@ -214,6 +217,7 @@ impl LiveSession {
             fresh_start: false,
             turn_ended: false,
             nudges: 0,
+            shell_started: std::collections::HashMap::new(),
             usage: None,
             limit_hit: false,
             snooze_until: None,

@@ -79,6 +79,9 @@ impl LiveSession {
                 parent,
             } => {
                 let summary = tool_summary(&name, &input, root);
+                if name == SHELL_TOOL {
+                    self.shell_started.insert(id.clone(), unix_ms());
+                }
                 self.chat.push(ChatItem::Tool {
                     id,
                     name: name.clone(),
@@ -190,6 +193,9 @@ impl LiveSession {
         }
         if let Some(path) = file_path.filter(|_| !is_error) {
             self.record_file(Path::new(&path), root, trace_path, step);
+        }
+        if let Some(started) = self.shell_started.remove(tool_use_id) {
+            self.record_shell_changes(started, root, trace_path, step);
         }
         // AGY gets no `ask_user` tool, so its hint must not suggest one.
         let can_ask_user = self.backend() != AgentBackend::Agy;
@@ -352,4 +358,40 @@ impl LiveSession {
         );
         true
     }
+
+    /// Credit to this agent the files git sees changed since its shell command started:
+    /// `cat > file`, a script's output or `uv add` never reach rlab as tool results.
+    fn record_shell_changes(
+        &mut self,
+        started_ms: u64,
+        root: &Path,
+        trace_path: &Path,
+        step: &str,
+    ) {
+        if !rlab_core::git::is_repo(root) {
+            return;
+        }
+        match rlab_core::git::changed_since(root, started_ms) {
+            Ok(paths) => {
+                for path in paths {
+                    self.record_file(&root.join(path), root, trace_path, step);
+                }
+            }
+            Err(err) => self.notice(
+                &format!("Could not see which files the command changed: {err}"),
+                true,
+            ),
+        }
+    }
+}
+
+/// The tool name every backend reports shell commands under.
+const SHELL_TOOL: &str = "Bash";
+
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
 }
