@@ -15,6 +15,30 @@ export const commands = {
 	openProject: (root: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_project", { root }, options)),
 	/**  Clear the error shown across the top of the window. */
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
+	/**  Everything the status bar shows. */
+	statusBar: (options?: InvokeOptions) => typedError<StatusBarView, string>(__TAURI_INVOKE("status_bar", undefined, options)),
+	workMenu: (options?: InvokeOptions) => typedError<WorkMenu, string>(__TAURI_INVOKE("work_menu", undefined, options)),
+	leadMenu: (options?: InvokeOptions) => typedError<LeadMenu, string>(__TAURI_INVOKE("lead_menu", undefined, options)),
+	checkerMenu: (options?: InvokeOptions) => typedError<CheckerMenu, string>(__TAURI_INVOKE("checker_menu", undefined, options)),
+	/**  The workflow ETA's assumptions and each unfinished substep's time left. */
+	etaDetails: (options?: InvokeOptions) => typedError<EtaDetails, string>(__TAURI_INVOKE("eta_details", undefined, options)),
+	/**  Run one substep on `backend` from now on (its live agent moves between turns). */
+	setSubstepBackend: (cardId: string, backend: BackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_substep_backend", { cardId, backend }, options)),
+	/**  The backend substeps without their own choice run on. */
+	setProjectBackend: (backend: BackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_project_backend", { backend }, options)),
+	/**  The work model on `backend`, shared by every substep; blank for the default. */
+	setWorkModel: (backend: BackendChoice, model: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_work_model", { backend, model }, options)),
+	setWorkEffort: (effort: EffortChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_work_effort", { effort }, options)),
+	setPermissionMode: (mode: PermissionChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_permission_mode", { mode }, options)),
+	setLeadBackend: (backend: BackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_lead_backend", { backend }, options)),
+	/**  The lead's own model on `backend`; blank to use the work model. */
+	setLeadModel: (backend: BackendChoice, model: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_lead_model", { backend, model }, options)),
+	setChecksEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_checks_enabled", { enabled }, options)),
+	setCheckerBackend: (backend: CheckerBackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_checker_backend", { backend }, options)),
+	/**  The first checker's model; blank for the backend's default. */
+	setCheckerModel: (model: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_checker_model", { model }, options)),
+	/**  End a "continue with another backend" fallback before the limit resets. */
+	endFallback: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("end_fallback", undefined, options)),
 };
 
 /** Events */
@@ -23,6 +47,20 @@ export const events = {
 };
 
 /* Types */
+export type AgentBadge = {
+	backend: BackendChoice,
+	backendLabel: string,
+	model: string,
+	origin: ModelOrigin,
+};
+
+export type BackendChoice = "claude" | "codex" | "agy";
+
+export type BackendOption = {
+	id: BackendChoice,
+	label: string,
+};
+
 export type CardProgress = {
 	done: number,
 	total: number,
@@ -48,6 +86,126 @@ export type Changed = {
 	revision: number,
 };
 
+export type CheckerBackendChoice = "codex" | "claude" | "agy" | "command";
+
+export type CheckerBackendOption = {
+	id: CheckerBackendChoice,
+	label: string,
+};
+
+export type CheckerChip = {
+	backend: CheckerBackendChoice | null,
+	label: string,
+	warning: string | null,
+	/**  `None` when the settings could not be read. */
+	enabled: boolean | null,
+};
+
+export type CheckerMenu = {
+	blocked: string | null,
+	/**  `None` when the settings could not be read. */
+	enabled: boolean | null,
+	/**  The `[checkers.<name>]` table being edited. */
+	name: string,
+	backends: CheckerBackendOption[],
+	backend: CheckerBackendChoice,
+	/**  `None` for a custom command, which has no model. */
+	model: ModelPicker | null,
+	/**  "Codex · gpt-6.1-sol (backend default) · ChatGPT sign-in". */
+	summary: string,
+	warning: string | null,
+};
+
+export type EffortChoice = "default" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type EffortOption = {
+	id: EffortChoice,
+	label: string,
+};
+
+export type EtaChip = {
+	state: EtaState,
+	minutesLeft: number | null,
+	/**  Some substeps have no estimate, so the real time is at least this. */
+	atLeast: boolean,
+	/**  When the workflow should be done, Unix seconds. */
+	finishUnix: number | null,
+	/**  Waiting on the researcher, or a substep ran past its estimate. */
+	needsAttention: boolean,
+};
+
+export type EtaDetails = {
+	state: EtaState,
+	/**  Why it could not be worked out, when unavailable. */
+	error: string | null,
+	minutesLeft: number | null,
+	finishUnix: number | null,
+	/**  What the number assumes, one sentence each. */
+	assumptions: string[],
+	/**  Work in progress first, then planned, then substeps with no estimate. */
+	rows: EtaRow[],
+};
+
+export type EtaRow = {
+	substep: string,
+	title: string,
+	standing: SubstepStanding,
+	/**  `None` when nothing is known about it yet. */
+	minutesLeft: number | null,
+	/**  Where the number came from: "its agent's estimate", "plan ×1.4", … */
+	source: string,
+	/**  It has run past its estimate. */
+	overdue: boolean,
+};
+
+export type EtaState = 
+/**  The ETA could not be worked out. */
+"unavailable" | 
+/**  Every substep is done. */
+"done" | 
+/**  Work is left; see the minutes and finish time. */
+"running";
+
+export type FallbackChip = {
+	/**  "Running on Codex until Claude resets at 14:05". */
+	text: string,
+	/**  The backend the button goes back to, e.g. "Claude". */
+	backTo: string,
+};
+
+export type LeadMenu = {
+	blocked: string | null,
+	backends: BackendOption[],
+	backend: BackendChoice,
+	backendLabel: string,
+	model: ModelPicker,
+	/**  What "Same as work" resolves to right now. */
+	workModel: string,
+};
+
+/**  Where the model shown comes from. */
+export type ModelOrigin = 
+/**  The running session reported it. */
+"running" | 
+/**  Asked for, not yet confirmed by the session. */
+"switching" | 
+/**  From the settings; the agent is not running. */
+"configured";
+
+/**  A model picker: the presets, and the model now chosen (blank for the default). */
+export type ModelPicker = {
+	presets: ModelPreset[],
+	current: string,
+	/**  Whether `current` is one of the presets; when not, the custom field shows it. */
+	currentIsPreset: boolean,
+};
+
+export type ModelPreset = {
+	/**  Blank for the backend's default. */
+	id: string,
+	label: string,
+};
+
 export type Overview = {
 	root: string,
 	/**  The project folder's name. */
@@ -58,7 +216,73 @@ export type Overview = {
 	selectedCard: string | null,
 };
 
+export type PermissionChoice = "accept-edits" | "ask" | "plan" | "skip-prompts";
+
+export type PermissionOption = {
+	id: PermissionChoice,
+	label: string,
+	/**  What the mode lets an agent do, in a few words. */
+	hint: string,
+};
+
+export type StatusBarView = {
+	hasProject: boolean,
+	/**  Only while a workflow is approved. */
+	eta: EtaChip | null,
+	fallback: FallbackChip | null,
+	settingsError: string | null,
+	work: WorkChip,
+	lead: AgentBadge,
+	checker: CheckerChip,
+	usage: UsageChip | null,
+};
+
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
+
+export type SubstepBackend = {
+	cardId: string,
+	title: string,
+	backend: BackendChoice,
+	/**  "Switches to Codex when this turn ends", while a switch waits. */
+	pendingSwitch: string | null,
+};
+
+/**  Where an unfinished substep of the workflow stands, for the ETA rows. */
+export type SubstepStanding = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | "blocked" | "abandoned";
+
+/**  Fractions between 0 and 1 of each Claude usage window. */
+export type UsageChip = {
+	fiveHour: number | null,
+	sevenDay: number | null,
+};
+
+export type WorkChip = {
+	badge: AgentBadge,
+	/**  With nothing selected: "3 on Claude · 1 on Codex". */
+	runningSummary: string | null,
+	/**  "effort high · accept edits · subscription". */
+	detail: string | null,
+	/**  Whose work this is: the selected substep's title, or "all substeps". */
+	scope: string,
+};
+
+export type WorkMenu = {
+	/**  Why nothing can be changed (the settings file is unreadable). */
+	blocked: string | null,
+	backends: BackendOption[],
+	/**  The selected substep's own backend, when one is selected. */
+	substep: SubstepBackend | null,
+	projectBackend: BackendChoice,
+	/**  The backend whose work model the picker edits. */
+	modelBackend: BackendChoice,
+	modelBackendLabel: string,
+	model: ModelPicker,
+	/**  Empty for AGY, which has no effort setting. */
+	efforts: EffortOption[],
+	effort: EffortChoice,
+	permissions: PermissionOption[],
+	permission: PermissionChoice,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

@@ -7,6 +7,7 @@
 mod commands;
 mod engine;
 mod startup;
+mod tray;
 
 use tauri::Manager;
 
@@ -30,8 +31,10 @@ fn main() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(invoke_handler)
+        .on_window_event(tray::on_window_event)
         .setup(move |app| {
             builder.mount_events(app);
+            tray::install(app);
             let handle = app.handle().clone();
             app.manage(engine::Engine::start(root, engine::emit_to(handle)));
             Ok(())

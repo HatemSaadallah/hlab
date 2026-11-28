@@ -46,6 +46,22 @@ pub fn builder() -> Builder<tauri::Wry> {
             // compute: add this area's commands below this line.
 
             // status: add this area's commands below this line.
+            status::status_bar,
+            status::work_menu,
+            status::lead_menu,
+            status::checker_menu,
+            status::eta_details,
+            status::set_substep_backend,
+            status::set_project_backend,
+            status::set_work_model,
+            status::set_work_effort,
+            status::set_permission_mode,
+            status::set_lead_backend,
+            status::set_lead_model,
+            status::set_checks_enabled,
+            status::set_checker_backend,
+            status::set_checker_model,
+            status::end_fallback,
 
             // settings: add this area's commands below this line.
         ])
