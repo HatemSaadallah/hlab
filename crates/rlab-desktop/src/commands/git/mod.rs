@@ -268,10 +268,10 @@ pub async fn git_check_repo_name(name: String) -> Result<Option<String>, String>
 pub async fn git_publish(
     engine: State<'_, Engine>,
     name: String,
-    public: bool,
+    visible_to_all: bool,
 ) -> Result<String, String> {
     exclusive(&engine, GitAction::Publish, true, move |root| {
-        work::publish(root, &name, public)
+        work::publish(root, &name, visible_to_all)
     })
     .await
 }

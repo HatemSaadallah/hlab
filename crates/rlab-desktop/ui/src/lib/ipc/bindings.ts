@@ -41,7 +41,7 @@ export const commands = {
 	/**  Why GitHub would refuse this name for a new repository, if it would. */
 	gitCheckRepoName: (name: string, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("git_check_repo_name", { name }, options)),
 	/**  Create a GitHub repository, make it `origin` and push. */
-	gitPublish: (name: string, public: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_publish", { name, public }, options)),
+	gitPublish: (name: string, visibleToAll: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_publish", { name, visibleToAll }, options)),
 	gitSaveAutomation: (autoCommit: boolean, autoPush: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_save_automation", { autoCommit, autoPush }, options)),
 	/**  Who is signed in to GitHub, read once and kept; `refresh` reads it again. */
 	gitAccount: (refresh: boolean, options?: InvokeOptions) => typedError<AccountView, string>(__TAURI_INVOKE("git_account", { refresh }, options)),
