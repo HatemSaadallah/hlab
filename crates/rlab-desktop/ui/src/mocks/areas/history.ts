@@ -131,10 +131,16 @@ const reviewByCard: Record<string, ReviewView> = {
 
 type RawDecision = DecisionEntry & { day: string; kind: "decision" | "choice" | "check" };
 
-const todayKey = new Date().toISOString().slice(0, 10);
+/** "2026-11-29" in local time, as the decision log writes days (not UTC's). */
+function localDay(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+const todayKey = localDay(new Date());
 const yesterdayDate = new Date();
 yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-const yesterdayKey = yesterdayDate.toISOString().slice(0, 10);
+const yesterdayKey = localDay(yesterdayDate);
 
 const allDecisions: RawDecision[] = [
   {
