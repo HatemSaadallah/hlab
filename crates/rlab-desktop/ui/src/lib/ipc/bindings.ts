@@ -15,6 +15,29 @@ export const commands = {
 	openProject: (root: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_project", { root }, options)),
 	/**  Clear the error shown across the top of the window. */
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
+	/**  The list, the selected item's detail, and what has been read so far. */
+	computeOverview: (options?: InvokeOptions) => typedError<ComputeOverview, string>(__TAURI_INVOKE("compute_overview", undefined, options)),
+	/**  Show `key` (or what was shown last) and start reading what it needs and was never read. */
+	computeSelect: (key: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_select", { key }, options)),
+	/**  Read `key` again: a target's VPN and cluster or server, this computer, or a hub. */
+	computeRefresh: (key: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_refresh", { key }, options)),
+	/**  Check a target's VPN again. */
+	computeCheckVpn: (name: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_check_vpn", { name }, options)),
+	/**  Connect a target's VPN with its client, then read the target. */
+	computeConnectVpn: (name: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_connect_vpn", { name }, options)),
+	/**  The add or edit form, filled in. */
+	computeTargetForm: (name: string | null, options?: InvokeOptions) => typedError<TargetForm, string>(__TAURI_INVOKE("compute_target_form", { name }, options)),
+	/**  Save the form and show the saved target. */
+	computeSaveTarget: (form: TargetForm, options?: InvokeOptions) => typedError<Saved, string>(__TAURI_INVOKE("compute_save_target", { form }, options)),
+	computeRemoveTarget: (name: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_remove_target", { name }, options)),
+	/**  Reach the form's SSH login, after checking the VPN it names. */
+	computeTestConnection: (form: TargetForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_test_connection", { form }, options)),
+	/**  Cancel one of the account's Slurm jobs, then read the cluster again. */
+	computeCancelJob: (name: string, jobId: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_cancel_job", { name, jobId }, options)),
+	/**  A folder below the target's work folder. */
+	computeListFiles: (name: string, path: string[], options?: InvokeOptions) => typedError<FileEntry[], string>(__TAURI_INVOKE("compute_list_files", { name, path }, options)),
+	/**  The last lines of a file below the target's work folder. */
+	computeTailFile: (name: string, path: string[], options?: InvokeOptions) => typedError<FilePreview, string>(__TAURI_INVOKE("compute_tail_file", { name, path }, options)),
 };
 
 /** Events */
@@ -23,6 +46,21 @@ export const events = {
 };
 
 /* Types */
+export type Capacity = {
+	gpus: Free,
+	/**  Per GPU type or MIG slice, e.g. `4g.40gb`. */
+	gpuTypes: Free[],
+	cpus: Free,
+	nodes: number,
+	memoryFreeBytes: number | null,
+	memoryTotalBytes: number | null,
+	memoryTone: Tone,
+	running: number,
+	waiting: number,
+	/**  The three most common reasons jobs wait, in plain words. */
+	waitReasons: WaitReason[],
+};
+
 export type CardProgress = {
 	done: number,
 	total: number,
@@ -48,6 +86,176 @@ export type Changed = {
 	revision: number,
 };
 
+export type ClusterView = {
+	partition: string,
+	capacity: Capacity,
+	limits: LimitsView | null,
+	nodes: NodeView[],
+	jobs: JobView[],
+	recent: RecentJob[],
+	storage: StorageView | null,
+	/**  The size of the rlab work folder, when it exists. */
+	workdirBytes: number | null,
+};
+
+export type ComputeOverview = {
+	/**  Why the targets files could not be read. */
+	error: string | null,
+	items: ListItem[],
+	selected: string,
+	detail: Detail,
+	personalFile: string | null,
+	projectFile: string,
+};
+
+/**  Only the selected item's detail is filled. */
+export type Detail = {
+	target: TargetDetail | null,
+	local: LocalDetail | null,
+	kaggle: KaggleDetail | null,
+	huggingFace: HuggingFaceDetail | null,
+};
+
+export type FileEntry = {
+	name: string,
+	isFolder: boolean,
+	sizeBytes: number | null,
+	/**  `YYYY-MM-DD HH:MM` on the server. */
+	modified: string,
+};
+
+export type FilePreview = {
+	name: string,
+	text: string,
+	lines: number,
+};
+
+export type FormKind = "slurm" | "ssh";
+
+export type Free = {
+	label: string,
+	free: number,
+	total: number,
+	tone: Tone,
+};
+
+export type GpuView = {
+	name: string,
+	busyPercent: number | null,
+	memoryUsedBytes: number | null,
+	memoryTotalBytes: number | null,
+	temperatureC: number | null,
+	powerW: number | null,
+};
+
+export type HuggingFaceAccount = {
+	username: string,
+	organizations: string[],
+	models: number,
+	datasets: number,
+	spaces: number,
+	url: string,
+};
+
+export type HuggingFaceDetail = {
+	read: ReadInfo,
+	/**  `None` once read means no token is saved on this computer. */
+	account: HuggingFaceAccount | null,
+};
+
+export type ItemKind = "slurm" | "ssh" | "local" | "kaggle" | "hugging-face";
+
+export type JobState = "running" | "waiting" | "other";
+
+export type JobView = {
+	id: string,
+	name: string,
+	state: JobState,
+	stateLabel: string,
+	/**  The card whose run this is; `None` for jobs started outside rlab. */
+	cardId: string | null,
+	cardTitle: string | null,
+	elapsed: string,
+	timeLimit: string,
+	/**  How far a running job is through its time limit, 0 to 1. */
+	timeUsed: number | null,
+	/**  "1 × 4g.40gb", or empty when it asks for no GPU. */
+	gpus: string,
+	cpus: number,
+	node: string | null,
+	waitingFor: string | null,
+};
+
+export type KaggleDetail = {
+	read: ReadInfo,
+	data: KaggleView | null,
+};
+
+export type KaggleEntry = {
+	title: string,
+	url: string,
+	/**  As Kaggle prints it, e.g. `2026-11-15 15:12:07`. */
+	when: string,
+	sizeBytes: number | null,
+};
+
+export type KaggleView = {
+	username: string | null,
+	notebooks: KaggleEntry[],
+	datasets: KaggleEntry[],
+	settingsUrl: string,
+};
+
+export type LimitsView = {
+	qos: string,
+	fairshare: number | null,
+	/**  Said when fair-share is low enough to push this account's jobs back. */
+	fairshareNote: string | null,
+	meters: Meter[],
+	wallTime: string,
+};
+
+export type ListItem = {
+	key: string,
+	kind: ItemKind,
+	title: string,
+	subtitle: string,
+	status: string,
+	tone: Tone,
+};
+
+export type LocalDetail = {
+	read: ReadInfo,
+	data: LocalView | null,
+};
+
+export type LocalView = {
+	gpus: GpuView[],
+	/**  `None` where the system does not say (outside Linux). */
+	memory: Usage | null,
+	disk: Usage,
+	lowDisk: boolean,
+};
+
+export type Meter = {
+	label: string,
+	used: number,
+	max: number | null,
+	tone: Tone,
+};
+
+export type NodeView = {
+	name: string,
+	state: string,
+	tone: Tone,
+	cpusAlloc: number,
+	cpusTotal: number,
+	memoryFreeBytes: number | null,
+	memoryTotalBytes: number | null,
+	/**  Free GPUs by type; empty when none is free. */
+	freeGpus: Free[],
+};
+
 export type Overview = {
 	root: string,
 	/**  The project folder's name. */
@@ -58,7 +266,124 @@ export type Overview = {
 	selectedCard: string | null,
 };
 
+/**  Where a background read stands, and when it last finished. */
+export type ReadInfo = {
+	state: ReadState,
+	checkedAt: number | null,
+	error: string | null,
+};
+
+export type ReadState = "not-read" | "reading" | "ready" | "failed" | "needs-vpn";
+
+export type RecentJob = {
+	id: string,
+	name: string,
+	stateLabel: string,
+	succeeded: boolean,
+	elapsed: string,
+	resources: string,
+};
+
+export type Saved = {
+	message: string,
+	/**  The list key to select. */
+	key: string,
+};
+
+/**  Where a target is saved. */
+export type Scope = 
+/**  `~/.config/rlab/targets.toml`, for every project on this computer. */
+"everywhere" | 
+/**  The project's `research/targets.toml`, committed with it. */
+"project";
+
+export type SiblingView = {
+	key: string,
+	label: string,
+	state: ReadState,
+	summary: string,
+};
+
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
+
+export type StorageView = {
+	mount: string,
+	usedBytes: number | null,
+	sizeBytes: number | null,
+	tone: Tone,
+};
+
+export type TargetDetail = {
+	key: string,
+	name: string,
+	title: string,
+	kind: ItemKind,
+	kindLabel: string,
+	host: string | null,
+	/**  The remote work folder, `~` when none is set. */
+	workdir: string,
+	scope: Scope,
+	scopeLabel: string,
+	read: ReadInfo,
+	vpn: VpnView | null,
+	cluster: ClusterView | null,
+	/**  What an SSH server answered to `hostname`. */
+	hostname: string | null,
+	siblings: SiblingView[],
+	sshCommand: string | null,
+};
+
+/**  Every field as the researcher typed it. */
+export type TargetForm = {
+	/**  The name of the target being edited; `None` for a new one. */
+	editing: string | null,
+	kind: FormKind,
+	name: string,
+	label: string,
+	host: string,
+	workdir: string,
+	envSetup: string,
+	partition: string,
+	qos: string,
+	gres: string,
+	time: string,
+	mem: string,
+	cpus: string,
+	vpn: VpnChoice,
+	vpnPortal: string,
+	vpnConnection: string,
+	vpnInterface: string,
+	scope: Scope,
+};
+
+export type Tone = "good" | "warn" | "bad" | "neutral" | "busy";
+
+export type Usage = {
+	usedBytes: number | null,
+	totalBytes: number | null,
+	tone: Tone,
+};
+
+export type VpnChoice = "none" | "global-protect" | "network-manager" | "interface";
+
+export type VpnStatus = "not-checked" | "checking" | "connecting" | "connected" | "elsewhere" | "disconnected";
+
+export type VpnView = {
+	/**  "GlobalProtect", "NetworkManager", "Network interface". */
+	client: string,
+	status: VpnStatus,
+	headline: string,
+	detail: string | null,
+	/**  The command line that connects it, to run here or copy into a terminal. */
+	connectCommand: string | null,
+	canConnect: boolean,
+	checkedAt: number | null,
+};
+
+export type WaitReason = {
+	reason: string,
+	count: number,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

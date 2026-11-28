@@ -44,6 +44,18 @@ pub fn builder() -> Builder<tauri::Wry> {
             // git: add this area's commands below this line.
 
             // compute: add this area's commands below this line.
+            compute::compute_overview,
+            compute::compute_select,
+            compute::compute_refresh,
+            compute::compute_check_vpn,
+            compute::compute_connect_vpn,
+            compute::compute_target_form,
+            compute::compute_save_target,
+            compute::compute_remove_target,
+            compute::compute_test_connection,
+            compute::compute_cancel_job,
+            compute::compute_list_files,
+            compute::compute_tail_file,
 
             // status: add this area's commands below this line.
 
