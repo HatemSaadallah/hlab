@@ -48,6 +48,7 @@ impl Workspace {
         if let Err(err) = self.interrupted.track(&self.root, working) {
             self.error = Some(format!("Cannot record what is working: {err}"));
         }
+        self.refresh_eta(changed);
         changed
     }
 

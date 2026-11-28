@@ -7,6 +7,7 @@
 
 mod badge;
 mod checker;
+mod eta;
 
 use std::time::{Duration, Instant};
 
@@ -31,6 +32,7 @@ pub enum FooterMenu {
     Work,
     Lead,
     Checker,
+    Eta,
 }
 
 /// The configured choices the bar shows until sessions report what they really run, plus
@@ -125,6 +127,7 @@ impl Studio {
             .flex_wrap()
             .border_t_1()
             .border_color(border)
+            .children(self.eta_chip(cx))
             .children(self.fallback_chip(cx))
             .children(self.settings_error_chip(cx))
             .child(self.work_button(cx))

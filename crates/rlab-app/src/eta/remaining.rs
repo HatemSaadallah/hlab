@@ -1,0 +1,151 @@
+//! Each unfinished substep's remaining time, and the workflow's ETA from them.
+
+use std::collections::HashMap;
+
+use rlab_core::project::Project;
+use rlab_core::project::plan::{Substep, WorkflowManifest};
+
+use super::schedule::{self, Item};
+use super::{
+    Basis, CHECK_MINUTES, Eta, History, MIN_MINUTES_LEFT, SubstepEta, Timing, history, median,
+    minutes_between, timing,
+};
+use crate::graph::SubstepStatus;
+
+/// The workflow's ETA at `now_ms`, or `None` once nothing is left to do. `slots` is the
+/// number of agents that may run at once.
+pub fn workflow_eta(
+    manifest: &WorkflowManifest,
+    project: &Project,
+    statuses: &HashMap<String, SubstepStatus>,
+    slots: usize,
+    now_ms: u64,
+) -> rlab_core::Result<Option<Eta>> {
+    let mut rows = Vec::new();
+    for substep in manifest
+        .proposal
+        .major_steps
+        .iter()
+        .flat_map(|major| &major.substeps)
+    {
+        let (Some(task), Some(status)) = (manifest.task_of(&substep.id), statuses.get(&substep.id))
+        else {
+            continue;
+        };
+        rows.push((substep, *status, timing(&project.trace(task)?)));
+    }
+    let history = history(&rows);
+    let unfinished: Vec<SubstepEta> = rows
+        .iter()
+        .filter(|(_, status, _)| !finished(*status))
+        .map(|(substep, status, timing)| substep_eta(substep, *status, timing, &history, now_ms))
+        .collect();
+    if unfinished.is_empty() {
+        return Ok(None);
+    }
+    let items: Vec<Item> = rows
+        .iter()
+        .map(|(substep, status, _)| schedule_item(substep, *status, &unfinished))
+        .collect();
+    let minutes_left = schedule::finish_minutes(&items, slots);
+    let finish_unix = now_ms / 1000 + (minutes_left * 60.0).round() as u64;
+    Ok(Some(Eta {
+        minutes_left,
+        finish_unix,
+        unknown: unfinished
+            .iter()
+            .filter(|eta| eta.minutes_left.is_none())
+            .count(),
+        waiting_on_you: unfinished
+            .iter()
+            .filter(|eta| waits_on_researcher(eta.status))
+            .count(),
+        plan_scale: history.scale,
+        substeps: unfinished,
+    }))
+}
+
+fn finished(status: SubstepStatus) -> bool {
+    matches!(status, SubstepStatus::Done | SubstepStatus::Abandoned)
+}
+
+fn waits_on_researcher(status: SubstepStatus) -> bool {
+    matches!(
+        status,
+        SubstepStatus::NeedsYou | SubstepStatus::Paused | SubstepStatus::Blocked
+    )
+}
+
+/// Has an agent (or the checker) on it, so it holds a session slot now.
+fn holds_slot(status: SubstepStatus) -> bool {
+    matches!(
+        status,
+        SubstepStatus::Working
+            | SubstepStatus::NeedsYou
+            | SubstepStatus::Paused
+            | SubstepStatus::Checking
+            | SubstepStatus::Blocked
+    )
+}
+
+fn schedule_item(substep: &Substep, status: SubstepStatus, unfinished: &[SubstepEta]) -> Item {
+    let minutes_left = unfinished
+        .iter()
+        .find(|eta| eta.substep == substep.id)
+        .and_then(|eta| eta.minutes_left);
+    Item {
+        id: substep.id.clone(),
+        depends_on: substep.depends_on.clone(),
+        minutes_left,
+        done: finished(status),
+        started: holds_slot(status),
+    }
+}
+
+fn substep_eta(
+    substep: &Substep,
+    status: SubstepStatus,
+    timing: &Timing,
+    history: &History,
+    now_ms: u64,
+) -> SubstepEta {
+    let mut eta = SubstepEta {
+        substep: substep.id.clone(),
+        title: substep.title.clone(),
+        status,
+        minutes_left: None,
+        basis: None,
+        note: String::new(),
+        overdue: false,
+    };
+    if status == SubstepStatus::Checking {
+        eta.minutes_left = Some(CHECK_MINUTES);
+        eta.basis = Some(Basis::Checking);
+        return eta;
+    }
+    let (left, basis) = match &timing.estimate {
+        Some((minutes, said_at, note)) => {
+            eta.note = note.clone();
+            (*minutes - minutes_between(*said_at, now_ms), Basis::Agent)
+        }
+        None => {
+            let Some((total, basis)) = planned_total(substep, history) else {
+                return eta;
+            };
+            (total - timing.worked_by(now_ms), basis)
+        }
+    };
+    eta.overdue = left < MIN_MINUTES_LEFT && timing.worked.is_some();
+    eta.minutes_left = Some(left.max(MIN_MINUTES_LEFT));
+    eta.basis = Some(basis);
+    eta
+}
+
+/// The whole substep's expected minutes when its agent has not said: the plan, scaled
+/// by how finished substeps compared with theirs, else the median finished substep.
+fn planned_total(substep: &Substep, history: &History) -> Option<(f64, Basis)> {
+    match substep.estimate_minutes {
+        Some(planned) => Some((f64::from(planned) * history.scale, Basis::Plan)),
+        None => median(&history.actual).map(|minutes| (minutes, Basis::History)),
+    }
+}

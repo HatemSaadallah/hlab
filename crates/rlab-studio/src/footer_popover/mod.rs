@@ -3,6 +3,7 @@
 //! changes (this substep, the project default, the lead) and saves before it applies.
 
 mod checker;
+mod eta;
 mod lead;
 mod work;
 
@@ -79,7 +80,7 @@ impl Studio {
                 .project_model
                 .clone()
                 .unwrap_or_default(),
-            None => return,
+            Some(FooterMenu::Eta) | None => return,
         };
         self.status_bar
             .model_input
@@ -89,14 +90,17 @@ impl Studio {
     pub fn footer_popover(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let menu = self.status_bar.open?;
         let muted = cx.theme().muted_foreground;
+        // Roughly above each footer button; the ETA chip comes first.
         let (title, left_offset, body) = match menu {
-            FooterMenu::Work => ("Work agents", px(12.), self.work_popover(muted, cx)),
-            FooterMenu::Lead => ("Project lead", px(260.), self.lead_popover(muted, cx)),
+            FooterMenu::Work => ("Work agents", px(200.), self.work_popover(muted, cx)),
+            FooterMenu::Lead => ("Project lead", px(450.), self.lead_popover(muted, cx)),
             FooterMenu::Checker => (
                 "Independent checker",
-                px(420.),
+                px(610.),
                 self.checker_popover(muted, cx),
             ),
+            // The ETA chip opens the footer, at its left end.
+            FooterMenu::Eta => ("Workflow ETA", px(12.), self.eta_popover(muted, cx)),
         };
         let card = self.popover_card(title, body, cx);
         Some(

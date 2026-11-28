@@ -1,9 +1,11 @@
 //! Shared project state and background work for studio frontends.
 
 mod backend;
+mod eta;
 mod resume;
 mod tasks;
 
+pub use eta::EtaState;
 pub use resume::ResumeOutcome;
 
 use std::collections::HashMap;
@@ -61,6 +63,8 @@ pub struct Workspace {
     /// Ready substeps already found to have a saved session, so the sessions file is not
     /// read again for them on every tick.
     saved_sessions: std::collections::HashSet<String>,
+    /// The workflow's ETA, kept current on the tick.
+    pub eta: EtaState,
     waker: Waker,
 }
 
@@ -80,6 +84,7 @@ impl Workspace {
             monitor: None,
             interrupted: Default::default(),
             saved_sessions: Default::default(),
+            eta: EtaState::default(),
             waker,
         };
         workspace.reload();

@@ -195,6 +195,19 @@ changes; distinguish confirmed requirements from assumptions.
   changes the displayed name only and does not move the project folder.
 - The top-bar `X` minimizes the studio to the system tray when tray initialization
   succeeds. The tray restores the window and provides an explicit Quit action.
+- **Workflow ETA (2026-11-28).** The footer always opens with the approved workflow's ETA
+  (time left and finish time); clicking it lists each unfinished substep's time left and
+  where it came from. A substep's remaining time is its agent's latest `update_eta`
+  estimate counting down; otherwise the planner's `estimate_minutes` scaled by how long
+  finished substeps took against theirs; otherwise the median finished substep. Time is
+  active work: trace gaps over 30 minutes count as idle unless a run is in progress, and
+  timing starts at the agent's first activity, because approval writes "step entered"
+  into every trace at once. A schedule simulation runs the rest in dependency order within
+  `max_sessions`. Substeps with no estimate at all are left out and the ETA says "≥".
+  It assumes the researcher answers waiting questions at once. Recomputed on the tick
+  every 30 seconds or when files change, never while drawing.
+- **Questions answer on double-click (2026-11-28).** One click on an option highlights
+  it; a double-click answers with it at once. The Answer button is unchanged.
 
 ## Provisional assumptions
 
