@@ -59,7 +59,10 @@ pub struct WorkChip {
 #[serde(rename_all = "camelCase")]
 pub struct CheckerChip {
     pub backend: Option<CheckerBackendChoice>,
+    /// "Codex · gpt-6.1-sol", "Off".
     pub label: String,
+    /// "Codex's own default · ChatGPT sign-in".
+    pub detail: Option<String>,
     pub warning: Option<String>,
     /// `None` when the settings could not be read.
     pub enabled: Option<bool>,
@@ -101,6 +104,7 @@ pub fn status_bar_view(facts: &WorkspaceFacts, snapshot: &SettingsSnapshot) -> S
         checker: CheckerChip {
             backend: snapshot.checker.backend.map(Into::into),
             label: snapshot.checker.label.clone(),
+            detail: snapshot.checker.detail.clone(),
             warning: snapshot.checker.warning.clone(),
             enabled: snapshot.checker.enabled,
         },

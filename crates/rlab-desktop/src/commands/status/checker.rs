@@ -19,7 +19,10 @@ pub struct CheckerSummary {
     pub project_model: Option<String>,
     /// `None` when the settings could not be read.
     pub enabled: Option<bool>,
+    /// Short, for the chip: "Codex · gpt-6.1-sol", "Off".
     pub label: String,
+    /// The rest: "Codex's own default · reasoning high · ChatGPT sign-in".
+    pub detail: Option<String>,
     /// Shown when the model cannot be trusted to work.
     pub warning: Option<String>,
 }
@@ -29,7 +32,8 @@ impl CheckerSummary {
         let Some(checks) = checks else {
             return CheckerSummary {
                 name: DEFAULT_CHECKER.to_string(),
-                label: "Checker settings unreadable".to_string(),
+                label: "Unreadable".to_string(),
+                detail: Some("the project settings could not be read".to_string()),
                 ..CheckerSummary::default()
             };
         };
@@ -41,11 +45,12 @@ impl CheckerSummary {
             .unwrap_or_else(|| DEFAULT_CHECKER.to_string());
         let enabled = Some(checks.check.enabled);
         let Some(checker) = checks.checkers.get(&name) else {
-            let label = format!("{name} (not set up)");
+            let detail = format!("the project names “{name}” but does not set it up");
             return CheckerSummary {
                 name,
                 enabled,
-                label,
+                label: "Not set up".to_string(),
+                detail: Some(detail),
                 ..CheckerSummary::default()
             };
         };
@@ -57,7 +62,8 @@ impl CheckerSummary {
             // back on would use.
             CheckerSummary {
                 enabled,
-                label: "Off (checks skipped)".to_string(),
+                label: "Off".to_string(),
+                detail: Some("substeps are not checked independently".to_string()),
                 warning: None,
                 ..summary
             }
@@ -67,31 +73,34 @@ impl CheckerSummary {
 
 /// The summary of one configured checker, given the model it would run.
 fn describe(name: &str, checker: &CheckerConfig, effective: &EffectiveModel) -> CheckerSummary {
-    let model = model_label(effective.model.as_deref(), &effective.source);
-    let mut label = format!("{} · {model}", backend_label(checker.backend));
-    if let Some(effort) = &effective.effort {
-        label.push_str(&format!(" · reasoning {effort}"));
+    let backend = checker.backend;
+    let label = match backend {
+        CheckerBackend::Command => "Custom command".to_string(),
+        CheckerBackend::Codex | CheckerBackend::Claude | CheckerBackend::Agy => {
+            let model = effective.model.as_deref().unwrap_or("default model");
+            format!("{} · {model}", backend_label(backend))
+        }
+    };
+    let mut details = Vec::new();
+    if matches!(effective.source, ModelSource::BackendDefault(_)) {
+        details.push(format!("{}'s own default", backend_label(backend)));
     }
-    match checker.backend {
-        CheckerBackend::Codex => label.push_str(" · ChatGPT sign-in"),
-        CheckerBackend::Agy => label.push_str(" · Antigravity"),
+    if let Some(effort) = &effective.effort {
+        details.push(format!("reasoning {effort}"));
+    }
+    match backend {
+        CheckerBackend::Codex => details.push("ChatGPT sign-in".to_string()),
+        CheckerBackend::Agy => details.push("Antigravity sign-in".to_string()),
         CheckerBackend::Claude | CheckerBackend::Command => {}
     }
     CheckerSummary {
         name: name.to_string(),
-        backend: Some(checker.backend),
+        backend: Some(backend),
         project_model: checker.model.clone(),
         enabled: Some(true),
         label,
-        warning: unverified_default(checker.backend, &effective.source),
-    }
-}
-
-fn model_label(model: Option<&str>, source: &ModelSource) -> String {
-    match (model, source) {
-        (Some(model), ModelSource::BackendDefault(_)) => format!("{model} (backend default)"),
-        (Some(model), _) => model.to_string(),
-        (None, _) => "default model".to_string(),
+        detail: (!details.is_empty()).then(|| details.join(" · ")),
+        warning: unverified_default(backend, &effective.source),
     }
 }
 
@@ -147,6 +156,7 @@ mod tests {
         let checks = checks_from("[checkers.codex]\nbackend = \"claude\"\nmodel = \"opus\"\n");
         let summary = CheckerSummary::read(Some(&checks));
         assert_eq!(summary.label, "Claude · opus");
+        assert_eq!(summary.detail, None);
         assert_eq!(summary.project_model.as_deref(), Some("opus"));
         assert_eq!(summary.enabled, Some(true));
         assert_eq!(summary.warning, None);
@@ -158,7 +168,7 @@ mod tests {
             "[check]\nenabled = false\n[checkers.codex]\nbackend = \"agy\"\nmodel = \"g\"\n",
         );
         let summary = CheckerSummary::read(Some(&checks));
-        assert_eq!(summary.label, "Off (checks skipped)");
+        assert_eq!(summary.label, "Off");
         assert_eq!(summary.enabled, Some(false));
         assert_eq!(summary.backend, Some(CheckerBackend::Agy));
     }
@@ -167,14 +177,15 @@ mod tests {
     fn a_named_checker_without_a_table_is_not_set_up() {
         let checks = checks_from("[check]\ncheckers = [\"strict\"]\n");
         let summary = CheckerSummary::read(Some(&checks));
-        assert_eq!(summary.label, "strict (not set up)");
+        assert_eq!(summary.label, "Not set up");
+        assert!(summary.detail.unwrap().contains("“strict”"));
         assert_eq!(summary.backend, None);
     }
 
     #[test]
     fn unreadable_settings_are_said_plainly() {
         let summary = CheckerSummary::read(None);
-        assert_eq!(summary.label, "Checker settings unreadable");
+        assert_eq!(summary.label, "Unreadable");
         assert_eq!(summary.enabled, None);
     }
 
@@ -187,9 +198,10 @@ mod tests {
             source: ModelSource::BackendDefault(PathBuf::from("/x/.codex/config.toml")),
         };
         let summary = describe("codex", &checker, &effective);
+        assert_eq!(summary.label, "Codex · gpt-6.1-sol");
         assert_eq!(
-            summary.label,
-            "Codex · gpt-6.1-sol (backend default) · reasoning high · ChatGPT sign-in"
+            summary.detail.as_deref(),
+            Some("Codex's own default · reasoning high · ChatGPT sign-in")
         );
         assert!(summary.warning.unwrap().contains("/x/.codex/config.toml"));
     }

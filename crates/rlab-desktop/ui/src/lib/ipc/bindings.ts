@@ -95,7 +95,10 @@ export type CheckerBackendOption = {
 
 export type CheckerChip = {
 	backend: CheckerBackendChoice | null,
+	/**  "Codex · gpt-6.1-sol", "Off". */
 	label: string,
+	/**  "Codex's own default · ChatGPT sign-in". */
+	detail: string | null,
 	warning: string | null,
 	/**  `None` when the settings could not be read. */
 	enabled: boolean | null,
@@ -111,8 +114,10 @@ export type CheckerMenu = {
 	backend: CheckerBackendChoice,
 	/**  `None` for a custom command, which has no model. */
 	model: ModelPicker | null,
-	/**  "Codex · gpt-6.1-sol (backend default) · ChatGPT sign-in". */
+	/**  What it runs now: "Codex · gpt-6.1-sol". */
 	summary: string,
+	/**  "Codex's own default · ChatGPT sign-in". */
+	detail: string | null,
 	warning: string | null,
 };
 

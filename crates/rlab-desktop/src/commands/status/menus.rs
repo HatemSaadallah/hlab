@@ -71,8 +71,10 @@ pub struct CheckerMenu {
     pub backend: CheckerBackendChoice,
     /// `None` for a custom command, which has no model.
     pub model: Option<ModelPicker>,
-    /// "Codex · gpt-6.1-sol (backend default) · ChatGPT sign-in".
+    /// What it runs now: "Codex · gpt-6.1-sol".
     pub summary: String,
+    /// "Codex's own default · ChatGPT sign-in".
+    pub detail: Option<String>,
     pub warning: Option<String>,
 }
 
@@ -171,6 +173,7 @@ pub fn checker_menu(snapshot: &SettingsSnapshot) -> CheckerMenu {
         backend: backend.into(),
         model: models_of(backend).map(|models| ModelPicker::new(model_presets(models), current)),
         summary: summary.label.clone(),
+        detail: summary.detail.clone(),
         warning: summary.warning.clone(),
     }
 }
