@@ -6,8 +6,36 @@ use rlab_app::projects::{self, Request};
 use rlab_app::workspace::Workspace;
 use tauri::State;
 
-use super::RecentProject;
+use serde::Serialize;
+
 use crate::engine::Engine;
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentProject {
+    pub path: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectChoices {
+    /// Recently opened projects, newest first.
+    pub recent: Vec<RecentProject>,
+    /// Where a new project goes unless the researcher picks another folder.
+    pub suggested_folder: String,
+}
+
+/// What the new-project page offers. Read once when the page opens: it touches files
+/// outside the workspace and never changes while the page is open.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_choices() -> Result<ProjectChoices, String> {
+    Ok(ProjectChoices {
+        recent: recent_projects(),
+        suggested_folder: suggested_folder(),
+    })
+}
 
 /// Set up a new research project in `folder` and open it.
 #[tauri::command]
@@ -85,7 +113,7 @@ fn expand_home(typed: &str) -> PathBuf {
 }
 
 /// Where new projects go by default, written the way the researcher would type it.
-pub fn suggested_folder() -> String {
+fn suggested_folder() -> String {
     let parent = projects::default_parent();
     let shown = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -99,7 +127,7 @@ pub fn suggested_folder() -> String {
     format!("{}/", shown.display())
 }
 
-pub fn recent_projects() -> Vec<RecentProject> {
+fn recent_projects() -> Vec<RecentProject> {
     projects::recent()
         .into_iter()
         .map(|path| RecentProject {

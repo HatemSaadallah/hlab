@@ -27,14 +27,9 @@ pub struct InterruptedAgent {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct RecentProject {
-    pub path: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
 pub struct CreateStatus {
+    /// The open folder, so a screen can tell one project from the next.
+    pub root: String,
     pub has_project: bool,
     /// A project with no cards and no workflow yet: the place for the first prompt.
     pub empty_project: bool,
@@ -46,19 +41,13 @@ pub struct CreateStatus {
     pub live_agents: u32,
     /// Agents that were working when rlab last closed.
     pub interrupted: Vec<InterruptedAgent>,
-    pub recent_projects: Vec<RecentProject>,
-    /// Where a new project goes unless the researcher picks another folder.
-    pub suggested_folder: String,
 }
 
 /// What the create area and the menus need to know about the open project.
 #[tauri::command]
 #[specta::specta]
 pub async fn create_status(engine: State<'_, Engine>) -> Result<CreateStatus, String> {
-    let mut status = engine.call(|workspace| status_of(workspace)).await?;
-    // Reading the recent list touches only small files outside the workspace.
-    status.recent_projects = project::recent_projects();
-    Ok(status)
+    engine.call(|workspace| status_of(workspace)).await
 }
 
 fn status_of(workspace: &Workspace) -> CreateStatus {
@@ -68,6 +57,7 @@ fn status_of(workspace: &Workspace) -> CreateStatus {
         .is_some_and(|project| project.cards.is_empty())
         && workspace.workflow.is_none();
     CreateStatus {
+        root: workspace.root.display().to_string(),
         has_project: workspace.has_project() && workspace.project.is_some(),
         empty_project,
         workflow: workspace
@@ -85,8 +75,6 @@ fn status_of(workspace: &Workspace) -> CreateStatus {
                 title: agent_title(workspace, card),
             })
             .collect(),
-        recent_projects: Vec::new(),
-        suggested_folder: project::suggested_folder(),
     }
 }
 

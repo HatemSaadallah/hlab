@@ -17,6 +17,11 @@ export const commands = {
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
 	/**  What the create area and the menus need to know about the open project. */
 	createStatus: (options?: InvokeOptions) => typedError<CreateStatus, string>(__TAURI_INVOKE("create_status", undefined, options)),
+	/**
+	 *  What the new-project page offers. Read once when the page opens: it touches files
+	 *  outside the workspace and never changes while the page is open.
+	 */
+	projectChoices: (options?: InvokeOptions) => typedError<ProjectChoices, string>(__TAURI_INVOKE("project_choices", undefined, options)),
 	/**  Set up a new research project in `folder` and open it. */
 	createProject: (folder: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("create_project", { folder }, options)),
 	/**  Open `folder` as a project, or set one up there when it has none. */
@@ -95,6 +100,8 @@ export type Changed = {
 };
 
 export type CreateStatus = {
+	/**  The open folder, so a screen can tell one project from the next. */
+	root: string,
 	hasProject: boolean,
 	/**  A project with no cards and no workflow yet: the place for the first prompt. */
 	emptyProject: boolean,
@@ -106,9 +113,6 @@ export type CreateStatus = {
 	liveAgents: number,
 	/**  Agents that were working when rlab last closed. */
 	interrupted: InterruptedAgent[],
-	recentProjects: RecentProject[],
-	/**  Where a new project goes unless the researcher picks another folder. */
-	suggestedFolder: string,
 };
 
 export type InterruptedAgent = {
@@ -182,6 +186,13 @@ export type PlannedSubstep = {
 	estimate: string | null,
 };
 
+export type ProjectChoices = {
+	/**  Recently opened projects, newest first. */
+	recent: RecentProject[],
+	/**  Where a new project goes unless the researcher picks another folder. */
+	suggestedFolder: string,
+};
+
 export type ProposedPlan = {
 	title: string,
 	summary: string,
@@ -191,6 +202,8 @@ export type ProposedPlan = {
 	 */
 	revision: string,
 	substepCount: number,
+	/**  Substeps that start as soon as the workflow is approved. */
+	readyCount: number,
 	majorSteps: PlannedMajorStep[],
 	graph: PlanGraph,
 };

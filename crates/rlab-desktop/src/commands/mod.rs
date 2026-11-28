@@ -36,6 +36,7 @@ pub fn builder() -> Builder<tauri::Wry> {
 
             // create: add this area's commands below this line.
             create::create_status,
+            create::project::project_choices,
             create::project::create_project,
             create::project::open_or_create_project,
             create::prompt::describe_attachments,

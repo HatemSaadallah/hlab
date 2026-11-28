@@ -81,6 +81,8 @@ pub struct ProposedPlan {
     /// unseen.
     pub revision: String,
     pub substep_count: u32,
+    /// Substeps that start as soon as the workflow is approved.
+    pub ready_count: u32,
     pub major_steps: Vec<PlannedMajorStep>,
     pub graph: PlanGraph,
 }
@@ -232,6 +234,10 @@ fn proposed_plan(draft: &Draft) -> ProposedPlan {
         summary: proposal.summary.clone(),
         revision: draft.revision.clone(),
         substep_count: proposal.substeps().count() as u32,
+        ready_count: proposal
+            .substeps()
+            .filter(|(_, substep)| substep.depends_on.is_empty())
+            .count() as u32,
         major_steps: proposal
             .major_steps
             .iter()
@@ -361,6 +367,7 @@ mod tests {
         let plan = review_of(&workspace, &planner).unwrap().plan.unwrap();
         assert_eq!(plan.title, "Reproduce LPL");
         assert_eq!(plan.substep_count, 2);
+        assert_eq!(plan.ready_count, 1);
         assert_eq!(plan.major_steps[0].label, "Setup (whole step)");
         let data = &plan.major_steps[0].substeps[0];
         assert_eq!(
