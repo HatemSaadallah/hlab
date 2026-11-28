@@ -12,6 +12,7 @@ use super::chat_items::{
     Backend, BackendOption, ChatEntry, PendingRequest, backend_option, chat_entries,
     pending_request,
 };
+use super::panel::{LimitView, limit_view};
 use super::status_card::{StatusCard, substep_card};
 use rlab_app::agents::state::AgentState;
 
@@ -64,6 +65,7 @@ pub struct SubstepFeed {
     pub can_interrupt: bool,
     pub toggle: Option<ToggleView>,
     pub can_reopen: bool,
+    pub limit: Option<LimitView>,
     pub check: Option<CheckControls>,
     pub has_session: bool,
     pub entries: Vec<ChatEntry>,
@@ -98,6 +100,7 @@ pub fn substep_feed(workspace: &Workspace, task: &str, all: bool) -> Result<Subs
         can_interrupt: running && live.is_some_and(|live| live.busy_since.is_some()),
         toggle: workspace.substep_toggle(task).map(ToggleView::from),
         can_reopen: workspace.can_reopen(task),
+        limit: live.and_then(limit_view),
         check: (status == Status::Check).then(|| CheckControls {
             error: workspace.checks.last_error.get(task).cloned(),
             running: workspace.checks.is_running(task),

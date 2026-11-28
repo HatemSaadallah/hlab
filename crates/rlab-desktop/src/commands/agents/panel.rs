@@ -192,7 +192,7 @@ fn effort_choices(live: &LiveSession) -> Vec<Choice<EffortId>> {
         .collect()
 }
 
-fn limit_view(live: &LiveSession) -> Option<LimitView> {
+pub(super) fn limit_view(live: &LiveSession) -> Option<LimitView> {
     if let Some(until) = live.snooze_until {
         return Some(LimitView::Snoozed {
             until: until as f64,

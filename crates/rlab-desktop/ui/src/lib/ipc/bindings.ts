@@ -260,6 +260,7 @@ export type SubstepFeed = {
 	canInterrupt: boolean,
 	toggle: ToggleView | null,
 	canReopen: boolean,
+	limit: LimitView | null,
 	check: CheckControls | null,
 	hasSession: boolean,
 	entries: ChatEntry[],
