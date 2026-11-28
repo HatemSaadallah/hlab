@@ -1,0 +1,272 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const shot = (name: string) => `e2e/screenshots/create-${name}.png`;
+const REVIEW = "/e2e/harness/plan-review.html";
+
+/** Save a screenshot after CSS and Svelte transitions settle, so fades and slides are complete. */
+async function snap(page: Page, name: string) {
+  await page.evaluate(async () => {
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    for (const animation of document.getAnimations()) {
+      if (animation.effect?.getComputedTiming().iterations !== Infinity) animation.finish();
+    }
+    await new Promise<void>((done) => requestAnimationFrame(() => done()));
+  });
+  await page.screenshot({ path: shot(name), animations: "disabled" });
+}
+
+/** Open the window over a project and wait until it has drawn, so key presses land. */
+async function openProject(page: Page, query = "") {
+  await page.goto(`/${query}`);
+  await expect(page.getByRole("listbox", { name: "Cards" })).toBeVisible();
+}
+
+async function callsTo(page: Page, command: string) {
+  return page.evaluate((name) => (window as unknown as { createCalls: { command: string; args: Record<string, unknown> }[] }).createCalls.filter((call) => call.command === name), command);
+}
+
+test.describe("new project", () => {
+  test("without a project the welcome page offers to create or open one", async ({ page }) => {
+    await page.goto("/?create=none");
+    await expect(page.getByRole("heading", { name: "Welcome to rlab" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await expect(page.getByText("open now")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Recent projects" }).getByRole("button")).toHaveCount(3);
+    await expect(page.getByPlaceholder("Project folder path")).toHaveValue("~/research/");
+    await snap(page, "welcome");
+  });
+
+  test("an empty folder path is refused next to the field", async ({ page }) => {
+    await page.goto("/?create=none");
+    await page.getByPlaceholder("Project folder path").fill("");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Enter the folder path for the new project.");
+    await snap(page, "new-project-error");
+  });
+
+  test("creating a project goes straight to its first prompt", async ({ page }) => {
+    await page.goto("/?create=none");
+    await page.getByRole("button", { name: "Browse…" }).click();
+    await expect(page.getByPlaceholder("Project folder path")).toHaveValue("/home/researcher/research/lpl-stl10");
+    await page.getByPlaceholder("Project folder path").press("Enter");
+    await expect(page.getByRole("heading", { name: "What should we research?" })).toBeVisible();
+    await expect(page.getByText("Your first workflow")).toBeVisible();
+    await expect(page.getByRole("region", { name: "How it works" })).toBeVisible();
+    await snap(page, "first-prompt");
+  });
+
+  test("Ctrl+N opens the page over a project, and Escape leaves it", async ({ page }) => {
+    await openProject(page);
+    await page.keyboard.press("Control+n");
+    await expect(page.getByRole("heading", { name: "Start a new project" })).toBeVisible();
+    await expect(page.getByText("open now")).toBeVisible();
+    await snap(page, "new-project");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox", { name: "Cards" })).toBeVisible();
+  });
+});
+
+test.describe("plan from prompt", () => {
+  test("an empty project opens the composer, and a starter fills it in", async ({ page }) => {
+    await page.goto("/?create=empty");
+    const prompt = page.getByRole("textbox", { name: "What to research" });
+    await expect(prompt).toBeFocused();
+    await expect(page.getByRole("button", { name: "Generate plan" })).toBeDisabled();
+    await snap(page, "prompt-empty");
+    await page.getByRole("button", { name: "Reproduce a paper" }).click();
+    await expect(prompt).toHaveValue(/^Reproduce the main result of <paper title or link>/);
+    await page.keyboard.type("Lipshutz et al. 2023");
+    await expect(prompt).toHaveValue(/^Reproduce the main result of Lipshutz et al\. 2023\./);
+  });
+
+  test("attached files show as image and file chips and reach the planner", async ({ page }) => {
+    await page.goto("/?create=empty");
+    await page.getByRole("textbox", { name: "What to research" }).fill("Reproduce LPL on STL-10 and compare the per-layer probes with Table 2.");
+    await page.getByRole("button", { name: "Attach files" }).click();
+    const chips = page.getByRole("list", { name: "Attached files" });
+    await expect(chips.getByRole("listitem")).toHaveCount(2);
+    await expect(chips.getByLabel("Image")).toHaveCount(1);
+    await expect(chips.getByLabel("File")).toHaveCount(1);
+    await page.getByRole("button", { name: "Attach files" }).click();
+    await expect(chips.getByRole("listitem")).toHaveCount(2);
+    await snap(page, "prompt-filled");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.evaluate(() => (document.documentElement.dataset.theme = "light"));
+    await snap(page, "prompt-filled-light");
+    await page.evaluate(() => (document.documentElement.dataset.theme = "dark"));
+    await chips.getByRole("button", { name: "Remove table2.png" }).click();
+    await expect(chips.getByRole("listitem")).toHaveCount(1);
+    await page.getByRole("textbox", { name: "What to research" }).press("Control+Enter");
+    await expect(page.getByRole("listbox", { name: "Cards" })).toBeVisible();
+    const sent = await callsTo(page, "create_plan");
+    expect(sent.at(-1)?.args).toEqual({ prompt: "Reproduce LPL on STL-10 and compare the per-layer probes with Table 2.", attachments: ["/home/researcher/papers/lpl-2023.pdf"] });
+  });
+
+  test("Ctrl+Shift+P opens the composer over a project, and Escape cancels", async ({ page }) => {
+    await openProject(page);
+    await page.keyboard.press("Control+Shift+P");
+    await expect(page.getByRole("heading", { name: "What should we research?" })).toBeVisible();
+    await expect(page.getByText("New plan", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox", { name: "Cards" })).toBeVisible();
+  });
+
+  test("while a plan is being drafted, the composer says why it cannot start another", async ({ page }) => {
+    await openProject(page, "?create=blocked");
+    await page.keyboard.press("Control+Shift+P");
+    await expect(page.getByRole("status").filter({ hasText: "is still being planned" })).toBeVisible();
+    await page.getByRole("textbox", { name: "What to research" }).fill("Another idea");
+    await expect(page.getByRole("button", { name: "Generate plan" })).toBeDisabled();
+    await snap(page, "prompt-blocked");
+  });
+});
+
+test.describe("menus and the command palette", () => {
+  test("Ctrl+K lists every action and stopping all agents asks first", async ({ page }) => {
+    await openProject(page);
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await expect(palette.getByRole("option")).toHaveCount(11);
+    await snap(page, "palette");
+    await page.keyboard.type("stop all");
+    await expect(palette.getByRole("option").first()).toContainText("Stop all agents");
+    await page.keyboard.press("Enter");
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Stop all agents?");
+    await snap(page, "confirm-stop");
+    await confirm.getByRole("button", { name: "Stop all agents" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Stopped 3 agents." })).toBeVisible();
+    expect(await callsTo(page, "stop_all_agents")).toHaveLength(1);
+  });
+
+  test("abandoning the workflow can be cancelled, then confirmed", async ({ page }) => {
+    await openProject(page);
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await page.keyboard.press("Control+k");
+    await palette.getByRole("combobox").fill("abandon");
+    await expect(palette.getByRole("option").first()).toContainText("Abandon workflow");
+    await palette.getByRole("combobox").press("Enter");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(await callsTo(page, "abandon_workflow")).toHaveLength(0);
+    await page.keyboard.press("Control+k");
+    await palette.getByRole("combobox").fill("abandon");
+    await expect(palette.getByRole("option").first()).toContainText("Abandon workflow");
+    await palette.getByRole("combobox").press("Enter");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Abandon workflow" }).click();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    expect(await callsTo(page, "abandon_workflow")).toHaveLength(1);
+  });
+
+  test("resume all and about report back in a toast", async ({ page }) => {
+    await openProject(page);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("option", { name: /Resume all agents/ }).click();
+    await expect(page.getByText("Resumed 2 agents. 1 more waits because Codex is at the usage limit.")).toBeVisible();
+    await page.keyboard.press("Control+k");
+    await page.getByRole("option", { name: /About rlab/ }).click();
+    await expect(page.getByText("rlab 0.2.0: a studio for running coding agents on AI research.")).toBeVisible();
+    await snap(page, "toasts");
+  });
+
+  test("the decision log action opens its tab, and Ctrl+O opens a folder", async ({ page }) => {
+    await openProject(page);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("option", { name: /Open decision log/ }).click();
+    await expect(page.getByRole("tab", { name: "Decision log" })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Control+o");
+    await expect.poll(async () => (await callsTo(page, "open_or_create_project")).length).toBe(1);
+  });
+});
+
+test.describe("resume banner", () => {
+  test("names what was cut off and resumes one agent or all of them", async ({ page }) => {
+    await page.goto("/?create=interrupted");
+    const banner = page.getByRole("region", { name: "Interrupted agents" });
+    await expect(banner).toContainText("3 agents were working when rlab closed.");
+    await banner.getByRole("button", { name: "Choose…" }).click();
+    await expect(banner.getByRole("listitem")).toHaveCount(3);
+    await snap(page, "resume-banner");
+    await banner.getByRole("listitem").filter({ hasText: "The lead" }).getByRole("button", { name: "Resume" }).click();
+    await expect(banner.getByRole("listitem")).toHaveCount(2);
+    expect((await callsTo(page, "resume_interrupted")).at(-1)?.args).toEqual({ cardIds: ["lead"] });
+    await banner.getByRole("button", { name: "Resume all" }).click();
+    await expect(banner).toHaveCount(0);
+  });
+
+  test("dismiss forgets the interrupted work", async ({ page }) => {
+    await page.goto("/?create=interrupted");
+    await page.getByRole("region", { name: "Interrupted agents" }).getByRole("button", { name: "Dismiss" }).click();
+    await expect(page.getByRole("region", { name: "Interrupted agents" })).toHaveCount(0);
+    expect(await callsTo(page, "dismiss_interrupted")).toHaveLength(1);
+  });
+});
+
+test.describe("plan review", () => {
+  test("shows the summary, graph and steps with their dependencies", async ({ page }) => {
+    await page.goto(REVIEW);
+    await expect(page.getByRole("heading", { name: "Reproduce LPL on STL-10" })).toBeVisible();
+    await expect(page.getByText("3 major steps · 6 substeps · 2 start right away")).toBeVisible();
+    await expect(page.getByText("After Smoke run and VRAM/time budget")).toBeVisible();
+    await expect(page.getByText("Will ask you: Train for the paper's 800 epochs, or 200 to fit the GPU budget?")).toBeVisible();
+    await snap(page, "plan-review");
+  });
+
+  test("selected steps share one note sent to the planner", async ({ page }) => {
+    await page.goto(REVIEW);
+    await page.getByRole("checkbox", { name: "Data and model (whole step)" }).click();
+    const note = page.getByRole("textbox", { name: "Your suggestion for the selected steps" });
+    await expect(note).toBeFocused();
+    await page.getByRole("button", { name: "Full ConvNet reproduction" }).click();
+    await expect(page.getByRole("checkbox", { name: "Full ConvNet reproduction" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("heading", { name: "Shared note on 2 steps" })).toBeVisible();
+    await note.fill("Run these on the cluster's A100s instead of this laptop.");
+    await snap(page, "plan-note");
+    await note.press("Control+Enter");
+    await expect(page.getByText("Sent to the planner.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /note on/i })).toHaveCount(0);
+    expect((await callsTo(page, "send_plan_note")).at(-1)?.args).toEqual({
+      plannerId: "f0014-reproduce-lpl-on-stl-10",
+      steps: [
+        { level: "major", id: "setup" },
+        { level: "substep", id: "full" },
+      ],
+      note: "Run these on the cluster's A100s instead of this laptop.",
+    });
+  });
+
+  test("Escape in the note clears the selection; a chip removes one step", async ({ page }) => {
+    await page.goto(REVIEW);
+    await page.getByRole("checkbox", { name: "LPL ConvNet implementation" }).click();
+    await page.getByRole("checkbox", { name: "Choose the training budget" }).click();
+    await page.getByRole("list", { name: "Selected steps" }).getByRole("button", { name: "Remove LPL ConvNet implementation" }).click();
+    await expect(page.getByRole("heading", { name: "Note on 1 step" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Your suggestion for the selected steps" }).press("Escape");
+    await expect(page.getByRole("heading", { name: /note on/i })).toHaveCount(0);
+  });
+
+  test("approving asks first and names the reviewed revision", async ({ page }) => {
+    await page.goto(REVIEW);
+    await page.getByRole("button", { name: "Approve workflow & start" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("2 substeps start right away");
+    await snap(page, "confirm-approve");
+    await confirm.getByRole("button", { name: "Approve & start" }).click();
+    await expect(confirm).toHaveCount(0);
+    expect((await callsTo(page, "approve_plan")).at(-1)?.args).toEqual({ plannerId: "f0014-reproduce-lpl-on-stl-10", revision: "rev-3" });
+  });
+
+  test("discarding asks first, then the planner is back to planning", async ({ page }) => {
+    await page.goto(REVIEW);
+    await page.getByRole("button", { name: "Discard plan" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Discard plan" }).click();
+    await expect(page.getByRole("heading", { name: "Planning" })).toBeVisible();
+    expect(await callsTo(page, "discard_plan")).toHaveLength(1);
+  });
+
+  test("before a proposal arrives it says the planner is reading", async ({ page }) => {
+    await page.goto(`${REVIEW}?plan=planning`);
+    await expect(page.getByRole("heading", { name: "Planning" })).toBeVisible();
+    await snap(page, "plan-planning");
+  });
+});

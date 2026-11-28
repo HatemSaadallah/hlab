@@ -40,8 +40,23 @@ pub fn builder() -> Builder<tauri::Wry> {
             board::reset_graph_layout,
 
             // create: add this area's commands below this line.
-
-
+            create::create_status,
+            create::project::project_choices,
+            create::project::create_project,
+            create::project::open_or_create_project,
+            create::prompt::describe_attachments,
+            create::prompt::create_plan,
+            create::review::plan_review,
+            create::review::approve_plan,
+            create::review::discard_plan,
+            create::review::send_plan_note,
+            create::bulk::resume_interrupted,
+            create::bulk::dismiss_interrupted,
+            create::bulk::resume_all_agents,
+            create::bulk::stop_all_agents,
+            create::bulk::abandon_workflow,
+            create::bulk::about_rlab,
+            create::bulk::quit_app,
             // agents: add this area's commands below this line.
 
             // history: add this area's commands below this line.
