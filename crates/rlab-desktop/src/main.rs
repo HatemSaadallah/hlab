@@ -6,6 +6,7 @@
 
 mod commands;
 mod engine;
+mod menu;
 mod startup;
 
 use tauri::Manager;
@@ -32,6 +33,7 @@ fn main() {
         .invoke_handler(invoke_handler)
         .setup(move |app| {
             builder.mount_events(app);
+            menu::install(app)?;
             let handle = app.handle().clone();
             app.manage(engine::Engine::start(root, engine::emit_to(handle)));
             Ok(())

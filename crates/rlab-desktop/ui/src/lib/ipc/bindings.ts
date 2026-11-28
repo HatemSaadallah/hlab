@@ -15,6 +15,43 @@ export const commands = {
 	openProject: (root: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_project", { root }, options)),
 	/**  Clear the error shown across the top of the window. */
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
+	/**  What the create area and the menus need to know about the open project. */
+	createStatus: (options?: InvokeOptions) => typedError<CreateStatus, string>(__TAURI_INVOKE("create_status", undefined, options)),
+	/**  Set up a new research project in `folder` and open it. */
+	createProject: (folder: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("create_project", { folder }, options)),
+	/**  Open `folder` as a project, or set one up there when it has none. */
+	openOrCreateProject: (folder: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_or_create_project", { folder }, options)),
+	/**
+	 *  The attachments to show after the researcher picked more files: `paths` in order,
+	 *  each once.
+	 */
+	describeAttachments: (paths: string[], options?: InvokeOptions) => typedError<Attachment[], string>(__TAURI_INVOKE("describe_attachments", { paths }, options)),
+	/**  Ask the planner for a workflow. Nothing runs until the researcher approves it. */
+	createPlan: (prompt: string, attachments: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("create_plan", { prompt, attachments }, options)),
+	/**  The planner's latest proposal for `planner_id`, ready to review. */
+	planReview: (plannerId: string, options?: InvokeOptions) => typedError<PlanReview, string>(__TAURI_INVOKE("plan_review", { plannerId }, options)),
+	/**  Approve the reviewed revision and start the workflow's first substeps. */
+	approvePlan: (plannerId: string, revision: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("approve_plan", { plannerId, revision }, options)),
+	/**  Throw the plan away so a new prompt can be planned. */
+	discardPlan: (plannerId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("discard_plan", { plannerId }, options)),
+	/**  Send the planner one note about the selected steps. */
+	sendPlanNote: (plannerId: string, steps: SelectedStep[], note: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("send_plan_note", { plannerId, steps, note }, options)),
+	/**  Resume these agents, which were working when rlab closed. */
+	resumeInterrupted: (cardIds: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("resume_interrupted", { cardIds }, options)),
+	/**  Forget what was working when rlab closed, without resuming it. */
+	dismissInterrupted: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_interrupted", undefined, options)),
+	/**  Resume every stopped, idle or ready agent; returns what to tell the researcher. */
+	resumeAllAgents: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("resume_all_agents", undefined, options)),
+	/**
+	 *  Stop every agent, the lead and the planner included; returns what to tell the
+	 *  researcher.
+	 */
+	stopAllAgents: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("stop_all_agents", undefined, options)),
+	/**  Stop the running workflow; unfinished substeps are marked abandoned. */
+	abandonWorkflow: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("abandon_workflow", undefined, options)),
+	/**  The About line. */
+	aboutRlab: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("about_rlab", undefined, options)),
+	quitApp: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("quit_app", undefined, options)),
 };
 
 /** Events */
@@ -23,6 +60,15 @@ export const events = {
 };
 
 /* Types */
+export type Attachment = {
+	path: string,
+	/**  The file's name, for the chip. */
+	name: string,
+	kind: AttachmentKind,
+};
+
+export type AttachmentKind = "image" | "file";
+
 export type CardProgress = {
 	done: number,
 	total: number,
@@ -48,6 +94,28 @@ export type Changed = {
 	revision: number,
 };
 
+export type CreateStatus = {
+	hasProject: boolean,
+	/**  A project with no cards and no workflow yet: the place for the first prompt. */
+	emptyProject: boolean,
+	/**  The approved workflow's title, while one exists. */
+	workflow: string | null,
+	/**  Why a new plan cannot start right now, in the researcher's words. */
+	planBlocked: string | null,
+	/**  Agents with a live session (working, idle or waiting). */
+	liveAgents: number,
+	/**  Agents that were working when rlab last closed. */
+	interrupted: InterruptedAgent[],
+	recentProjects: RecentProject[],
+	/**  Where a new project goes unless the researcher picks another folder. */
+	suggestedFolder: string,
+};
+
+export type InterruptedAgent = {
+	cardId: string,
+	title: string,
+};
+
 export type Overview = {
 	root: string,
 	/**  The project folder's name. */
@@ -57,6 +125,87 @@ export type Overview = {
 	cards: CardRow[],
 	selectedCard: string | null,
 };
+
+export type PlanEdge = {
+	/**  Indices into the nodes: the prerequisite and the substep waiting on it. */
+	from: number,
+	to: number,
+};
+
+export type PlanGraph = {
+	nodes: PlanNode[],
+	edges: PlanEdge[],
+	columns: number,
+	rows: number,
+};
+
+export type PlanNode = {
+	substepId: string,
+	title: string,
+	/**  Index of its major step, for its colour. */
+	major: number,
+	column: number,
+	row: number,
+};
+
+export type PlanReview = {
+	/**  None while the planner is still reading the request. */
+	plan: ProposedPlan | null,
+	/**  Whether the planner's agent is running, so a note reaches it at once. */
+	plannerRunning: boolean,
+};
+
+export type PlannedMajorStep = {
+	id: string,
+	title: string,
+	summary: string,
+	/**  How the step reads on a note's chip. */
+	label: string,
+	substeps: PlannedSubstep[],
+};
+
+export type PlannedSubstep = {
+	id: string,
+	title: string,
+	summary: string,
+	/**  "Work", "Run", "Asks you", "Gate". */
+	kind: string,
+	/**  When it starts: "Starts right away, alongside other ready substeps" or "After …". */
+	starts: string,
+	dependsOn: string[],
+	produces: string[],
+	/**  What it will ask the researcher. */
+	asks: string[],
+	/**  "Gate G2: Run produced". */
+	gate: string | null,
+	/**  The planner's estimate, e.g. "about 1 h 35 min". */
+	estimate: string | null,
+};
+
+export type ProposedPlan = {
+	title: string,
+	summary: string,
+	/**
+	 *  The revision being reviewed; approving names it so a newer one is never approved
+	 *  unseen.
+	 */
+	revision: string,
+	substepCount: number,
+	majorSteps: PlannedMajorStep[],
+	graph: PlanGraph,
+};
+
+export type RecentProject = {
+	path: string,
+	name: string,
+};
+
+export type SelectedStep = {
+	level: StepLevel,
+	id: string,
+};
+
+export type StepLevel = "major" | "substep";
 
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
 
