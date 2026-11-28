@@ -1,9 +1,8 @@
 # Porting the studio to Tauri 2 + Svelte 5
 
-The GPUI studio (`crates/rlab-studio`) is being replaced by `crates/rlab-desktop`: a Tauri 2
-window whose screens are Svelte 5 + TypeScript. The logic crates (`rlab-core`, `rlab-app`)
-stay. The GPUI studio keeps building until the new app does everything in
-`docs/ui-inventory.md`; then it is removed. Do not edit `crates/rlab-studio`.
+`crates/rlab-desktop` is rlab's desktop app: a Tauri 2 window whose screens are
+Svelte 5 + TypeScript. The logic crates (`rlab-core`, `rlab-app`) stay; the old GPUI
+studio (`crates/rlab-studio`) has been removed.
 
 ## How it fits together
 

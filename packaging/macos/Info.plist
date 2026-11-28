@@ -9,7 +9,7 @@
     <key>CFBundleIdentifier</key>
     <string>dev.rlab.studio</string>
     <key>CFBundleExecutable</key>
-    <string>rlab-studio</string>
+    <string>rlab-desktop</string>
     <key>CFBundleIconFile</key>
     <string>rlab</string>
     <key>CFBundlePackageType</key>

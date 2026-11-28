@@ -1,21 +1,25 @@
 #!/usr/bin/env bash
 # Build rlab.app and a .dmg on macOS:  scripts/package-macos.sh [version]
-# The app holds rlab-studio and the rlab CLI side by side, as the studio expects.
+# The app holds rlab-desktop and the rlab CLI side by side.
 # It is not signed or notarized; see README for opening it the first time.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-version="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/crates/rlab-studio/Cargo.toml" | head -1)}"
+version="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/crates/rlab-desktop/Cargo.toml" | head -1)}"
 arch="$(uname -m)"
 out="$repo/dist"
 app="$out/rlab.app"
 
 cd "$repo"
-cargo build --release --locked -p rlab-cli -p rlab-studio
+if [[ ! -d crates/rlab-desktop/ui/node_modules ]]; then
+    npm --prefix crates/rlab-desktop/ui ci
+fi
+npm --prefix crates/rlab-desktop/ui run build
+cargo build --release --locked -p rlab-cli -p rlab-desktop
 
 rm -rf "$app" "$out/dmg"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp target/release/rlab-studio target/release/rlab "$app/Contents/MacOS/"
+cp target/release/rlab-desktop target/release/rlab "$app/Contents/MacOS/"
 sed "s/__VERSION__/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
 
 # The app icon: an .iconset of every size macOS asks for, turned into .icns.

@@ -14,12 +14,9 @@ Summary:        Run coding agents on AI research: plan, run, check and present
 License:        MIT
 URL:            https://github.com/HatemSaadallah/rlab
 ExclusiveArch:  x86_64
-# The studio draws with Vulkan and talks to Wayland through libraries it loads at run
-# time, which rpmbuild cannot see in the binary, so they are named here.
-Requires:       libvulkan.so.1()(64bit)
-Recommends:     libwayland-client.so.0()(64bit)
-Recommends:     libwayland-egl.so.1()(64bit)
-Recommends:     mesa-vulkan-drivers
+# The desktop app uses WebKitGTK (discovered automatically by rpmbuild from ELF deps)
+# and loads the system tray library dynamically when available.
+Recommends:     libayatana-appindicator-gtk3
 # rlab drives these at run time; it works without them, minus git, SSH and syncing.
 Recommends:     git
 Recommends:     openssh-clients
@@ -36,6 +33,6 @@ cp -a %{rlab_stage}/. %{buildroot}/
 %files
 %license /usr/share/licenses/rlab/LICENSE
 /usr/bin/rlab
-/usr/bin/rlab-studio
+/usr/bin/rlab-desktop
 /usr/share/applications/rlab.desktop
 /usr/share/icons/hicolor/*/apps/rlab.*

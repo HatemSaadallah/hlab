@@ -34,10 +34,12 @@ assumptions before changing workflow behavior.
 ## Start a project
 
 ```sh
-CARGO_INCREMENTAL=0 cargo build
-./target/debug/rlab init ~/research/my-study      # uv Python package, research/ folders, rules
-./target/debug/rlab-studio ~/research/my-study    # current GPUI studio
-# or: ./target/debug/rlab-studio examples/demo
+npm --prefix crates/rlab-desktop/ui ci
+npm --prefix crates/rlab-desktop/ui run build
+CARGO_INCREMENTAL=0 cargo build --release
+./target/release/rlab init ~/research/my-study      # uv Python package, research/ folders, rules
+./target/release/rlab-desktop ~/research/my-study   # Tauri 2 + Svelte 5 desktop app
+# or: ./target/release/rlab-desktop examples/demo
 ```
 
 `rlab init` creates a `src/` uv package (Pydantic config loader, metrics writer, tests),
@@ -128,14 +130,10 @@ crates/
     data/               Hugging Face and Kaggle (HubClient trait), the table loader, data checks
     deck/               presentation briefs, slide parsing and rendering
     git.rs  error.rs
+  rlab-app/src/         shared workspace state, jobs, accounts and appearance logic
   rlab-cli/src/         the `rlab` command and `rlab mcp` (the agent's tools)
-  rlab-studio/src/      the current GPUI studio (prompt-first planning and agent chat)
-  rlab-gui/src/         the older egui studio
-    ui/                 design system: theme, icons, components, prompt box, ToolWindow trait
-    workspace/          top bar, project switcher, board, new card
-    flow/               flow canvas, trace timeline, step inspector
-    agent/              agent panel, live sessions, questions, usage limits
-    review/  runs/  data/  git/  deck/  settings/
+  rlab-desktop/         the Tauri 2 + Svelte 5 desktop app (`src/` Rust IPC, `ui/` Svelte frontend)
+  rlab-gui/src/         older egui prototype (excluded from workspace)
   egui_term/            vendored terminal widget (MIT, from Harzu/egui_term)
 assets/                 playbooks, rule packs, project template, prompts, fonts, deck renderer
 docs/design.md          the studio's design system
@@ -143,18 +141,16 @@ docs/design.md          the studio's design system
 
 ## In the studio
 
-- **Current app:** `rlab-studio` is the GPUI studio for prompt-first planning, workflow
-  review, agent chat, settings and appearance. `rlab-gui` remains available as the older
-  egui interface.
+- **Desktop app:** `rlab-desktop` is the Tauri 2 + Svelte 5 desktop app for prompt-first
+  planning, workflow graph, agent chat, history/runs/review, Source Control, compute targets,
+  settings and appearance.
 - **Projects:** create or open from the project menu or the welcome screen; recent projects are remembered.
 - **Plan from prompt:** describe the task once, optionally attach local files or images for context, and generate major steps, substeps and their dependency graph. Review it, ask the planner for changes in chat, and explicitly approve it before execution starts. Independent substeps can run concurrently.
 - **Agent chat:** send text or links, or use **Attach files** to include local files and images. Attachments are passed as local paths for the agent to read.
-- **Settings:** open the Settings modal for the Claude core-agent model, Codex/Claude/custom-command checker and optional checker model, Claude MCP servers, project config, compute targets, and appearance. Claude authentication can be checked, started, and logged out there. Project display names are saved as `[project].name` in `research/rlab.toml` without renaming the folder.
+- **Settings:** open the Settings modal for the Claude/Codex/AGY core agent, Codex/Claude/custom-command checker and optional checker model, Claude MCP servers, project config, compute targets, and appearance. Claude, Codex, and AGY authentication can be checked, started, and logged out there. Project display names are saved as `[project].name` in `research/rlab.toml` without renaming the folder.
 - **Claude usage limits:** circular indicators show reported five-hour and seven-day utilization; reset times use your local timezone. When the limit is reached, choose snooze, another model, or an API key. Usage appears after a Claude session reports it.
-- **Window and tray:** the top-bar `X` minimizes rlab to the system tray. Use the tray icon to restore the window or choose **Quit** to exit.
-- **Appearance:** adjust the font in Settings → Appearance, or use `Ctrl+=` / `Ctrl+-` to resize it and `Ctrl+0` to reset (use `Cmd` instead of `Ctrl` on macOS).
-- **Legacy egui features (`rlab-gui`):** Git changes and remotes, data/model browsing,
-  playbook editing, and slide decks remain in the older interface.
+- **Window and tray:** closing the window minimizes rlab to the system tray. Use the tray icon to restore the window or choose **Quit** to exit.
+- **Appearance:** adjust the theme and font scaling in Settings → Appearance, or use `Ctrl+=` / `Ctrl+-` to resize and `Ctrl+0` to reset (use `Cmd` instead of `Ctrl` on macOS).
 
 ## Install on Linux
 
@@ -163,15 +159,15 @@ docs/design.md          the studio's design system
 ./scripts/install-linux.sh --uninstall  # remove exactly what it installed
 ```
 
-The script builds in release mode and installs `rlab` and `rlab-studio` into
-`~/.local/bin`, the desktop entry into `~/.local/share/applications`, and the icon into
-`~/.local/share/icons/hicolor`. rlab then appears in your application menu.
+The script builds the Svelte UI and Rust binaries in release mode and installs `rlab` and
+`rlab-desktop` into `~/.local/bin`, the desktop entry into `~/.local/share/applications`,
+and the icon into `~/.local/share/icons/hicolor`. rlab then appears in your application menu.
 
-**Build dependencies** (Debian and Ubuntu package names):
+**Build dependencies** (Debian and Ubuntu package names, plus Node.js 20+):
 
 ```sh
-sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
-  libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libssl-dev
+sudo apt install build-essential pkg-config libssl-dev libgtk-3-dev \
+  libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
 ```
 
 **At run time** rlab uses the `claude` CLI (signed in with your subscription, or an API key
@@ -181,8 +177,8 @@ portal (`xdg-desktop-portal`) for file dialogs.
 ## Install on Fedora
 
 Download `rlab-<version>-1.x86_64.rpm` from the repository's **Releases** page and install
-it with dnf, which also installs the libraries rlab needs (Vulkan, X11) and recommends
-git, OpenSSH, rsync and Wayland support:
+it with dnf, which also installs the libraries rlab needs (WebKitGTK, GTK 3) and recommends
+git, OpenSSH and rsync:
 
 ```sh
 sudo dnf install ./rlab-<version>-1.x86_64.rpm
@@ -220,9 +216,11 @@ artifacts without making a release. Locally, `scripts/package-linux.sh`,
 ## Build from source
 
 ```sh
-CARGO_INCREMENTAL=0 cargo build            # debug build into target/debug
+npm --prefix crates/rlab-desktop/ui ci
+npm --prefix crates/rlab-desktop/ui run build
+CARGO_INCREMENTAL=0 cargo build --release   # release binaries in target/release
 CARGO_INCREMENTAL=0 cargo test --workspace
-./scripts/render-icons.sh                  # after editing assets/brand/rlab.svg
+./scripts/render-icons.sh                   # after editing assets/brand/rlab.svg
 ```
 
 Licence: MIT.

@@ -5,16 +5,20 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-version="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/crates/rlab-studio/Cargo.toml" | head -1)}"
+version="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/crates/rlab-desktop/Cargo.toml" | head -1)}"
 name="rlab-$version-linux-$(uname -m)"
 stage="$repo/dist/$name"
 
 cd "$repo"
-CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-studio
+if [[ ! -d crates/rlab-desktop/ui/node_modules ]]; then
+    npm --prefix crates/rlab-desktop/ui ci
+fi
+npm --prefix crates/rlab-desktop/ui run build
+CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-desktop
 
 rm -rf "$stage"
 install -Dm755 target/release/rlab "$stage/bin/rlab"
-install -Dm755 target/release/rlab-studio "$stage/bin/rlab-studio"
+install -Dm755 target/release/rlab-desktop "$stage/bin/rlab-desktop"
 install -Dm644 packaging/linux/rlab.desktop "$stage/share/applications/rlab.desktop"
 install -Dm644 assets/brand/rlab.svg "$stage/share/icons/hicolor/scalable/apps/rlab.svg"
 for size in 16 22 32 48 64 128 256 512; do

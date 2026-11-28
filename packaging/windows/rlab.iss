@@ -17,7 +17,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist
 OutputBaseFilename=rlab-{#Version}-windows-x86_64-setup
 SetupIconFile=..\..\assets\brand\rlab.ico
-UninstallDisplayIcon={app}\rlab-studio.exe
+UninstallDisplayIcon={app}\rlab-desktop.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -25,12 +25,12 @@ ChangesEnvironment=yes
 LicenseFile=..\..\LICENSE
 
 [Files]
-Source: "{#SourceDir}\rlab-studio.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\rlab-desktop.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\rlab.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\rlab"; Filename: "{app}\rlab-studio.exe"
-Name: "{autodesktop}\rlab"; Filename: "{app}\rlab-studio.exe"; Tasks: desktopicon
+Name: "{group}\rlab"; Filename: "{app}\rlab-desktop.exe"
+Name: "{autodesktop}\rlab"; Filename: "{app}\rlab-desktop.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
@@ -51,4 +51,4 @@ begin
 end;
 
 [Run]
-Filename: "{app}\rlab-studio.exe"; Description: "Start rlab"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\rlab-desktop.exe"; Description: "Start rlab"; Flags: nowait postinstall skipifsilent

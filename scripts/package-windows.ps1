@@ -6,17 +6,24 @@ $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $repo
 if (-not $Version) {
-    $Version = (Select-String -Path "crates/rlab-studio/Cargo.toml" -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+    $Version = (Select-String -Path "crates/rlab-desktop/Cargo.toml" -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
 }
 
-cargo build --release --locked -p rlab-cli -p rlab-studio
+if (-not (Test-Path "crates/rlab-desktop/ui/node_modules")) {
+    npm --prefix crates/rlab-desktop/ui ci
+    if ($LASTEXITCODE -ne 0) { throw "npm ci failed" }
+}
+npm --prefix crates/rlab-desktop/ui run build
+if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+
+cargo build --release --locked -p rlab-cli -p rlab-desktop
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
 $dist = Join-Path $repo "dist"
 $stage = Join-Path $dist "rlab-$Version-windows-x86_64"
 Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $stage | Out-Null
-Copy-Item "target/release/rlab-studio.exe", "target/release/rlab.exe", "LICENSE" $stage
+Copy-Item "target/release/rlab-desktop.exe", "target/release/rlab.exe", "LICENSE" $stage
 
 Compress-Archive -Path "$stage/*" -DestinationPath "$stage.zip" -Force
 

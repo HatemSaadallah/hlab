@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build rlab in release mode and install it for the current user, without sudo:
-#   binaries      ~/.local/bin/rlab, ~/.local/bin/rlab-studio
+#   binaries      ~/.local/bin/rlab, ~/.local/bin/rlab-desktop
 #   desktop entry ~/.local/share/applications/rlab.desktop
 #   icons         ~/.local/share/icons/hicolor/<size>/apps/rlab.png (and scalable SVG)
 # Run with --uninstall to remove exactly those files.
@@ -22,7 +22,7 @@ refresh_desktop() {
 }
 
 if [[ "${1:-}" == "--uninstall" ]]; then
-    rm -f "$bin_dir/rlab" "$bin_dir/rlab-studio" "$data_dir/applications/rlab.desktop"
+    rm -f "$bin_dir/rlab" "$bin_dir/rlab-desktop" "$bin_dir/rlab-studio" "$data_dir/applications/rlab.desktop"
     rm -f "$icon_dir/scalable/apps/rlab.svg"
     for size in "${sizes[@]}"; do
         rm -f "$icon_dir/${size}x${size}/apps/rlab.png"
@@ -33,10 +33,15 @@ if [[ "${1:-}" == "--uninstall" ]]; then
 fi
 
 cd "$repo"
-CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-studio
+if [[ ! -d crates/rlab-desktop/ui/node_modules ]]; then
+    npm --prefix crates/rlab-desktop/ui ci
+fi
+npm --prefix crates/rlab-desktop/ui run build
+CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-desktop
 
+rm -f "$bin_dir/rlab-studio"
 install -Dm755 target/release/rlab "$bin_dir/rlab"
-install -Dm755 target/release/rlab-studio "$bin_dir/rlab-studio"
+install -Dm755 target/release/rlab-desktop "$bin_dir/rlab-desktop"
 install -Dm644 packaging/linux/rlab.desktop "$data_dir/applications/rlab.desktop"
 install -Dm644 assets/brand/rlab.svg "$icon_dir/scalable/apps/rlab.svg"
 for size in "${sizes[@]}"; do
@@ -47,5 +52,5 @@ refresh_desktop
 echo "Installed rlab into $bin_dir."
 case ":$PATH:" in
     *":$bin_dir:"*) ;;
-    *) echo "Add $bin_dir to PATH to run rlab and rlab-studio from a terminal." ;;
+    *) echo "Add $bin_dir to PATH to run rlab and rlab-desktop from a terminal." ;;
 esac
