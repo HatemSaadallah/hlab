@@ -104,6 +104,11 @@ impl Vpn {
                 }),
             VpnClient::Interface => None,
         };
+        self.state_from(by_client)
+    }
+
+    /// Combine what the VPN client said (`None`: it did not say) with the tunnel interface.
+    fn state_from(&self, by_client: Option<VpnState>) -> VpnState {
         let tunnel = self.interface.as_deref().filter(|name| interface_up(name));
         match (by_client, tunnel) {
             (Some(state), _) => state,
@@ -190,7 +195,20 @@ fn globalprotect_gateway() -> Option<Option<String>> {
         .stdin(Stdio::null())
         .output()
         .ok()?;
-    Some(gateway_name(&String::from_utf8_lossy(&output.stdout)))
+    globalprotect_report(&String::from_utf8_lossy(&output.stdout))
+}
+
+/// What `globalprotect show --details` says: `Some(Some(gateway))` when connected,
+/// `Some(None)` when it says it is disconnected, `None` when it says neither. The CLI
+/// refuses to answer while another GlobalProtect CLI session is open ("Unable to establish
+/// a new GlobalProtect connection…"); that must not read as "disconnected".
+fn globalprotect_report(details: &str) -> Option<Option<String>> {
+    if let Some(gateway) = gateway_name(details) {
+        return Some(Some(gateway));
+    }
+    let lower = details.to_lowercase();
+    let disconnected = lower.contains("status: disconnected") || lower.contains("not connected");
+    disconnected.then_some(None)
 }
 
 fn gateway_name(details: &str) -> Option<String> {
@@ -244,7 +262,12 @@ pub fn require(name: &str, target: &Target) -> Result<()> {
         .map_or("with its app".to_string(), |command| {
             format!("with `{}`", command.join(" "))
         });
-    match vpn.state() {
+    let state = vpn.state();
+    // The VPN is only a means to reach the host: when the host answers, never refuse.
+    if matches!(state, VpnState::Connected { .. }) || host_answers(target) {
+        return Ok(());
+    }
+    match state {
         VpnState::Connected { .. } => Ok(()),
         VpnState::Elsewhere { gateway } => Err(Error::Config(format!(
             "{name} needs its VPN, but {} is connected to {gateway}; connect it {how}",
@@ -254,6 +277,22 @@ pub fn require(name: &str, target: &Target) -> Result<()> {
             "{name} needs its VPN, which is not connected; connect it {how}"
         ))),
     }
+}
+
+/// Whether the target's ssh port accepts a connection within a few seconds. Hosts given as
+/// `~/.ssh/config` aliases that do not resolve count as not answering.
+fn host_answers(target: &Target) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let Some(login) = target.host.as_deref() else {
+        return false;
+    };
+    let machine = login.rsplit('@').next().unwrap_or(login);
+    let Ok(mut addresses) = (machine, 22).to_socket_addrs() else {
+        return false;
+    };
+    addresses.any(|address| {
+        TcpStream::connect_timeout(&address, std::time::Duration::from_secs(3)).is_ok()
+    })
 }
 
 #[cfg(test)]
@@ -288,6 +327,10 @@ mod tests {
             Some("vpnstudents.unibocconi.it")
         );
         assert_eq!(gateway_name("GlobalProtect status: Disconnected"), None);
+        assert_eq!(
+            globalprotect_report("GlobalProtect status: Disconnected"),
+            Some(None)
+        );
         let vpn = Vpn {
             client: VpnClient::GlobalProtect,
             portal: Some("vpnstudents.unibocconi.it".into()),
@@ -325,5 +368,37 @@ mod tests {
         .unwrap();
         let err = targets::read_file(&path).unwrap_err().to_string();
         assert!(err.contains("`partition` must be one line"), "{err}");
+    }
+
+    #[test]
+    fn a_busy_globalprotect_cli_is_not_read_as_disconnected() {
+        let busy = "Unable to establish a new GlobalProtect connection as a GlobalProtect connection is already established from this Linux system by the same user or another user.";
+        assert_eq!(globalprotect_report(busy), None);
+        let vpn = Vpn {
+            client: VpnClient::GlobalProtect,
+            interface: Some("lo".into()),
+            ..Vpn::default()
+        };
+        // With the CLI unsure, the tunnel interface decides (`lo` is always up).
+        assert!(matches!(vpn.state_from(None), VpnState::Connected { .. }));
+    }
+}
+
+#[cfg(test)]
+mod live {
+    /// `cargo test -p rlab-core vpn_allows_reachable_targets -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn vpn_allows_reachable_targets() {
+        let path = crate::runs::targets::targets_path();
+        let targets = crate::runs::targets::load(path.as_deref()).unwrap();
+        for (name, target) in targets.iter().filter(|(_, target)| target.vpn.is_some()) {
+            let vpn = target.vpn.as_ref().unwrap();
+            println!(
+                "{name}: state {:?}, require {:?}",
+                vpn.state(),
+                super::require(name, target)
+            );
+        }
     }
 }
