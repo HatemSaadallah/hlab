@@ -20,14 +20,14 @@
   ];
 </script>
 
-<div class="flex h-full min-h-0 flex-col">
-  <div role="tablist" aria-label="Inspector" class="flex shrink-0 items-center gap-1 border-b border-line px-3">
+<div class="flex h-full min-h-0 min-w-0 flex-col">
+  <div role="tablist" aria-label="Inspector" class="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3">
     {#each tabs as tab (tab.id)}
       <button
         type="button"
         role="tab"
         aria-selected={ui.tab === tab.id}
-        class="relative px-2.5 py-2.5 text-[13px] font-medium transition-colors {ui.tab === tab.id ? 'text-text' : 'text-muted hover:text-text'}"
+        class="relative shrink-0 px-2.5 py-2.5 text-[13px] font-medium transition-colors {ui.tab === tab.id ? 'text-text' : 'text-muted hover:text-text'}"
         onclick={() => (ui.tab = tab.id)}
       >
         {tab.label}
@@ -35,7 +35,7 @@
       </button>
     {/each}
   </div>
-  <div role="tabpanel" class="min-h-0 flex-1 overflow-y-auto">
+  <div role="tabpanel" class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
     {#if ui.tab === "playbook"}<Playbook />
     {:else if ui.tab === "timeline"}<Timeline />
     {:else if ui.tab === "runs"}<Runs />

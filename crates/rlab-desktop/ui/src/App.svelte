@@ -19,18 +19,18 @@
   const overview = new Live(() => commands.overview());
 </script>
 
-<div class="grid h-full grid-rows-[44px_auto_1fr_28px] overflow-hidden bg-bg">
+<div class="grid h-full w-full grid-cols-[minmax(0,1fr)] grid-rows-[44px_auto_1fr_28px] overflow-hidden bg-bg">
   <TopBar overview={overview.data} />
-  <div>
+  <div class="min-w-0">
     <ResumeBanner />
     <ErrorBar error={overview.data?.error} />
   </div>
-  <div class="relative flex min-h-0">
+  <div class="relative flex min-h-0 min-w-0 overflow-hidden">
     {#if ui.create !== "closed"}
       <CreateOverlay />
     {:else}
       {#if ui.boardOpen}
-        <aside class="w-[296px] shrink-0 border-r border-line bg-surface"><Board /></aside>
+        <aside class="w-[296px] shrink-0 overflow-hidden border-r border-line bg-surface"><Board /></aside>
       {:else}
         <div class="flex w-9 shrink-0 flex-col items-center border-r border-line bg-surface py-2">
           <button
@@ -44,9 +44,9 @@
           </button>
         </div>
       {/if}
-      <main class="min-w-0 flex-1"><Inspector /></main>
+      <main class="min-w-0 flex-1 overflow-hidden"><Inspector /></main>
       {#if ui.chatOpen}
-        <aside class="w-[min(440px,32%)] shrink-0 border-l border-line bg-surface"><ChatPanel /></aside>
+        <aside class="w-[min(440px,32%)] min-w-0 shrink-0 overflow-hidden border-l border-line bg-surface"><ChatPanel /></aside>
       {:else}
         <div class="flex w-9 shrink-0 flex-col items-center border-l border-line bg-surface py-2">
           <button
@@ -62,7 +62,7 @@
       {/if}
     {/if}
   </div>
-  <footer class="border-t border-line bg-surface"><StatusBar /></footer>
+  <footer class="min-w-0 overflow-hidden border-t border-line bg-surface"><StatusBar /></footer>
 </div>
 
 <QuestionPopup />
