@@ -6,8 +6,10 @@ use std::process::{Command, Stdio};
 
 use crate::error::{Error, Result};
 
+mod records;
 mod remote;
 mod task;
+pub use records::{commit_records, uncommitted_cards};
 pub use remote::{create_github_repo, push, remote_url, set_remote};
 pub use task::{commit_task, task_paths};
 

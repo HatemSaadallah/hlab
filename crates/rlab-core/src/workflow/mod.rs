@@ -3,10 +3,12 @@
 //! step is one) before the card moves on, and records everything in the trace.
 //! Checker steps can never be completed this way: only the checker passes a card.
 
+mod changed_files;
 pub mod claims;
 pub mod code_gate;
 mod reopen;
 
+pub use changed_files::record_changed_files;
 pub use reopen::{Reopened, reopen};
 
 use std::collections::BTreeMap;

@@ -43,7 +43,12 @@ pub fn complete_tool_definition() -> Value {
             "type": "object",
             "properties": {
                 "step": { "type": "string", "description": "Id of the step you finished." },
-                "note": { "type": "string", "description": "One line on what you did." }
+                "note": { "type": "string", "description": "One line on what you did." },
+                "files": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Project-relative paths of files you created or changed in this step by running commands rather than with your file tools: lock files from `uv add`, figures or data a script wrote, downloaded papers. A folder stands for everything in it. They are committed with this substep and shown to the checker."
+                }
             },
             "required": ["step"]
         }
@@ -220,6 +225,29 @@ pub(super) fn complete(context: &Context, params: &Value) -> Value {
         .pointer("/arguments/step")
         .and_then(Value::as_str)
         .unwrap_or_default();
+    let files: Vec<String> = params
+        .pointer("/arguments/files")
+        .and_then(Value::as_array)
+        .map(|files| {
+            files
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|file| file.trim().to_string())
+                .filter(|file| !file.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    match workflow::record_changed_files(root, card, step, &files) {
+        Ok(problems) if !problems.is_empty() => {
+            let listed = problems.join("; ");
+            return tool_text(
+                &format!("Fix the files list and call it again: {listed}."),
+                true,
+            );
+        }
+        Ok(_) => {}
+        Err(err) => return tool_text(&format!("rlab could not record the files: {err}"), true),
+    }
     match workflow::complete_step(root, card, step) {
         Ok(Ok(advanced)) => tool_text(&next_step_brief(root, card, &advanced), false),
         Ok(Err(refusal)) => tool_text(&format!("Step `{step}` is not complete: {refusal}."), true),

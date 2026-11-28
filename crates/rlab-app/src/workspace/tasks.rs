@@ -35,7 +35,7 @@ impl Workspace {
             if record.passed
                 && let Err(err) = crate::autocommit::after_check_passed(&self.root, &card)
             {
-                self.error = Some(format!("Automatic commit of {card} failed: {err}"));
+                self.commit_failed(&card, &err.to_string());
             }
         }
         if changed {
@@ -49,6 +49,7 @@ impl Workspace {
             self.error = Some(format!("Cannot record what is working: {err}"));
         }
         self.refresh_eta(changed);
+        self.catch_up_commits();
         changed
     }
 

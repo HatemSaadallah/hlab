@@ -49,6 +49,14 @@ The card is on step `{current_step}`.
 Commits are the researcher's: never add Co-Authored-By trailers or mention Claude, AI or
 agents in commit messages or pull requests. Commit only when asked.
 
+## Files you change with commands
+rlab sees the files you write with your file tools, but not ones that commands create or
+change: `pyproject.toml` and `uv.lock` after `uv add`, figures or tables a script writes,
+downloaded papers and data. When you call `mcp__rlab__complete_step`, list those in its
+`files` argument (project-relative; a folder stands for everything in it). They are
+committed with your substep and shown to the checker. Leave out large data, model
+checkpoints and anything gitignored.
+
 ## Time estimate
 Tell the researcher how long this substep has left with `mcp__rlab__update_eta` (minutes
 until you finish its last step, runs included): when you start, after each run finishes,

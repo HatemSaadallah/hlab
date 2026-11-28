@@ -1,6 +1,7 @@
 //! Shared project state and background work for studio frontends.
 
 mod backend;
+mod commits;
 mod eta;
 mod reopen;
 mod resume;
@@ -66,6 +67,8 @@ pub struct Workspace {
     saved_sessions: std::collections::HashSet<String>,
     /// The workflow's ETA, kept current on the tick.
     pub eta: EtaState,
+    /// When rlab last looked for done substeps that were never committed.
+    commits_checked_at: Option<std::time::Instant>,
     waker: Waker,
 }
 
@@ -86,6 +89,7 @@ impl Workspace {
             interrupted: Default::default(),
             saved_sessions: Default::default(),
             eta: EtaState::default(),
+            commits_checked_at: None,
             waker,
         };
         workspace.reload();
