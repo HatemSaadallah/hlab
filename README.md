@@ -166,8 +166,8 @@ and the icon into `~/.local/share/icons/hicolor`. rlab then appears in your appl
 **Build dependencies** (Debian and Ubuntu package names, plus Node.js 20+):
 
 ```sh
-sudo apt install build-essential pkg-config libssl-dev libgtk-3-dev \
-  libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
+sudo apt install build-essential pkg-config libssl-dev libdbus-1-dev libwayland-dev \
+  libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
 ```
 
 **At run time** rlab uses the `claude` CLI (signed in with your subscription, or an API key
