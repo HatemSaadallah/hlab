@@ -92,13 +92,33 @@ fn declared_outputs(project: &Project, task_id: &str) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Commit `task_id`'s files with `message`. Returns the new commit's hash, or `None`
-/// when none of its files changed.
-pub fn commit_task(project: &Project, task_id: &str, message: &str) -> Result<Option<String>> {
+/// Files larger than this stay out of automatic commits: model checkpoints and other
+/// run artifacts would bloat the history and can exceed what a remote accepts.
+pub const LARGE_FILE_BYTES: u64 = 20 * 1024 * 1024;
+
+/// What committing a task did.
+#[derive(Debug, Default, PartialEq)]
+pub struct TaskCommit {
+    /// The new commit, or `None` when none of the task's files changed.
+    pub hash: Option<String>,
+    /// Files left out for being larger than [`LARGE_FILE_BYTES`].
+    pub too_large: Vec<String>,
+}
+
+/// Commit `task_id`'s files with `message`, leaving out files over [`LARGE_FILE_BYTES`].
+pub fn commit_task(project: &Project, task_id: &str, message: &str) -> Result<TaskCommit> {
     let root = &project.root;
     let paths = without_ignored(root, task_paths(project, task_id)?)?;
+    let (too_large, paths): (Vec<String>, Vec<String>) = paths
+        .into_iter()
+        .partition(|path| is_large(&root.join(path)));
     let message = without_ai_coauthors(message);
-    super::records::commit_paths(root, &paths, &message)
+    let hash = super::records::commit_paths(root, &paths, &message)?;
+    Ok(TaskCommit { hash, too_large })
+}
+
+fn is_large(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > LARGE_FILE_BYTES)
 }
 
 #[cfg(test)]
@@ -136,7 +156,9 @@ mod tests {
         )
         .unwrap();
         let project = Project::load(root).unwrap();
-        let hash = commit_task(&project, &task, "Finish substep: Write notes").unwrap();
+        let hash = commit_task(&project, &task, "Finish substep: Write notes")
+            .unwrap()
+            .hash;
         assert!(hash.is_some());
         let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap();
         assert!(committed.contains("notes.md"));
@@ -144,11 +166,39 @@ mod tests {
     }
 
     #[test]
+    fn a_checkpoint_the_task_wrote_stays_out_of_its_commit() {
+        let (dir, task) = project_with_task();
+        let root = dir.path();
+        std::fs::write(root.join("notes.md"), "mine").unwrap();
+        let checkpoint = std::fs::File::create(root.join("model.pt")).unwrap();
+        checkpoint.set_len(LARGE_FILE_BYTES + 1).unwrap();
+        let project = Project::load(root).unwrap();
+        for file in ["notes.md", "model.pt"] {
+            let produced = TraceKind::FileProduced {
+                path: root.join(file).to_string_lossy().into_owned(),
+                sha256: String::new(),
+            };
+            trace::append(
+                &project.trace_path(&task),
+                &TraceEvent::now(&task, "work", produced),
+            )
+            .unwrap();
+        }
+        let project = Project::load(root).unwrap();
+        let commit = commit_task(&project, &task, "Finish substep").unwrap();
+        assert!(commit.hash.is_some());
+        assert_eq!(commit.too_large, vec!["model.pt".to_string()]);
+        let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap();
+        assert!(committed.contains("notes.md"));
+        assert!(!committed.contains("model.pt"));
+    }
+
+    #[test]
     fn nothing_changed_means_no_commit() {
         let (dir, task) = project_with_task();
         let project = Project::load(dir.path()).unwrap();
         commit_task(&project, &task, "first").unwrap();
-        assert_eq!(commit_task(&project, &task, "again").unwrap(), None);
+        assert_eq!(commit_task(&project, &task, "again").unwrap().hash, None);
     }
 
     #[test]
@@ -168,6 +218,7 @@ mod tests {
         assert!(
             commit_task(&project, &task, "Finish substep")
                 .unwrap()
+                .hash
                 .is_some()
         );
         let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap();

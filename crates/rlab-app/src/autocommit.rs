@@ -58,11 +58,24 @@ fn commit_done(root: &Path, task: &str) -> rlab_core::Result<()> {
         .card(task)
         .map_or(task, |card| card.meta.title.as_str());
     let message = format!("Finish substep: {title}\n\nTask {task} passed its independent check.");
-    if let Some(hash) = git::commit_task(&project, task, &message)? {
+    let commit = git::commit_task(&project, task, &message)?;
+    if let Some(hash) = &commit.hash {
         decisions::event(
             root,
             Some(task),
             &format!("Committed the substep's work as {hash}"),
+        )?;
+    }
+    if !commit.too_large.is_empty() {
+        let limit_mb = git::LARGE_FILE_BYTES / (1024 * 1024);
+        decisions::event(
+            root,
+            Some(task),
+            &format!(
+                "Left {} file(s) over {limit_mb} MB out of the commit (add them to .gitignore or commit them yourself): {}",
+                commit.too_large.len(),
+                commit.too_large.join(", ")
+            ),
         )?;
     }
     Ok(())

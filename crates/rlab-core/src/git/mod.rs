@@ -14,7 +14,7 @@ mod task;
 pub use changed::changed_since;
 pub use records::{commit_records, uncommitted_cards};
 pub use remote::{create_github_repo, fetch, pull, push, remote_url, set_remote, sync};
-pub use task::{commit_task, task_paths};
+pub use task::{LARGE_FILE_BYTES, TaskCommit, commit_task, task_paths};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
