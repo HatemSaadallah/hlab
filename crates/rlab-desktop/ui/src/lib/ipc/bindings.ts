@@ -15,6 +15,43 @@ export const commands = {
 	openProject: (root: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_project", { root }, options)),
 	/**  Clear the error shown across the top of the window. */
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
+	gitOverview: (options?: InvokeOptions) => typedError<GitOverview, string>(__TAURI_INVOKE("git_overview", undefined, options)),
+	/**  One changed file's diff. */
+	gitDiff: (path: string, options?: InvokeOptions) => typedError<DiffView, string>(__TAURI_INVOKE("git_diff", { path }, options)),
+	gitInit: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_init", undefined, options)),
+	gitStage: (paths: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("git_stage", { paths }, options)),
+	gitUnstage: (paths: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("git_unstage", { paths }, options)),
+	/**  Throw away a file's changes, or delete it when it is new. The screen asks first. */
+	gitDiscard: (path: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_discard", { path }, options)),
+	/**  Commit what is staged (or everything when nothing is), then sync when asked. */
+	gitCommit: (message: string, sync: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_commit", { message, sync }, options)),
+	/**  Hand the commit to the project lead, which reads the diff and writes the messages. */
+	gitAskLeadToCommit: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_ask_lead_to_commit", undefined, options)),
+	gitSync: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_sync", undefined, options)),
+	gitPull: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_pull", undefined, options)),
+	gitPush: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_push", undefined, options)),
+	gitFetch: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_fetch", undefined, options)),
+	/**  Point `origin` at another URL. */
+	gitChangeRemote: (url: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_change_remote", { url }, options)),
+	/**  Connect a project that has no remote to an existing repository. */
+	gitConnect: (url: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_connect", { url }, options)),
+	gitRemoveRemote: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_remove_remote", undefined, options)),
+	/**  The researcher's most recently updated GitHub repositories. */
+	gitRepositories: (options?: InvokeOptions) => typedError<RepoChoice[], string>(__TAURI_INVOKE("git_repositories", undefined, options)),
+	/**  Why GitHub would refuse this name for a new repository, if it would. */
+	gitCheckRepoName: (name: string, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("git_check_repo_name", { name }, options)),
+	/**  Create a GitHub repository, make it `origin` and push. */
+	gitPublish: (name: string, public: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_publish", { name, public }, options)),
+	gitSaveAutomation: (autoCommit: boolean, autoPush: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_save_automation", { autoCommit, autoPush }, options)),
+	/**  Who is signed in to GitHub, read once and kept; `refresh` reads it again. */
+	gitAccount: (refresh: boolean, options?: InvokeOptions) => typedError<AccountView, string>(__TAURI_INVOKE("git_account", { refresh }, options)),
+	/**
+	 *  Start signing in with the browser: returns the one-time code for the researcher to
+	 *  enter, and waits in the background until they have.
+	 */
+	gitStartSignIn: (options?: InvokeOptions) => typedError<SignInCode, string>(__TAURI_INVOKE("git_start_sign_in", undefined, options)),
+	gitCancelSignIn: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("git_cancel_sign_in", undefined, options)),
+	gitSignOut: (login: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_sign_out", { login }, options)),
 };
 
 /** Events */
@@ -23,6 +60,32 @@ export const events = {
 };
 
 /* Types */
+/**  The outcome of the last sign-in, for the account card. */
+export type AccountNotice = {
+	text: string,
+	ok: boolean,
+};
+
+export type AccountStatus = 
+/**  The GitHub CLI is not installed. */
+{ kind: "no-cli" } | { kind: "signed-out" } | { kind: "signed-in"; login: string } | 
+/**  `gh` could not be asked. */
+{ kind: "unknown"; error: string };
+
+export type AccountView = {
+	status: AccountStatus,
+	/**  Starting gh's sign-in, before it has given a code. */
+	starting: boolean,
+	/**  A sign-in waiting for the researcher to enter this code. */
+	signIn: SignInCode | null,
+	notice: AccountNotice | null,
+};
+
+export type Busy = {
+	action: GitAction,
+	label: string,
+};
+
 export type CardProgress = {
 	done: number,
 	total: number,
@@ -43,9 +106,72 @@ export type CardRow = {
 
 export type CardStatus = "plan" | "implement" | "check" | "done" | "stale" | "blocked" | "needs-you" | "abandoned";
 
+export type ChangeKind = "untracked" | "added" | "deleted" | "renamed" | "modified";
+
+export type ChangeRow = {
+	path: string,
+	file: string,
+	folder: string,
+	kind: ChangeKind,
+	staged: boolean,
+	/**  Some changes are staged and the file was changed again since. */
+	partlyStaged: boolean,
+};
+
 /**  Sent to the window whenever the workspace may have changed. */
 export type Changed = {
 	revision: number,
+};
+
+export type CommitRow = {
+	hash: string,
+	subject: string,
+	author: string,
+	/**  Unix seconds. */
+	time: number | null,
+};
+
+/**
+ *  What the Commit button commits: what is staged, or everything when nothing is (as VS
+ *  Code does).
+ */
+export type CommitScope = { kind: "nothing" } | { kind: "staged"; files: number } | { kind: "everything"; files: number };
+
+export type DiffLine = {
+	kind: DiffLineKind,
+	text: string,
+	oldLine: number | null,
+	newLine: number | null,
+};
+
+export type DiffLineKind = 
+/**  `@@ -12,4 +12,6 @@ def train():` */
+"hunk" | "added" | "removed" | "context" | 
+/**  "Staged" / "Not staged yet" when a file has both. */
+"section" | 
+/**  `\ No newline at end of file`, "Binary files differ", a mode change. */
+"note";
+
+export type DiffNotice = { kind: "binary" } | { kind: "too-large"; bytes: number | null };
+
+export type DiffView = {
+	path: string,
+	lines: DiffLine[],
+	added: number,
+	removed: number,
+	/**  Lines left out after the first few thousand. */
+	cut: number,
+	notice: DiffNotice | null,
+};
+
+export type GitAction = "init" | "stage" | "unstage" | "discard" | "commit" | "commit-and-sync" | "sync" | "pull" | "push" | "fetch" | "set-remote" | "remove-remote" | "publish" | "save-automation" | "sign-out";
+
+export type GitOverview = {
+	isRepo: boolean,
+	/**  The network or git action running now; every git button waits for it. */
+	busy: Busy | null,
+	/**  `None` when the folder is not in a repository. */
+	repo: RepoView | null,
 };
 
 export type Overview = {
@@ -56,6 +182,46 @@ export type Overview = {
 	error: string | null,
 	cards: CardRow[],
 	selectedCard: string | null,
+};
+
+export type RemoteView = {
+	url: string,
+	/**  `owner/name` for a GitHub remote. */
+	slug: string | null,
+	/**  The repository's page on GitHub. */
+	webUrl: string | null,
+};
+
+export type RepoChoice = {
+	nameWithOwner: string,
+	isPrivate: boolean,
+	/**  What the project's `origin` is set to when this one is picked. */
+	remoteUrl: string,
+};
+
+export type RepoView = {
+	branch: string,
+	/**  The remote branch this one follows; `None` until it is published. */
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	remote: RemoteView | null,
+	/**  What is not in sync, in words; `None` when everything is. */
+	syncNote: string | null,
+	work: ChangeRow[],
+	records: ChangeRow[],
+	commit: CommitScope,
+	recent: CommitRow[],
+	autoCommit: boolean,
+	autoPush: boolean,
+	/**  The name offered when publishing to GitHub. */
+	suggestedName: string,
+};
+
+export type SignInCode = {
+	code: string,
+	/**  Where the code is entered. */
+	deviceUrl: string,
 };
 
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
