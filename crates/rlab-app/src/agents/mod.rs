@@ -3,7 +3,8 @@
 
 mod backend_switch;
 pub mod backends;
-pub mod lead;
+pub mod held;
+mod lead;
 pub mod live;
 pub mod questions;
 mod session_commands;
@@ -131,6 +132,8 @@ pub struct Agents {
     pub binaries: AgentBinaries,
     /// The usage-limit fallback and the backend each agent last ran on.
     pub backends: BackendState,
+    /// Substeps stopped on purpose; rlab does not start them by itself.
+    pub held: held::Held,
 }
 
 impl Agents {
@@ -156,6 +159,34 @@ impl Agents {
             .any(|live| live.limit_hit && live.snooze_until.is_none())
     }
 
+    /// Stop holds a substep; an explicit start releases it.
+    fn update_hold(
+        &mut self,
+        root: &Path,
+        card_id: &str,
+        command: &AgentCommand,
+    ) -> Option<String> {
+        let result = match command {
+            AgentCommand::Stop => self.held.hold(root, card_id),
+            AgentCommand::Start | AgentCommand::StartWith(_) | AgentCommand::Continue => {
+                self.held.release(root, card_id)
+            }
+            _ => Ok(()),
+        };
+        result
+            .err()
+            .map(|err| format!("Cannot record whether {card_id} is on hold: {err}"))
+    }
+
+    /// Release a hold for a start the researcher or the lead asked for by other means
+    /// (resuming interrupted work, the lead messaging a stopped substep).
+    pub fn release_hold(&mut self, root: &Path, card_id: &str) -> Option<String> {
+        self.held
+            .release(root, card_id)
+            .err()
+            .map(|err| format!("Cannot record whether {card_id} is on hold: {err}"))
+    }
+
     pub fn is_queued(&self, card_id: &str) -> bool {
         self.queue.iter().any(|queued| queued == card_id)
     }
@@ -173,6 +204,13 @@ impl Agents {
         card_id: &str,
         command: AgentCommand,
     ) -> Option<String> {
+        if let Some(error) = self.update_hold(ctx.root, card_id, &command) {
+            return Some(error);
+        }
+        if self.held.contains(card_id) && matches!(command, AgentCommand::StartAutomatic { .. }) {
+            // rlab's own follow-ups (e.g. check findings) wait for an explicit start.
+            return None;
+        }
         match command {
             AgentCommand::Start => self.request_start(ctx, card_id),
             AgentCommand::StartWith(prompt) => {

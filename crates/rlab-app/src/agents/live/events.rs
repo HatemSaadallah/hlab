@@ -288,9 +288,7 @@ impl LiveSession {
         let has_conversation = trace.iter().any(|event| {
             matches!(
                 event.kind,
-                TraceKind::Message { .. }
-                    | TraceKind::ToolCall { .. }
-                    | TraceKind::Question { .. }
+                TraceKind::Message { .. } | TraceKind::ToolCall { .. } | TraceKind::Question { .. }
             )
         });
         if !has_conversation {
@@ -326,10 +324,12 @@ impl LiveSession {
                     text: text.clone(),
                     answer: answer.clone().unwrap_or_default(),
                 },
-                TraceKind::StepEntered if event.step != crate::agents::LEAD_ID => ChatItem::Notice {
-                    text: format!("Step {}", event.step),
-                    error: false,
-                },
+                TraceKind::StepEntered if event.step != crate::agents::LEAD_ID => {
+                    ChatItem::Notice {
+                        text: format!("Step {}", event.step),
+                        error: false,
+                    }
+                }
                 _ => continue,
             };
             history.push(item);

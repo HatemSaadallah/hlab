@@ -135,14 +135,16 @@ impl Agents {
                             &shown,
                         );
                     }
-                } else if let Some(error) = self.apply(
-                    ctx,
-                    &task,
-                    AgentCommand::StartAutomatic {
-                        message: format!("Message from the project lead: {message}"),
-                        shown: format!("From the lead: {message}"),
-                    },
-                ) {
+                } else if let Some(error) = self.release_hold(ctx.root, &task).or_else(|| {
+                    self.apply(
+                        ctx,
+                        &task,
+                        AgentCommand::StartAutomatic {
+                            message: format!("Message from the project lead: {message}"),
+                            shown: format!("From the lead: {message}"),
+                        },
+                    )
+                }) {
                     return format!("Could not start “{title}”: {error}");
                 }
                 (
@@ -150,7 +152,10 @@ impl Agents {
                     format!("Told “{title}”: {message}"),
                 )
             }
-            LeadAction::Start { .. } => match self.request_start(ctx, &task) {
+            LeadAction::Start { .. } => match self
+                .release_hold(ctx.root, &task)
+                .or_else(|| self.request_start(ctx, &task))
+            {
                 Some(error) => return format!("Could not start “{title}”: {error}"),
                 None if self.is_queued(&task) => (
                     format!("“{title}” is queued for a free session slot."),

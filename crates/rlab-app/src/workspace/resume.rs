@@ -21,10 +21,18 @@ impl Workspace {
     /// started stay on the list.
     pub fn resume_interrupted(&mut self, cards: &[String]) {
         for card in cards {
+            self.release_hold(card);
             self.command(card, resume_after_close());
         }
         let started = self.started_or_queued(cards);
         self.interrupted.settle(&started);
+    }
+
+    /// The researcher asked for this substep to work again.
+    fn release_hold(&mut self, card: &str) {
+        if let Some(error) = self.agents.release_hold(&self.root, card) {
+            self.error = Some(error);
+        }
     }
 
     /// Forget the interrupted work without resuming it.
@@ -76,6 +84,7 @@ impl Workspace {
             }
             let interrupted = self.interrupted.pending.contains(&card);
             let command = if interrupted {
+                self.release_hold(&card);
                 resume_after_close()
             } else {
                 AgentCommand::Continue

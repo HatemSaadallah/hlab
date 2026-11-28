@@ -45,6 +45,13 @@ impl Workspace {
         changed |= self.free_slots();
         self.run_checks();
         self.start_ready_workflow_tasks();
+        // A substep stopped on purpose (by the researcher or the lead) is held: it is no
+        // longer offered for resuming after a restart.
+        let stopped: Vec<String> = (self.interrupted.pending.iter())
+            .filter(|card| self.agents.held.contains(card))
+            .cloned()
+            .collect();
+        self.interrupted.settle(&stopped);
         let working = self.agents.working_cards();
         if let Err(err) = self.interrupted.track(&self.root, working) {
             self.error = Some(format!("Cannot record what is working: {err}"));
@@ -157,6 +164,7 @@ impl Workspace {
                 }) && !self.agents.live.contains_key(*card_id)
                     && !self.agents.is_queued(card_id)
                     && !self.interrupted.pending.iter().any(|p| p == card_id)
+                    && !self.agents.held.contains(card_id)
             })
             .map(str::to_string)
             .collect()

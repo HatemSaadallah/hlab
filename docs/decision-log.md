@@ -289,6 +289,15 @@ changes; distinguish confirmed requirements from assumptions.
   arguments. `qos` is a field (it was previously written into `partition`, which made
   the cluster reader find no nodes).
 
+- **A stopped substep stays stopped (2026-11-29).** Stopping a substep, by the
+  researcher or the lead, puts it on hold (`.rlab/state/held.json`). rlab no longer starts
+  it by itself, neither as a ready substep nor for its own follow-ups (check findings), and
+  it is no longer offered for resuming after a restart. Only an explicit start releases
+  it: Start, Continue, a message, the lead starting or messaging it, or resuming it. Before,
+  nothing recorded the stop, and the record of what was working froze while an earlier
+  resume offer was unanswered, so stopped substeps were offered again after a restart
+  (seen with r0012 to r0014 on 2026-11-28).
+
 ## Provisional assumptions
 
 - **One active workflow per project.** A new workflow is blocked until the current

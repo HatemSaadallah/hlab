@@ -353,3 +353,25 @@ fn a_saved_claude_conversation_that_does_not_exist_starts_again_fresh() {
     assert_ne!(live.config.session_id, "dead-id".to_string());
     assert_eq!(registry::claude_session(&fx.root(), "e1").unwrap(), None);
 }
+
+#[test]
+fn a_stopped_substep_stays_stopped_until_someone_starts_it() {
+    let mut fx = Fixture::new(&[("e1", "plan")], 2);
+    fx.apply("e1", AgentCommand::Start);
+    fx.pump();
+    fx.apply("e1", AgentCommand::Stop);
+    assert!(!fx.live("e1").running());
+    // rlab's own follow-ups (check findings, a run that ended) do not wake it...
+    let automatic = AgentCommand::StartAutomatic {
+        message: "Checker failed the card.".into(),
+        shown: "Checker failed the card.".into(),
+    };
+    assert_eq!(fx.apply("e1", automatic), None);
+    assert!(!fx.live("e1").running());
+    // ...and the hold outlives this run of rlab.
+    assert!(super::held::Held::load(&fx.root()).unwrap().contains("e1"));
+    // An explicit start does, and releases the hold.
+    fx.apply("e1", AgentCommand::Start);
+    assert!(fx.live("e1").running());
+    assert!(!super::held::Held::load(&fx.root()).unwrap().contains("e1"));
+}

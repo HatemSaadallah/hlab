@@ -33,18 +33,18 @@ impl Interrupted {
         })
     }
 
-    /// Record the agents working now. While a decision on earlier work is pending the
-    /// record is kept as it is.
-    pub fn track(&mut self, root: &Path, mut working: Vec<String>) -> rlab_core::Result<()> {
-        if !self.pending.is_empty() {
+    /// Record the agents working now, plus the earlier work still waiting for the
+    /// researcher's decision, so closing rlab twice loses nothing and an agent stopped
+    /// since is no longer offered.
+    pub fn track(&mut self, root: &Path, working: Vec<String>) -> rlab_core::Result<()> {
+        let mut record: Vec<String> = self.pending.iter().cloned().chain(working).collect();
+        record.sort();
+        record.dedup();
+        if record == self.saved {
             return Ok(());
         }
-        working.sort();
-        if working == self.saved {
-            return Ok(());
-        }
-        fs::write_json(&path(root), &working)?;
-        self.saved = working;
+        fs::write_json(&path(root), &record)?;
+        self.saved = record;
         Ok(())
     }
 
@@ -69,6 +69,26 @@ mod tests {
         assert_eq!(
             reopened.pending,
             vec!["r0002".to_string(), "r0003".to_string()]
+        );
+    }
+
+    #[test]
+    fn an_agent_stopped_after_a_restart_is_no_longer_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        Interrupted::load(dir.path())
+            .unwrap()
+            .track(dir.path(), vec!["r0002".into()])
+            .unwrap();
+        let mut reopened = Interrupted::load(dir.path()).unwrap();
+        reopened
+            .track(dir.path(), vec!["r0002".into(), "r0013".into()])
+            .unwrap();
+        // r0013 is stopped on purpose while r0002 still waits for a decision.
+        reopened.settle(&["r0013".to_string()]);
+        reopened.track(dir.path(), Vec::new()).unwrap();
+        assert_eq!(
+            Interrupted::load(dir.path()).unwrap().pending,
+            vec!["r0002".to_string()]
         );
     }
 

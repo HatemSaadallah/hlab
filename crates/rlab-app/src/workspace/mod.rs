@@ -107,6 +107,12 @@ impl Workspace {
                 Ok(interrupted) => workspace.interrupted = interrupted,
                 Err(err) => workspace.error = Some(format!("Cannot read what was working: {err}")),
             }
+            match crate::agents::held::Held::load(root) {
+                Ok(held) => workspace.agents.held = held,
+                Err(err) => {
+                    workspace.error = Some(format!("Cannot read which substeps are on hold: {err}"))
+                }
+            }
             match crate::agents::backends::BackendState::load(root) {
                 Ok(backends) => workspace.agents.backends = backends,
                 Err(err) => {
