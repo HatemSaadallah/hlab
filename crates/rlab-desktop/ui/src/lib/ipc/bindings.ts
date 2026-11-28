@@ -15,6 +15,24 @@ export const commands = {
 	openProject: (root: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_project", { root }, options)),
 	/**  Clear the error shown across the top of the window. */
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
+	/**  The selected card's events in plain language, grouped by step, newest first. */
+	timeline: (filter: TimelineFilter, options?: InvokeOptions) => typedError<TimelineView, string>(__TAURI_INVOKE("timeline", { filter }, options)),
+	/**  The latest key events of one playbook step. */
+	stepEvents: (cardId: string, stepId: string, options?: InvokeOptions) => typedError<StepEventsView, string>(__TAURI_INVOKE("step_events", { cardId, stepId }, options)),
+	/**  The selected card's runs, newest first, with their measurements. */
+	cardRuns: (options?: InvokeOptions) => typedError<RunsView, string>(__TAURI_INVOKE("card_runs", undefined, options)),
+	/**  Every series of one run that was logged more than once, ready to plot. */
+	runCharts: (cardId: string, run: string, options?: InvokeOptions) => typedError<RunCharts, string>(__TAURI_INVOKE("run_charts", { cardId, run }, options)),
+	/**  Show a run's folder in the file manager. */
+	openRunFolder: (cardId: string, run: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_run_folder", { cardId, run }, options)),
+	/**  The selected card's gates and its latest independent check. */
+	cardReview: (options?: InvokeOptions) => typedError<ReviewView, string>(__TAURI_INVOKE("card_review", undefined, options)),
+	/**  Start the independent check of a card that is waiting for it. */
+	startReviewCheck: (cardId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("start_review_check", { cardId }, options)),
+	/**  The project's decision log under one filter, narrowed to entries mentioning `query`. */
+	decisionLog: (filter: DecisionFilter, query: string, options?: InvokeOptions) => typedError<DecisionLogView, string>(__TAURI_INVOKE("decision_log", { filter, query }, options)),
+	/**  Open `research/decision-log.md` in the researcher's editor. */
+	openDecisionLog: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_decision_log", undefined, options)),
 };
 
 /** Events */
@@ -23,6 +41,13 @@ export const events = {
 };
 
 /* Types */
+/**  One file or command inside a folded burst. */
+export type BurstItem = {
+	text: string,
+	at: number | null,
+	hint: string | null,
+};
+
 export type CardProgress = {
 	done: number,
 	total: number,
@@ -48,6 +73,153 @@ export type Changed = {
 	revision: number,
 };
 
+export type ChartLine = {
+	label: string,
+	values: (number | null)[],
+};
+
+export type CheckerView = {
+	checker: string,
+	passed: boolean,
+	summary: string,
+	findings: FindingView[],
+};
+
+export type DecisionChip = {
+	filter: DecisionFilter,
+	label: string,
+	count: number,
+};
+
+export type DecisionDay = {
+	/**  "2026-11-27", as written in the log. */
+	day: string,
+	entries: DecisionEntry[],
+};
+
+export type DecisionEntry = {
+	id: string,
+	/**  "18:49", as written in the log. */
+	time: string,
+	author: LogAuthor,
+	task: string | null,
+	taskTitle: string | null,
+	what: string,
+	why: string | null,
+};
+
+export type DecisionFilter = "everything" | "decisions" | "your-choices" | "checks";
+
+export type DecisionLogView = {
+	/**  Relative to the project. */
+	path: string,
+	exists: boolean,
+	filter: DecisionFilter,
+	filters: DecisionChip[],
+	/**  Newest day first, newest entry first. */
+	days: DecisionDay[],
+	shown: number,
+	total: number,
+};
+
+/**  One labelled fact shown when an event is opened. */
+export type EventFact = {
+	label: string,
+	value: string,
+	mono: boolean,
+	tone: EventTone | null,
+};
+
+export type EventKind = "step" | "check" | "gate" | "run" | "agent" | 
+/**  The researcher: a question to them, their answer or message. */
+"you" | "decision" | "files" | "commands" | "reads" | "estimate" | "tool" | "blocked";
+
+export type EventLine = {
+	/**  Stable across refreshes: the first trace event the line stands for. */
+	id: string,
+	kind: EventKind,
+	tone: EventTone,
+	title: string,
+	detail: string | null,
+	detailMono: boolean,
+	/**  When it happened (the last item, for a burst). */
+	at: number | null,
+	/**  When a burst began. */
+	from: number | null,
+	/**  The files or commands of a folded burst, oldest first; empty otherwise. */
+	items: BurstItem[],
+	facts: EventFact[],
+};
+
+export type EventTone = "neutral" | "accent" | "agent" | "success" | "warning" | "danger" | "info";
+
+export type FilterChip = {
+	filter: TimelineFilter,
+	label: string,
+	/**  Lines the filter shows. */
+	count: number,
+};
+
+export type FindingSeverity = "blocker" | "major" | "minor";
+
+export type FindingView = {
+	severity: FindingSeverity,
+	file: string,
+	line: number | null,
+	message: string,
+	fix: string | null,
+};
+
+export type GateRow = {
+	id: string,
+	/**  "Run produced". */
+	title: string,
+	/**  What passing it means. */
+	meaning: string,
+	status: GateStatus,
+	/**  The attempt or check number that failed it. */
+	failedAt: number | null,
+};
+
+export type GateStatus = "pending" | "passed" | "failed" | "skipped";
+
+export type LayerRow = {
+	name: string,
+	/**  One per column of the table; `None` where this metric has no such layer. */
+	cells: (MetricCell | null)[],
+};
+
+export type LayerTable = {
+	/**  `l1` … `l8`. */
+	columns: string[],
+	rows: LayerRow[],
+};
+
+export type LogAuthor = "you" | "lead" | "agent" | "rlab";
+
+export type MetricCell = {
+	text: string,
+	/**  "min 0.12 · max 0.31 · 4 samples", when logged more than once. */
+	hint: string | null,
+};
+
+export type MetricChart = {
+	id: string,
+	group: string,
+	title: string,
+	/**  "step", or "sample" when steps restart within the file. */
+	xLabel: string,
+	x: (number | null)[],
+	lines: ChartLine[],
+};
+
+export type MetricGroup = {
+	id: string,
+	title: string,
+	layered: LayerTable[],
+	scalars: ScalarRow[],
+};
+
 export type Overview = {
 	root: string,
 	/**  The project folder's name. */
@@ -58,7 +230,123 @@ export type Overview = {
 	selectedCard: string | null,
 };
 
+export type ReviewView = {
+	/**  `None` when no card is selected. */
+	cardId: string | null,
+	cardTitle: string,
+	status: CardStatus | null,
+	gates: GateRow[],
+	checking: boolean,
+	/**  The card waits for its independent check and none is running. */
+	canStart: boolean,
+	lastError: string | null,
+	verdict: VerdictView | null,
+	verdictError: string | null,
+};
+
+export type RunCard = {
+	run: string,
+	/**  "Full run", "Smoke run". */
+	kind: string,
+	target: string,
+	/**  The researcher's own name for the connection ("Nour's HPC"). */
+	targetLabel: string | null,
+	/**  "Slurm cluster", "This computer", … */
+	targetKind: string | null,
+	status: RunStatus,
+	/**  "Running", "Succeeded", "Failed (exit 2)". */
+	statusLabel: string,
+	started: number | null,
+	ended: number | null,
+	jobId: string | null,
+	/**  "5a56541 with uncommitted changes". */
+	codeVersion: string | null,
+	gpu: string | null,
+	epoch: number | null,
+	/**  Relative to the project. */
+	folder: string,
+	metrics: MetricGroup[],
+	/**  Rows in metrics.jsonl. */
+	metricRows: number,
+	/**  Whether anything was logged more than once, so there is something to plot. */
+	chartable: boolean,
+	metricsError: string | null,
+};
+
+export type RunCharts = {
+	run: string,
+	charts: MetricChart[],
+};
+
+export type RunStatus = "running" | "succeeded" | "failed";
+
+export type RunsView = {
+	/**  `None` when no card is selected. */
+	cardId: string | null,
+	cardTitle: string,
+	/**  Newest first. */
+	runs: RunCard[],
+	/**  The connections file could not be read, so runs show the bare target names. */
+	targetsError: string | null,
+};
+
+export type ScalarRow = {
+	name: string,
+	last: string,
+	/**  Left out when there is a single sample. */
+	min: string | null,
+	max: string | null,
+	samples: number,
+};
+
+export type StepEventsView = {
+	/**  The latest key events of the step, newest first. */
+	lines: EventLine[],
+	/**  Key events not shown. */
+	more: number,
+};
+
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
+
+export type TimelineFilter = 
+/**  Milestones, messages and folded summaries of commands and files. */
+"key" | "messages" | "commands" | "files" | "everything";
+
+export type TimelineSection = {
+	id: string,
+	step: string,
+	title: string,
+	/**  2 for the second time the card went through this step, and so on. */
+	round: number,
+	from: number | null,
+	to: number | null,
+	/**  Newest first. */
+	lines: EventLine[],
+};
+
+export type TimelineView = {
+	/**  `None` when no card is selected. */
+	cardId: string | null,
+	cardTitle: string,
+	filter: TimelineFilter,
+	filters: FilterChip[],
+	sections: TimelineSection[],
+	/**  Recorded events, before filtering and folding. */
+	events: number,
+};
+
+export type VerdictView = {
+	number: number,
+	passed: boolean,
+	/**  "Independent check #1 failed — 2 findings". */
+	title: string,
+	checkers: CheckerView[],
+	blockers: number,
+	majors: number,
+	minors: number,
+	/**  Files the check reviewed. */
+	reviewed: string[],
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
