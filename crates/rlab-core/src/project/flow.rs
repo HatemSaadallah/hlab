@@ -71,13 +71,15 @@ fn node_state(
     }
 }
 
-/// Whether the most recent gate or verdict recorded for a step failed.
+/// Whether a gate or verdict failed during the current visit to a step.
+/// Stops at `StepEntered` so a previous failed check does not paint a fresh retry as failed.
 fn last_check_failed(trace: &[TraceEvent], events: &[usize]) -> bool {
     events
         .iter()
         .rev()
         .find_map(|&index| match trace[index].kind {
             TraceKind::Gate { passed, .. } | TraceKind::Verdict { passed, .. } => Some(!passed),
+            TraceKind::StepEntered => Some(false),
             _ => None,
         })
         .unwrap_or(false)
@@ -145,6 +147,28 @@ mod tests {
         let prereg = playbook.step_index("prereg").unwrap();
         assert_eq!(nodes[prereg].state, NodeState::Failed);
         assert_eq!(nodes[prereg].events, vec![0]);
+    }
+
+    #[test]
+    fn reentering_a_step_clears_a_previous_failed_verdict() {
+        let playbook = Playbook::bundled("experiment").unwrap();
+        let step_id = playbook.steps.last().unwrap().id.clone();
+        let trace = vec![
+            TraceEvent::now("e0001", &step_id, TraceKind::StepEntered),
+            TraceEvent::now(
+                "e0001",
+                &step_id,
+                TraceKind::Verdict {
+                    number: 1,
+                    passed: false,
+                    summary: "1 major finding".into(),
+                },
+            ),
+            TraceEvent::now("e0001", &step_id, TraceKind::StepEntered),
+        ];
+        let nodes = build(&playbook, &card(&step_id, Status::Check), &trace);
+        let idx = playbook.step_index(&step_id).unwrap();
+        assert_eq!(nodes[idx].state, NodeState::Active);
     }
 
     #[test]
