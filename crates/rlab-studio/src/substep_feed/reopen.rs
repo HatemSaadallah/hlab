@@ -6,8 +6,7 @@ use gpui_kit::component::button::*;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::*;
 use gpui_kit::*;
-use rlab_app::agents::live::LiveSession;
-use rlab_core::types::{Gate, GateState, Status};
+use rlab_core::types::Status;
 
 use crate::Studio;
 
@@ -15,57 +14,6 @@ impl Studio {
     pub(super) fn card_status(&self, task: &str) -> Option<Status> {
         let project = self.workspace.project.as_ref()?;
         Some(project.card(task)?.meta.status)
-    }
-
-    /// A done substep says so (and whether it was checked) instead of "Stopped".
-    pub(super) fn substep_status_card(
-        &self,
-        task: &str,
-        state: &rlab_app::agents::state::AgentState,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let running = self
-            .workspace
-            .agents
-            .live
-            .get(task)
-            .is_some_and(LiveSession::running);
-        let card = self
-            .workspace
-            .project
-            .as_ref()
-            .and_then(|project| project.card(task));
-        let Some(card) = card.filter(|card| card.meta.status == Status::Done && !running) else {
-            return crate::activity::status_card(state, "Its agent", cx);
-        };
-        let theme = cx.theme();
-        let hint = if card.meta.gates.get(&Gate::G4) == Some(&GateState::Skipped) {
-            "Marked done without its independent check. Reopen it to change the work."
-        } else {
-            "Passed its independent check. Reopen it to change the work; it will be checked again."
-        };
-        div()
-            .v_flex()
-            .gap_2()
-            .p_3()
-            .rounded_lg()
-            .border_1()
-            .border_color(theme.success.opacity(0.45))
-            .bg(theme.success.opacity(0.08))
-            .child(
-                div()
-                    .h_flex()
-                    .gap_2()
-                    .items_center()
-                    .child(div().size(px(8.)).rounded_full().bg(theme.success))
-                    .child(div().font_semibold().child("Done")),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(hint),
-            )
     }
 
     pub(super) fn reopen_button(

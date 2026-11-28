@@ -287,3 +287,69 @@ fn the_project_default_backend_changes_without_touching_overrides() {
     assert_eq!(settings.runs_on, AgentBackend::Codex);
     assert_eq!(settings.backend_for("e0001-a"), AgentBackend::Agy);
 }
+
+/// A workspace with one card at `status` whose agent is a stand-in that takes messages
+/// and never answers, started and between turns.
+#[cfg(unix)]
+fn workspace_with_idle_agent(status: &str) -> (tempfile::TempDir, Workspace) {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    for dir in [".rlab/cards", ".rlab/generated", "bin"] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    // A checker that does nothing, so a card in review never starts a real one.
+    let config = "[agents]\nmax_sessions = 2\n[check]\ncheckers = [\"none\"]\n[checkers.none]\nbackend = \"command\"\ncommand = [\"false\"]\n";
+    fs::write(root.join(".rlab/rlab.toml"), config).unwrap();
+    let playbook = "id = \"e1\"\ntitle = \"e1\"\nsummary = \"\"\n[[steps]]\nid = \"work\"\ntitle = \"Work\"\nkind = \"work\"\nsummary = \"\"\n[[steps]]\nid = \"check\"\ntitle = \"Check\"\nkind = \"check\"\nsummary = \"\"\n";
+    fs::write(root.join(".rlab/generated/e1.toml"), playbook).unwrap();
+    let card = format!(
+        "---\nid: e1\nkind: experiment\ntitle: e1\nplaybook: e1\nstep: work\nstatus: {status}\n---\n"
+    );
+    fs::write(root.join(".rlab/cards/e1.md"), card).unwrap();
+    let agent = root.join("bin/agent");
+    fs::write(&agent, "#!/bin/sh\ncat > /dev/null\n").unwrap();
+    fs::set_permissions(&agent, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut workspace = Workspace::open(root, Arc::new(|| {}));
+    workspace.agents.binaries.claude = agent;
+    workspace.command("e1", rlab_app::agents::AgentCommand::Start);
+    workspace.agents.live.get_mut("e1").unwrap().busy_since = None;
+    (folder, workspace)
+}
+
+/// End the agent's turn as a finished turn would, then let one tick decide.
+#[cfg(unix)]
+fn end_turn(workspace: &mut Workspace) -> u32 {
+    let live = workspace.agents.live.get_mut("e1").unwrap();
+    live.busy_since = None;
+    live.turn_ended = true;
+    workspace.tick();
+    workspace.agents.live["e1"].nudges
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agent_that_stops_before_finishing_is_asked_to_carry_on_at_most_twice() {
+    let (_folder, mut workspace) = workspace_with_idle_agent("implement");
+    assert_eq!(end_turn(&mut workspace), 1);
+    assert_eq!(end_turn(&mut workspace), 2);
+    assert_eq!(end_turn(&mut workspace), rlab_app::workspace::MAX_NUDGES);
+    workspace
+        .agents
+        .live
+        .get_mut("e1")
+        .unwrap()
+        .send("Use five seeds");
+    assert_eq!(
+        end_turn(&mut workspace),
+        1,
+        "the researcher's message resets the count"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_agent_whose_substep_is_being_checked_is_left_alone() {
+    let (_folder, mut workspace) = workspace_with_idle_agent("check");
+    assert_eq!(end_turn(&mut workspace), 0);
+}

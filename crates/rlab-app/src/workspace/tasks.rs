@@ -41,6 +41,7 @@ impl Workspace {
         if changed {
             self.reload();
         }
+        self.nudge_idle_agents();
         changed |= self.free_slots();
         self.run_checks();
         self.start_ready_workflow_tasks();

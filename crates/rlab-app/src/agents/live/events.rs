@@ -138,6 +138,8 @@ impl LiveSession {
                 if is_error {
                     self.limit_hit |= text.to_lowercase().contains("limit");
                     self.notice(&text, true);
+                } else {
+                    self.turn_ended = true;
                 }
                 return true;
             }
@@ -202,6 +204,10 @@ impl LiveSession {
                 &hint,
                 &format!("Loop detected. rlab told the agent: {hint}"),
             );
+        }
+        if tool_name == COMPLETE_TOOL && !is_error {
+            // The substep moved on, so rlab's nudges start counting again.
+            self.nudges = 0;
         }
         tool_name == COMPLETE_TOOL || tool_name == BLOCKED_TOOL || tool_name == PROPOSE_TOOL
     }

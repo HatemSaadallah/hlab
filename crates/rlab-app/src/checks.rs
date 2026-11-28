@@ -23,6 +23,13 @@ impl Checks {
         self.running.contains_key(card_id)
     }
 
+    /// Cards whose check is running now.
+    pub fn running_cards(&self) -> Vec<String> {
+        let mut cards: Vec<String> = self.running.keys().cloned().collect();
+        cards.sort();
+        cards
+    }
+
     pub fn running_count(&self) -> usize {
         self.running.len()
     }

@@ -68,6 +68,8 @@ initialize()
 msg = expect("session/resume")
 assert msg["params"]["sessionId"] == "saved-1", msg
 reply(msg, {"sessionId": "saved-1", "models": {"currentModelId": "gemini-4-neon-high"}})
+# Stay up like AGY does, answering the session settings, until rlab closes stdin.
+next_message()
 "#,
         Some("saved-1"),
         None,
@@ -104,6 +106,8 @@ initialize()
 fail(expect("session/resume"), -32603, "Failed to read session gone-1; retry, or load it with session/load")
 fail(expect("session/load"), -32002, "Session not found: gone-1")
 new_session("fresh-1")
+# Stay up like AGY does, answering the session settings, until rlab closes stdin.
+next_message()
 "#,
         Some("gone-1"),
         None,

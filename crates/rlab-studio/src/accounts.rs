@@ -193,7 +193,13 @@ fn parse_codex_account(status_text: &str, auth: Option<&Value>) -> AccountStatus
         }
     }
     if parts.is_empty() && !status_text.is_empty() {
-        parts.push(status_text.lines().next().unwrap_or(status_text).to_string());
+        parts.push(
+            status_text
+                .lines()
+                .next()
+                .unwrap_or(status_text)
+                .to_string(),
+        );
     }
     AccountStatus::SignedIn {
         account: email,
@@ -215,11 +221,11 @@ pub fn read_agy_account() -> AccountStatus {
         .unwrap_or("Antigravity CLI")
         .trim()
         .to_string();
-    let config_dir = std::env::var_os("HOME")
-        .map(|h| PathBuf::from(h).join(".gemini/antigravity-cli"));
-    let configured = config_dir
-        .as_ref()
-        .is_some_and(|dir| dir.join("installation_id").exists() || dir.join("settings.json").exists());
+    let config_dir =
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".gemini/antigravity-cli"));
+    let configured = config_dir.as_ref().is_some_and(|dir| {
+        dir.join("installation_id").exists() || dir.join("settings.json").exists()
+    });
     if configured {
         AccountStatus::SignedIn {
             account: Some("Antigravity account".to_string()),
@@ -279,7 +285,10 @@ fn run_logout(program: &str, args: &[&str], success_msg: &str) -> Result<String,
     } else {
         detail.trim().chars().take(240).collect()
     };
-    Err(format!("{program} logout failed ({}): {detail}", output.status))
+    Err(format!(
+        "{program} logout failed ({}): {detail}",
+        output.status
+    ))
 }
 
 /// Decode the middle payload segment of a JWT without verifying signatures (display only).

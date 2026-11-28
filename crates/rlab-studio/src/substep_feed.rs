@@ -12,6 +12,7 @@ use rlab_core::types::{AgentBackend, Status};
 use crate::Studio;
 
 mod reopen;
+mod status;
 
 /// Most recent activity items shown; the full history stays in the trace.
 const FEED_ITEMS: usize = 40;

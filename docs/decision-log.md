@@ -222,6 +222,22 @@ changes; distinguish confirmed requirements from assumptions.
   forgotten and the agent starts again in a new conversation, with a notice; nothing is
   lost, because no conversation existed. The exit is reported only after the agent's
   stderr has been read (up to 2 s), so its error message is never missing.
+- **Substeps keep moving without the researcher (2026-11-28).** The run monitor used to
+  report a run only if it had seen it running, so a run that started and ended between
+  two looks (4 s; a smoke run) was never reported and its agent waited forever. After the
+  first look, any run that finishes is now reported once. An agent that ends its turn
+  with its substep unfinished, nothing to answer and no run going is told to carry on, at
+  most twice in a row (reset by the researcher's message or a completed step); after
+  that it shows "Stopped before finishing its step". While it waits on its own run, its
+  status says "Waiting for run rN to finish" instead of waiting for the researcher.
+- **Automatic commits hold all of a substep's work (2026-11-28).** Besides the files an
+  agent writes with its tools, a substep's commit holds its declared outputs and the
+  files it names in `complete_step`'s `files` (lock files, generated figures, downloads);
+  gitignored paths are skipped. rlab's own records get their own commit, and every
+  minute done substeps that were never committed are committed. Failed automatic commits
+  go to the decision log as well as the screen.
+- **The top bar's status opens a list (2026-11-28).** Clicking the working, check and
+  queue counts lists each agent with what it is doing; a row jumps to its substep.
 - **Questions answer on double-click (2026-11-28).** One click on an option highlights
   it; a double-click answers with it at once. The Answer button is unchanged.
 

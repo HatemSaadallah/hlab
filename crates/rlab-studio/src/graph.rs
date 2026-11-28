@@ -258,7 +258,8 @@ impl Studio {
             };
             let position = resolved[&node.substep];
             let node_look = look(&node.substep);
-            let is_being_dragged = self.graph_view.dragging_substep() == Some(node.substep.as_str());
+            let is_being_dragged =
+                self.graph_view.dragging_substep() == Some(node.substep.as_str());
             canvas_area = canvas_area.child(
                 self.node(
                     &node.substep,

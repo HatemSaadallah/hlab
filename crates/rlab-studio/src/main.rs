@@ -3,6 +3,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod accounts;
 mod activity;
+mod activity_menu;
 mod agent;
 mod appearance;
 mod chat;
@@ -64,6 +65,8 @@ struct Studio {
     resume: resume_banner::ResumeBanner,
     step_note: substep_feed::StepNote,
     panels: collapse::Panels,
+    /// The top bar's list of running agents and checks is open.
+    activity_menu_open: bool,
     status_bar: status_bar::StatusBar,
     menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
     /// Keeps menu actions routed to the studio when no input has focus.
@@ -157,6 +160,7 @@ impl Studio {
             resume: resume_banner::ResumeBanner::default(),
             step_note: substep_feed::StepNote::new(window, cx),
             panels: collapse::Panels::default(),
+            activity_menu_open: false,
             status_bar: status_bar::StatusBar::new(window, cx),
             menu_bar: menus::install(cx),
             focus: cx.focus_handle(),
@@ -496,15 +500,6 @@ impl Studio {
         );
         let mut status = Vec::new();
         let agents = &self.workspace.agents;
-        if !agents.queue.is_empty() {
-            status.push(format!("{} queued", agents.queue.len()));
-        }
-        if self.workspace.checks.running_count() > 0 {
-            status.push(format!(
-                "{} check(s) running",
-                self.workspace.checks.running_count()
-            ));
-        }
         if agents.limit_reached() {
             status.push("Usage limit reached".into());
         }
@@ -537,7 +532,7 @@ impl Studio {
             .child(project_name)
             .child(self.create_controls(cx))
             .child(div().flex_1())
-            .child(crate::activity::top_bar_status(&self.workspace.agents, cx))
+            .child(self.activity_button(cx))
             .child(
                 div()
                     .text_sm()
@@ -671,6 +666,9 @@ impl Render for Studio {
         }
         if let Some(popover) = self.footer_popover(cx) {
             layout = layout.child(popover);
+        }
+        if let Some(menu) = self.activity_menu(cx) {
+            layout = layout.child(menu);
         }
         // An agent's question pops up over everything, whichever card is selected.
         if let Some(popup) = self.question_popup(cx) {

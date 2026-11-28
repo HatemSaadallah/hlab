@@ -3,11 +3,13 @@
 mod backend;
 mod commits;
 mod eta;
+mod nudge;
 mod reopen;
 mod resume;
 mod tasks;
 
 pub use eta::EtaState;
+pub use nudge::MAX_NUDGES;
 pub use resume::ResumeOutcome;
 
 use std::collections::HashMap;
