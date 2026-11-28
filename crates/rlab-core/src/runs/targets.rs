@@ -94,9 +94,14 @@ pub fn read_file(path: &Path) -> Result<TargetsFile> {
     let Some(text) = crate::util::fs::read_optional(path)? else {
         return Ok(TargetsFile::default());
     };
-    let file: TargetsFile = toml::from_str(&text).map_err(|err| Error::from(err).in_file(path))?;
+    parse_file(&text).map_err(|err| err.in_file(path))
+}
+
+/// Parse the text of a targets file, with the checks reading one applies.
+pub fn parse_file(text: &str) -> Result<TargetsFile> {
+    let file: TargetsFile = toml::from_str(text).map_err(Error::from)?;
     for (name, target) in &file.targets {
-        check_one_line(name, target).map_err(|err| err.in_file(path))?;
+        check_one_line(name, target)?;
     }
     Ok(file)
 }
@@ -218,6 +223,14 @@ mod tests {
         let targets = load(Some(&path)).unwrap();
         assert_eq!(targets["hpc"].kind, TargetKind::Slurm);
         assert_eq!(targets["hpc"].host("hpc").unwrap(), "login");
+    }
+
+    #[test]
+    fn target_text_is_checked_like_a_file() {
+        let file = parse_file("[targets.hpc]\nkind = \"slurm\"\nhost = \"login\"\n").unwrap();
+        assert_eq!(file.targets["hpc"].kind, TargetKind::Slurm);
+        assert!(parse_file("[targets.hpc]\nkind = \"slurm\"\nhost = \"a\\nb\"\n").is_err());
+        assert!(parse_file("[targets.hpc\n").is_err());
     }
 
     #[test]

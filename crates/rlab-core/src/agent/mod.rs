@@ -4,6 +4,7 @@ pub mod agy;
 pub mod codex;
 pub mod harness_guard;
 pub mod harness_policy;
+pub mod mcp;
 pub mod prompt;
 pub mod protocol;
 pub mod registry;
