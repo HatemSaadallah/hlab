@@ -1,11 +1,14 @@
 //! Shared project state and background work for studio frontends.
 
+pub mod activity;
 mod backend;
 mod commits;
 mod eta;
+pub mod messaging;
 mod nudge;
 mod reopen;
 mod resume;
+pub mod substep_status;
 mod tasks;
 
 pub use eta::EtaState;

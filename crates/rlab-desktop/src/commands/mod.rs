@@ -58,7 +58,21 @@ pub fn builder() -> Builder<tauri::Wry> {
             create::bulk::about_rlab,
             create::bulk::quit_app,
             // agents: add this area's commands below this line.
-
+            agents::substep_feed,
+            agents::chat_panel,
+            agents::activity_summary,
+            agents::waiting_questions,
+            agents::send_to_substep,
+            agents::reopen_substep,
+            agents::submit_chat,
+            agents::answer_question,
+            agents::resolve_request,
+            agents::agent_action,
+            agents::set_substep_backend,
+            agents::retry_check,
+            agents::skip_check,
+            agents::describe_attachments,
+            agents::jump_to_agent,
             // history: add this area's commands below this line.
 
             // git: add this area's commands below this line.

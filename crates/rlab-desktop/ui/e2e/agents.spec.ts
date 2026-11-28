@@ -1,0 +1,268 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const shot = (name: string) => `e2e/screenshots/agents-${name}.png`;
+const feedPage = (card: string) => `/e2e/agents-harness.html?card=${card}`;
+
+declare global {
+  interface Window {
+    sentNotifications?: string[];
+  }
+}
+
+// Desktop notifications go through `window.Notification` in the webview; record them.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const sent: string[] = [];
+    window.sentNotifications = sent;
+    class RecordedNotification {
+      static permission = "granted";
+      static requestPermission = async () => "granted";
+      constructor(title: string) {
+        sent.push(title);
+      }
+    }
+    Object.defineProperty(window, "Notification", { value: RecordedNotification });
+  });
+});
+
+async function mock(page: Page, call: string) {
+  await page.waitForFunction(() => Boolean((window as unknown as { rlabAgentsMock?: unknown }).rlabAgentsMock));
+  await page.evaluate(call);
+}
+
+test.describe("project chat", () => {
+  test("shows the lead's conversation, usage and session settings in plain words", async ({ page }) => {
+    await page.goto("/");
+    const chat = page.locator("aside").last();
+    await expect(chat.getByRole("heading", { name: "Project chat" })).toBeVisible();
+    await expect(chat.getByText("Two of six substeps are done.")).toBeVisible();
+    await expect(chat.getByText("Checking the workflow's progress")).toBeVisible();
+    await expect(chat.getByRole("meter", { name: "5-hour usage" })).toContainText("62%");
+    await expect(chat.getByRole("combobox", { name: "Model" })).toContainText("Opus");
+    await expect(chat).not.toContainText("mcp__");
+    await page.screenshot({ path: shot("chat") });
+  });
+
+  test("a message appears at once and the lead's reply follows", async ({ page }) => {
+    await page.goto("/");
+    const box = page.getByRole("textbox", { name: "Message the lead" });
+    await box.fill("How long will the full run take?");
+    await box.press("Enter");
+    await expect(page.locator("[data-entry=user]").last()).toContainText("How long will the full run take?");
+    await expect(box).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Interrupt" })).toBeVisible();
+    await page.screenshot({ path: shot("chat-working") });
+    await expect(page.getByText("The full run needs about")).toBeVisible();
+  });
+
+  test("the model can be switched from the session settings", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("combobox", { name: "Model" }).click();
+    await page.getByRole("option", { name: "Sonnet" }).click();
+    await expect(page.getByRole("combobox", { name: "Model" })).toContainText("Sonnet");
+  });
+
+  test("at the usage limit it offers the other backends and a snooze", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.hitLimit()");
+    const banner = page.getByRole("region", { name: "Usage limit reached" });
+    await expect(banner).toContainText("Your Claude usage limit is reached.");
+    await expect(banner.getByRole("button", { name: "Use Codex" })).toBeVisible();
+    await expect(page.getByText("Usage limit reached").first()).toBeVisible();
+    await page.screenshot({ path: shot("limit") });
+    await banner.getByRole("button", { name: "Snooze until reset" }).click();
+    await expect(page.getByRole("region", { name: "Snoozed" })).toContainText("It resumes by itself in");
+    await page.getByRole("button", { name: "Cancel snooze" }).click();
+    await mock(page, "window.rlabAgentsMock.hitLimit()");
+    await page.getByRole("button", { name: "Use Codex" }).click();
+    await expect(page.getByText("Handed off to Codex.")).toBeVisible();
+  });
+
+  test("a permission request shows exactly what it would run, and can be denied", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.askPermission('lead')");
+    const request = page.getByRole("region", { name: "Waiting for you" });
+    await expect(request).toContainText("Allow it? Running a command");
+    await expect(request).toContainText("rm -rf runs/r3/checkpoints");
+    await page.screenshot({ path: shot("permission") });
+    await request.getByRole("button", { name: "Deny" }).click();
+    await expect(request).toBeHidden();
+  });
+
+  test("attached files show as chips that can be removed", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("aside").last().getByRole("button", { name: "Attach files" }).click();
+    const files = page.getByRole("list", { name: "Attached files" });
+    await expect(files).toContainText("loss-curve.png");
+    await expect(files).toContainText("probe-plan.md");
+    await files.getByRole("button", { name: "Remove probe-plan.md" }).click();
+    await expect(files).not.toContainText("probe-plan.md");
+  });
+
+  test("the light theme reads as well", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/");
+    await expect(page.getByText("Two of six substeps are done.")).toBeVisible();
+    await page.screenshot({ path: shot("chat-light") });
+  });
+});
+
+test.describe("activity button", () => {
+  test("lists what is going on and jumps to the substep", async ({ page }) => {
+    await page.goto("/");
+    const button = page.getByRole("button", { name: "What is running" });
+    await expect(button).toContainText("1 agent working");
+    await expect(page.getByText(/GPU 87% · 6\.1\/8\.0 GiB/)).toBeVisible();
+    await button.click();
+    const row = page.getByRole("menuitem", { name: /Smoke run and VRAM/ });
+    await expect(row).toContainText("Running a command");
+    await page.screenshot({ path: shot("activity-menu") });
+    await page.getByRole("button", { name: "Hide the project chat" }).press("Escape");
+    await button.click();
+    await page.getByRole("menuitem", { name: /Smoke run and VRAM/ }).click();
+    await expect(page.getByRole("listbox", { name: "Cards" }).getByRole("option", { selected: true })).toContainText("Smoke run");
+  });
+
+  test("the chat button hides and shows the project chat", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Hide the project chat" }).click();
+    await expect(page.getByRole("heading", { name: "Project chat" })).toBeHidden();
+    await page.getByRole("button", { name: "Show the project chat" }).click();
+    await expect(page.getByRole("heading", { name: "Project chat" })).toBeVisible();
+  });
+});
+
+test.describe("question pop-up", () => {
+  test("pops up over the window, Later puts it off, and the chat still answers it", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.ask('lead')");
+    const popup = page.getByRole("dialog");
+    await expect(popup).toContainText("from The lead");
+    await expect(popup).toContainText("Recommended");
+    await expect(popup.getByRole("heading")).toHaveText("Should the probes use a stratified split?");
+    await expect.poll(() => popup.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+    await page.screenshot({ path: shot("question") });
+    await page.keyboard.press("Escape");
+    await expect(popup).toBeHidden();
+    const request = page.getByRole("region", { name: "Waiting for you" });
+    await request.getByRole("radio", { name: /Random/ }).click();
+    await request.getByRole("button", { name: "Answer" }).click();
+    await expect(page.locator("[data-entry=question]").last()).toContainText("You answered: Random");
+    expect(await page.evaluate(() => window.sentNotifications)).toEqual(["The lead asks"]);
+  });
+
+  test("a double-click answers at once and typed text wins over a picked option", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.ask('r0012-layer-probe-analysis')");
+    await mock(page, "window.rlabAgentsMock.ask('lead', 'Freeze the encoder?')");
+    const popup = page.getByRole("dialog");
+    await expect(popup).toContainText("2 waiting");
+    await expect(popup).toContainText("from Layer-wise linear probe analysis");
+    await popup.getByRole("radio", { name: /Stratified/ }).dblclick();
+    await expect(popup.getByRole("heading")).toHaveText("Freeze the encoder?");
+    await popup.getByRole("radio", { name: /Random/ }).click();
+    await popup.getByRole("textbox", { name: "Your answer" }).fill("Freeze it for the first 10 epochs");
+    await popup.getByRole("textbox", { name: "Your answer" }).press("Enter");
+    await expect(popup).toBeHidden();
+    await expect(page.locator("[data-entry=question]").last()).toContainText("Freeze it for the first 10 epochs");
+    expect(await page.evaluate(() => window.sentNotifications?.length)).toBe(2);
+  });
+
+  test("answering with nothing picked says what to do", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.ask('lead')");
+    await page.getByRole("dialog").getByRole("button", { name: "Answer" }).click();
+    await expect(page.getByRole("dialog")).toContainText("Pick an option or write an answer first.");
+  });
+});
+
+test.describe("substep feed", () => {
+  test("a working substep shows its live elapsed time and its latest activity", async ({ page }) => {
+    await page.goto(feedPage("r0010-smoke-run-and-vram-time"));
+    const status = page.getByRole("region", { name: "Status" });
+    await expect(status).toContainText("Running a command");
+    await expect(status).toContainText(/3 min 0\d s/);
+    await expect(page.getByRole("progressbar", { name: "Working" })).toBeVisible();
+    await expect(page.getByText("Updating its time estimate")).toBeVisible();
+    await page.screenshot({ path: shot("feed-working"), fullPage: true });
+    await page.getByRole("button", { name: "Show 12 earlier items" }).click();
+    await expect(page.getByText("Reading notes 1.md")).toBeVisible();
+  });
+
+  test("a note reaches the agent and the box clears", async ({ page }) => {
+    await page.goto(feedPage("r0010-smoke-run-and-vram-time"));
+    const box = page.getByRole("textbox", { name: "Note to this substep's agent" });
+    await box.fill("Also log tokens per second.");
+    await box.press("Enter");
+    await expect(page.locator("[data-entry=user]").last()).toContainText("Also log tokens per second.");
+    await expect(box).toHaveValue("");
+  });
+
+  test("a done substep says it passed its check and reopens with notes", async ({ page }) => {
+    await page.goto(feedPage("r0009-lpl-convnet-implementation"));
+    await expect(page.getByRole("region", { name: "Status" })).toContainText("Done · passed its check");
+    await expect(page.getByRole("button", { name: "Start" })).toBeHidden();
+    await expect(page.getByText("It answers without changing its files.")).toBeVisible();
+    await page.screenshot({ path: shot("feed-done"), fullPage: true });
+    await page.getByRole("button", { name: "Reopen with notes…" }).click();
+    const notes = page.getByRole("textbox", { name: "What should change" });
+    await notes.fill("Use five seeds and report the spread.");
+    await page.screenshot({ path: shot("feed-reopen"), fullPage: true });
+    await notes.press("Control+Enter");
+    await expect(page.getByRole("region", { name: "Status" })).toContainText("Thinking");
+    await expect(page.locator("[data-entry=user]").last()).toContainText("Use five seeds");
+  });
+
+  test("a substep waiting for its check can retry the checker or skip it after confirming", async ({ page }) => {
+    await page.goto(feedPage("r0013-ablate-decorrelation"));
+    await expect(page.getByRole("region", { name: "Status" })).toContainText("Waiting for its check");
+    await expect(page.getByText("The checker could not run: Codex reached its usage limit")).toBeVisible();
+    await page.screenshot({ path: shot("feed-check"), fullPage: true });
+    await page.getByRole("button", { name: "Skip the check…" }).click();
+    await expect(page.getByText("recorded as skipped, never as passed")).toBeVisible();
+    await page.getByRole("button", { name: "Keep waiting" }).click();
+    await page.getByRole("button", { name: "Retry check" }).click();
+    await expect(page.getByRole("region", { name: "Status" })).toContainText("Being checked");
+    await page.getByRole("button", { name: "Skip the check…" }).click();
+    await page.getByRole("button", { name: "Skip the check", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Status" })).toContainText("Done without its check");
+  });
+
+  test("a paused substep starts again and can move to another backend", async ({ page }) => {
+    await page.goto(feedPage("r0011-full-convnet-reproduction"));
+    await expect(page.getByRole("region", { name: "Status" })).toContainText("Paused");
+    const runsOn = page.getByRole("radiogroup", { name: "Runs on" });
+    await expect(runsOn.getByRole("radio", { checked: true })).toHaveText("Codex");
+    await expect(page.getByText("No activity yet")).toBeVisible();
+    await page.screenshot({ path: shot("feed-paused"), fullPage: true });
+    await runsOn.getByRole("radio", { name: "Claude" }).click();
+    await expect(runsOn.getByRole("radio", { checked: true })).toHaveText("Claude");
+    await page.getByRole("button", { name: "Start" }).click();
+    await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
+    await runsOn.getByRole("radio", { name: "AGY" }).click();
+    await expect(page.getByText("Switches to AGY when this turn ends")).toBeVisible();
+  });
+
+  test("an agent that stopped early can be told to continue", async ({ page }) => {
+    await page.goto(feedPage("r0012-layer-probe-analysis"));
+    await expect(page.getByRole("region", { name: "Status" })).toContainText("Stopped before finishing its step");
+    await page.screenshot({ path: shot("feed-stopped-early"), fullPage: true });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("region", { name: "Status" })).toContainText("Thinking");
+  });
+
+  test("a question in the feed is answered there too", async ({ page }) => {
+    await page.goto(feedPage("r0012-layer-probe-analysis"));
+    await mock(page, "window.rlabAgentsMock.ask('r0012-layer-probe-analysis')");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
+    const request = page.getByRole("region", { name: "Waiting for you" });
+    await expect(request).toContainText("It asks you");
+    await page.screenshot({ path: shot("feed-question"), fullPage: true });
+    await request.getByRole("radio", { name: /Stratified/ }).focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-entry=question]").last()).toContainText("You answered: Random");
+  });
+});
