@@ -105,7 +105,7 @@
     {@render section("VPN", "The VPN this connection needs. rlab checks it before every ssh call, and never stores VPN passwords.")}
     <div class="col-span-full"><Segmented bind:value={form.vpn} choices={vpns} label="VPN" /></div>
     {#if form.vpn === "global-protect"}
-      {@render field({ key: "vpnPortal", label: "Portal", placeholder: "vpnstudents.unibocconi.it", mono: true })}
+      {@render field({ key: "vpnPortal", label: "Portal", placeholder: "vpn.university.edu", mono: true })}
     {:else if form.vpn === "network-manager"}
       {@render field({ key: "vpnConnection", label: "NetworkManager connection", placeholder: "University VPN" })}
     {/if}

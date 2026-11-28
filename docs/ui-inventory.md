@@ -1,6 +1,6 @@
 # rlab-studio UI inventory (GPUI → Tauri 2 + Svelte 5 port)
 
-Base path for every `file:line`: `/home/hatem/Desktop/clippy-agent/crates/rlab-studio/src/`. `ws` = `Studio.workspace` (`rlab_app::workspace::Workspace`).
+Base path for every `file:line`: `crates/rlab-studio/src/` (removed since; see git history). `ws` = `Studio.workspace` (`rlab_app::workspace::Workspace`).
 
 ## 0. Startup, Workspace wiring, global state
 
