@@ -180,9 +180,25 @@ pub fn export_bindings(builder: &Builder<tauri::Wry>, path: &str) -> Result<(), 
     let typescript = Typescript::default().header(
         "// Generated from the Rust commands by `cargo test -p rlab-desktop`. Do not edit.\n",
     );
-    builder
-        .export(typescript, path)
-        .map_err(|err| err.to_string())
+    // Write to a temporary file first and only replace `path` when the text actually
+    // changed: touching `bindings.ts` unconditionally on every debug launch makes
+    // `tauri dev` rebuild and restart in a loop.
+    let tmp = std::env::temp_dir().join(format!(
+        "rlab-desktop-bindings-{}-{:?}.ts",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let export_result = builder.export(typescript, &tmp);
+    let rendered = match export_result {
+        Ok(()) => std::fs::read_to_string(&tmp).map_err(|err| err.to_string()),
+        Err(err) => Err(err.to_string()),
+    };
+    let _ = std::fs::remove_file(&tmp);
+    let rendered = rendered?;
+    if std::fs::read_to_string(path).ok().as_deref() == Some(rendered.as_str()) {
+        return Ok(());
+    }
+    std::fs::write(path, rendered).map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -200,5 +216,20 @@ mod tests {
             before == after,
             "ui/src/lib/ipc/bindings.ts was out of date and has been regenerated; commit it"
         );
+    }
+
+    #[test]
+    fn export_bindings_skips_rewriting_unchanged_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bindings.ts");
+        let path_str = path.to_str().unwrap();
+        let b = builder();
+        export_bindings(&b, path_str).unwrap();
+        // Set mtime back in time and verify a second export does not touch the file.
+        let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        export_bindings(&b, path_str).unwrap();
+        let after = std::fs::metadata(&path).unwrap().modified().unwrap();
+        assert_eq!(before, after);
     }
 }
