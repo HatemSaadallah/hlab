@@ -5,7 +5,7 @@ import type {
   ActivityRowView,
   ActivitySummary,
   AgentAction,
-  Attachment,
+  ChatAttachment,
   Backend,
   ChatEntry,
   PendingRequest,
@@ -292,14 +292,13 @@ export const handlers: Record<string, Handler> = {
     changed();
     return null;
   },
-  describe_attachments: ({ paths }): Attachment[] =>
+  describe_chat_attachments: ({ paths }): ChatAttachment[] =>
     [...new Set(paths as string[])].map((path) => ({ path, name: path.split("/").pop() ?? path, image: /\.(png|jpe?g|gif|svg|webp)$/i.test(path) })),
   jump_to_agent: ({ agent }) => {
     if (agent === LEAD) return "chat";
     shell.select_card?.({ cardId: agent });
     return "card";
   },
-  "plugin:dialog|open": () => ["/home/researcher/convnet-study/figures/loss-curve.png", "/home/researcher/convnet-study/notes/probe-plan.md"],
   "plugin:opener|open_url": () => null,
   "plugin:notification|is_permission_granted": () => true,
 };

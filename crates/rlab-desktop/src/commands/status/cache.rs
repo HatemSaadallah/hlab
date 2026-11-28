@@ -8,8 +8,9 @@
 //! The checker's and AGY's default models come from those tools' own config files,
 //! which change rarely and outside rlab, so they are simply read again after a while.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use rlab_core::checker::config::{ProjectChecks, effective_agy_model};
@@ -54,19 +55,21 @@ type Stamp = Option<(u64, SystemTime)>;
 const BACKEND_DEFAULTS_AGE: Duration = Duration::from_secs(30);
 
 struct Entry {
-    root: PathBuf,
     stamp: Stamp,
     read_at: Instant,
     snapshot: Arc<SettingsSnapshot>,
 }
 
 impl Entry {
-    fn fresh_for(&self, root: &Path, stamp: &Stamp) -> bool {
-        self.root == root && self.stamp == *stamp && self.read_at.elapsed() < BACKEND_DEFAULTS_AGE
+    fn fresh_for(&self, stamp: &Stamp) -> bool {
+        self.stamp == *stamp && self.read_at.elapsed() < BACKEND_DEFAULTS_AGE
     }
 }
 
-static CACHE: Mutex<Option<Entry>> = Mutex::new(None);
+fn cache() -> &'static Mutex<HashMap<PathBuf, Entry>> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Entry>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 fn stamp(path: &Path) -> Stamp {
     let metadata = std::fs::metadata(path).ok()?;
@@ -80,25 +83,30 @@ pub fn current(root: &Path) -> Arc<SettingsSnapshot> {
     let stamp = stamp(&config_path(root));
     // A panic elsewhere while holding the lock leaves the cache as it was; it is still a
     // valid cache.
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(entry) = cache.as_ref()
-        && entry.fresh_for(root, &stamp)
+    let mut entries = cache().lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(entry) = entries.get(root)
+        && entry.fresh_for(&stamp)
     {
         return entry.snapshot.clone();
     }
     let snapshot = Arc::new(SettingsSnapshot::read(root));
-    *cache = Some(Entry {
-        root: root.to_path_buf(),
-        stamp,
-        read_at: Instant::now(),
-        snapshot: snapshot.clone(),
-    });
+    entries.insert(
+        root.to_path_buf(),
+        Entry {
+            stamp,
+            read_at: Instant::now(),
+            snapshot: snapshot.clone(),
+        },
+    );
     snapshot
 }
 
-/// Read again on the next request (after a save made here).
-pub fn invalidate() {
-    *CACHE.lock().unwrap_or_else(PoisonError::into_inner) = None;
+/// Read `root`'s settings again on the next request (after a save made here).
+pub fn invalidate_root(root: &Path) {
+    cache()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(root);
 }
 
 #[cfg(test)]
@@ -133,7 +141,7 @@ mod tests {
         let _turn = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
         let dir = tempfile::tempdir().unwrap();
         let first = current(dir.path());
-        invalidate();
+        invalidate_root(dir.path());
         assert!(!Arc::ptr_eq(&first, &current(dir.path())));
     }
 

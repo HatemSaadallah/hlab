@@ -9,7 +9,7 @@ use rlab_core::types::{AgentBackend, Effort, Model};
 use serde::{Deserialize, Serialize};
 
 use super::chat_items::{
-    BackendOption, ChatEntry, PendingRequest, backend_option, chat_entries, pending_request,
+    AgentBackendOption, ChatEntry, PendingRequest, backend_option, chat_entries, pending_request,
 };
 use super::status_card::{StatusCard, agent_card};
 
@@ -81,7 +81,7 @@ pub enum LimitView {
         backend: String,
         resets_at: Option<f64>,
         /// The two other backends, the first suggested.
-        options: Vec<BackendOption>,
+        options: Vec<AgentBackendOption>,
         /// What "Use …" does to the other agents.
         detail: String,
     },

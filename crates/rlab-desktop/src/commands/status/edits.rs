@@ -23,7 +23,7 @@ pub fn reporting(
     let result = edit(workspace);
     let raised = workspace.error.take();
     workspace.error = earlier;
-    cache::invalidate();
+    cache::invalidate_root(&workspace.root);
     result?;
     raised.map_or(Ok(()), Err)
 }

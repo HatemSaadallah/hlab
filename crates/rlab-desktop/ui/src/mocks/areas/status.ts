@@ -16,6 +16,7 @@ import type {
   StatusBarView,
   WorkMenu,
 } from "$lib/ipc/bindings";
+import { handlers as agentHandlers } from "./agents";
 import { changed } from "../changed";
 import type { Handler } from "../install";
 
@@ -208,7 +209,12 @@ export const handlers: Record<string, Handler> = {
   lead_menu: leadMenu,
   checker_menu: checkerMenu,
   eta_details: etaDetails,
-  set_substep_backend: ({ cardId, backend }) => edit(() => (settings.substeps[cardId as string] = backend as BackendChoice)),
+  set_substep_backend: (args) => {
+    const { cardId, backend } = args;
+    const result = edit(() => (settings.substeps[cardId as string] = backend as BackendChoice));
+    agentHandlers.set_substep_backend?.(args);
+    return result;
+  },
   set_project_backend: ({ backend }) => edit(() => (settings.runsOn = backend as BackendChoice)),
   set_work_model: ({ backend, model }) => edit(() => (settings.models[backend as BackendChoice] = (model as string).trim())),
   set_work_effort: ({ effort }) => edit(() => (settings.effort = effort as EffortChoice)),

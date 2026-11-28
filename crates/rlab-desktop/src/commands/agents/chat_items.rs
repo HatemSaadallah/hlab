@@ -219,13 +219,13 @@ impl From<Backend> for AgentBackend {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct BackendOption {
+pub struct AgentBackendOption {
     pub backend: Backend,
     pub label: String,
 }
 
-pub fn backend_option(backend: AgentBackend) -> BackendOption {
-    BackendOption {
+pub fn backend_option(backend: AgentBackend) -> AgentBackendOption {
+    AgentBackendOption {
         backend: backend.into(),
         label: backend.label().to_string(),
     }

@@ -34,7 +34,7 @@ pub struct ActivityRowView {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct GpuView {
+pub struct ActivityGpuView {
     pub name: String,
     pub util_percent: f64,
     pub used_gib: f64,
@@ -49,7 +49,7 @@ pub struct ActivitySummary {
     pub checks: u32,
     pub queued: u32,
     pub limit_reached: bool,
-    pub gpu: Option<GpuView>,
+    pub gpu: Option<ActivityGpuView>,
     /// Most urgent first.
     pub rows: Vec<ActivityRowView>,
     /// The lead waits for the researcher (a dot on the chat button).
@@ -68,7 +68,7 @@ pub fn activity_summary(workspace: &Workspace) -> ActivitySummary {
         .monitor
         .as_ref()
         .and_then(|monitor| monitor.gpu.as_ref())
-        .map(|gpu| GpuView {
+        .map(|gpu| ActivityGpuView {
             name: gpu.name.clone(),
             util_percent: f64::from(gpu.util_percent),
             used_gib: f64::from(gpu.mem_used_mib) / 1024.0,

@@ -50,7 +50,7 @@ test.describe("project chat", () => {
     await box.press("Enter");
     await expect(page.locator("[data-entry=user]").last()).toContainText("How long will the full run take?");
     await expect(box).toHaveValue("");
-    await expect(page.getByRole("button", { name: "Interrupt" })).toBeVisible();
+    await expect(page.locator("aside").last().getByRole("button", { name: "Interrupt" })).toBeVisible();
     await page.screenshot({ path: shot("chat-working") });
     await expect(page.getByText("The full run needs about")).toBeVisible();
   });
@@ -93,10 +93,10 @@ test.describe("project chat", () => {
     await page.goto("/");
     await page.locator("aside").last().getByRole("button", { name: "Attach files" }).click();
     const files = page.getByRole("list", { name: "Attached files" });
-    await expect(files).toContainText("loss-curve.png");
-    await expect(files).toContainText("probe-plan.md");
-    await files.getByRole("button", { name: "Remove probe-plan.md" }).click();
-    await expect(files).not.toContainText("probe-plan.md");
+    await expect(files).toContainText("lpl-2023.pdf");
+    await expect(files).toContainText("table2.png");
+    await files.getByRole("button", { name: "Remove table2.png" }).click();
+    await expect(files).not.toContainText("table2.png");
   });
 
   test("the light theme reads as well", async ({ page }) => {
@@ -120,7 +120,7 @@ test.describe("activity button", () => {
     await page.getByRole("button", { name: "Hide the project chat" }).press("Escape");
     await button.click();
     await page.getByRole("menuitem", { name: /Smoke run and VRAM/ }).click();
-    await expect(page.getByRole("listbox", { name: "Cards" }).getByRole("option", { selected: true })).toContainText("Smoke run");
+    await expect(page.locator("aside").first().getByRole("button", { name: /Smoke run/ })).toHaveAttribute("aria-current", "true");
   });
 
   test("the chat button hides and shows the project chat", async ({ page }) => {

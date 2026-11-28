@@ -9,7 +9,7 @@ use rlab_core::types::{AgentBackend, Status};
 use serde::Serialize;
 
 use super::chat_items::{
-    Backend, BackendOption, ChatEntry, PendingRequest, backend_option, chat_entries,
+    AgentBackendOption, Backend, ChatEntry, PendingRequest, backend_option, chat_entries,
     pending_request,
 };
 use super::panel::{LimitView, limit_view};
@@ -39,9 +39,9 @@ impl From<Toggle> for ToggleView {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct RunsOn {
+pub struct SubstepRunsOn {
     pub current: Backend,
-    pub options: Vec<BackendOption>,
+    pub options: Vec<AgentBackendOption>,
     /// "Switches to Codex when this turn ends", while a switch waits.
     pub pending: Option<String>,
 }
@@ -59,7 +59,7 @@ pub struct CheckControls {
 pub struct SubstepFeed {
     pub card_id: String,
     pub title: String,
-    pub runs_on: RunsOn,
+    pub runs_on: SubstepRunsOn,
     pub status: StatusCard,
     pub can_continue: bool,
     pub can_interrupt: bool,
@@ -117,7 +117,7 @@ pub fn substep_feed(workspace: &Workspace, task: &str, all: bool) -> Result<Subs
 
 /// The backend it runs on now, else the one its next start uses (its setting, moved by
 /// a usage-limit fallback).
-fn runs_on(workspace: &Workspace, task: &str) -> RunsOn {
+fn runs_on(workspace: &Workspace, task: &str) -> SubstepRunsOn {
     let live = workspace.agents.live.get(task);
     let current = match live.filter(|live| live.running()) {
         Some(live) => live.backend(),
@@ -129,7 +129,7 @@ fn runs_on(workspace: &Workspace, task: &str) -> RunsOn {
             workspace.agents.backend_to_start(configured)
         }
     };
-    RunsOn {
+    SubstepRunsOn {
         current: current.into(),
         options: AgentBackend::ALL.into_iter().map(backend_option).collect(),
         pending: live

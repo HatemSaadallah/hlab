@@ -234,23 +234,6 @@ pub async fn agent_action(
         .await?
 }
 
-/// Which backend a substep runs on; a running agent moves when its turn ends.
-#[tauri::command]
-#[specta::specta]
-pub async fn set_substep_backend(
-    engine: State<'_, Engine>,
-    card_id: String,
-    backend: Backend,
-) -> Result<(), String> {
-    engine
-        .call(move |workspace| {
-            acting(workspace, |workspace| {
-                workspace.set_substep_backend(&card_id, backend.into());
-            })
-        })
-        .await?
-}
-
 #[tauri::command]
 #[specta::specta]
 pub async fn retry_check(engine: State<'_, Engine>, card_id: String) -> Result<(), String> {
@@ -274,7 +257,7 @@ pub async fn skip_check(engine: State<'_, Engine>, card_id: String) -> Result<()
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct Attachment {
+pub struct ChatAttachment {
     pub path: String,
     pub name: String,
     pub image: bool,
@@ -291,12 +274,12 @@ fn is_image(path: &Path) -> bool {
         })
 }
 
-fn attachment(path: String) -> Attachment {
+fn attachment(path: String) -> ChatAttachment {
     let as_path = Path::new(&path);
     let name = as_path
         .file_name()
         .map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned());
-    Attachment {
+    ChatAttachment {
         image: is_image(as_path),
         name,
         path,
@@ -306,10 +289,10 @@ fn attachment(path: String) -> Attachment {
 /// Files picked to send with a message, as chips: their name and whether each is an image.
 #[tauri::command]
 #[specta::specta]
-pub async fn describe_attachments(paths: Vec<String>) -> Result<Vec<Attachment>, String> {
+pub async fn describe_chat_attachments(paths: Vec<String>) -> Result<Vec<ChatAttachment>, String> {
     let mut seen = Vec::new();
     for path in paths {
-        if !seen.iter().any(|known: &Attachment| known.path == path) {
+        if !seen.iter().any(|known: &ChatAttachment| known.path == path) {
             seen.push(attachment(path));
         }
     }
@@ -351,7 +334,7 @@ mod tests {
             .build()
             .unwrap();
         let chips = runtime
-            .block_on(describe_attachments(vec![
+            .block_on(describe_chat_attachments(vec![
                 "/data/plot.PNG".into(),
                 "/data/notes.txt".into(),
                 "/data/plot.PNG".into(),

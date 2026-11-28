@@ -54,7 +54,7 @@ pub struct FindingView {
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct CheckerView {
+pub struct ReviewCheckerView {
     pub checker: String,
     pub passed: bool,
     pub summary: String,
@@ -68,7 +68,7 @@ pub struct VerdictView {
     pub passed: bool,
     /// "Independent check #1 failed — 2 findings".
     pub title: String,
-    pub checkers: Vec<CheckerView>,
+    pub checkers: Vec<ReviewCheckerView>,
     pub blockers: u32,
     pub majors: u32,
     pub minors: u32,
@@ -134,10 +134,10 @@ fn finding(finding: &Finding) -> FindingView {
     }
 }
 
-fn checker(result: &CheckerResult) -> CheckerView {
+fn checker(result: &CheckerResult) -> ReviewCheckerView {
     let mut findings: Vec<FindingView> = result.verdict.findings.iter().map(finding).collect();
     findings.sort_by_key(|finding| finding.severity as u8);
-    CheckerView {
+    ReviewCheckerView {
         checker: checker_name(&result.checker),
         passed: result.passed,
         summary: result.verdict.summary.clone(),
@@ -146,7 +146,7 @@ fn checker(result: &CheckerResult) -> CheckerView {
 }
 
 pub fn verdict_of(record: &CheckRecord) -> VerdictView {
-    let checkers: Vec<CheckerView> = record.results.iter().map(checker).collect();
+    let checkers: Vec<ReviewCheckerView> = record.results.iter().map(checker).collect();
     let all = || checkers.iter().flat_map(|checker| &checker.findings);
     let tally = |wanted| all().filter(|finding| finding.severity == wanted).count() as u32;
     let findings = all().count();

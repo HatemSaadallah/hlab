@@ -68,10 +68,9 @@ pub fn builder() -> Builder<tauri::Wry> {
             agents::answer_question,
             agents::resolve_request,
             agents::agent_action,
-            agents::set_substep_backend,
             agents::retry_check,
             agents::skip_check,
-            agents::describe_attachments,
+            agents::describe_chat_attachments,
             agents::jump_to_agent,
             // history: add this area's commands below this line.
             history::timeline,

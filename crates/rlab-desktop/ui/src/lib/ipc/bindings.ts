@@ -31,6 +31,215 @@ export const commands = {
 	moveGraphTile: (substepId: string, x: number | null, y: number | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("move_graph_tile", { substepId, x, y }, options)),
 	/**  Put every graph tile back where the automatic layout places it. */
 	resetGraphLayout: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("reset_graph_layout", undefined, options)),
+	/**  What the create area and the menus need to know about the open project. */
+	createStatus: (options?: InvokeOptions) => typedError<CreateStatus, string>(__TAURI_INVOKE("create_status", undefined, options)),
+	/**
+	 *  What the new-project page offers. Read once when the page opens: it touches files
+	 *  outside the workspace and never changes while the page is open.
+	 */
+	projectChoices: (options?: InvokeOptions) => typedError<ProjectChoices, string>(__TAURI_INVOKE("project_choices", undefined, options)),
+	/**  Set up a new research project in `folder` and open it. */
+	createProject: (folder: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("create_project", { folder }, options)),
+	/**  Open `folder` as a project, or set one up there when it has none. */
+	openOrCreateProject: (folder: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_or_create_project", { folder }, options)),
+	/**
+	 *  The attachments to show after the researcher picked more files: `paths` in order,
+	 *  each once.
+	 */
+	describeAttachments: (paths: string[], options?: InvokeOptions) => typedError<Attachment[], string>(__TAURI_INVOKE("describe_attachments", { paths }, options)),
+	/**  Ask the planner for a workflow. Nothing runs until the researcher approves it. */
+	createPlan: (prompt: string, attachments: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("create_plan", { prompt, attachments }, options)),
+	/**  The planner's latest proposal for `planner_id`, ready to review. */
+	planReview: (plannerId: string, options?: InvokeOptions) => typedError<PlanReview, string>(__TAURI_INVOKE("plan_review", { plannerId }, options)),
+	/**  Approve the reviewed revision and start the workflow's first substeps. */
+	approvePlan: (plannerId: string, revision: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("approve_plan", { plannerId, revision }, options)),
+	/**  Throw the plan away so a new prompt can be planned. */
+	discardPlan: (plannerId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("discard_plan", { plannerId }, options)),
+	/**  Send the planner one note about the selected steps. */
+	sendPlanNote: (plannerId: string, steps: SelectedStep[], note: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("send_plan_note", { plannerId, steps, note }, options)),
+	/**  Resume these agents, which were working when rlab closed. */
+	resumeInterrupted: (cardIds: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("resume_interrupted", { cardIds }, options)),
+	/**  Forget what was working when rlab closed, without resuming it. */
+	dismissInterrupted: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_interrupted", undefined, options)),
+	/**  Resume every stopped, idle or ready agent; returns what to tell the researcher. */
+	resumeAllAgents: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("resume_all_agents", undefined, options)),
+	/**
+	 *  Stop every agent, the lead and the planner included; returns what to tell the
+	 *  researcher.
+	 */
+	stopAllAgents: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("stop_all_agents", undefined, options)),
+	/**  Stop the running workflow; unfinished substeps are marked abandoned. */
+	abandonWorkflow: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("abandon_workflow", undefined, options)),
+	/**  The About line. */
+	aboutRlab: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("about_rlab", undefined, options)),
+	quitApp: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("quit_app", undefined, options)),
+	/**  The selected substep's feed; `all` includes its whole conversation. */
+	substepFeed: (cardId: string, all: boolean, options?: InvokeOptions) => typedError<SubstepFeed, string>(__TAURI_INVOKE("substep_feed", { cardId, all }, options)),
+	/**  The project chat: the lead, or the planner while one is selected. */
+	chatPanel: (options?: InvokeOptions) => typedError<ChatPanel, string>(__TAURI_INVOKE("chat_panel", undefined, options)),
+	/**  What the top bar says is going on, and the list behind it. */
+	activitySummary: (options?: InvokeOptions) => typedError<ActivitySummary, string>(__TAURI_INVOKE("activity_summary", undefined, options)),
+	/**  Questions agents wait on, by card. */
+	waitingQuestions: (options?: InvokeOptions) => typedError<WaitingQuestionView[], string>(__TAURI_INVOKE("waiting_questions", undefined, options)),
+	/**  A note to a substep's agent. Returns whether anything was sent. */
+	sendToSubstep: (cardId: string, text: string, attachments: string[], options?: InvokeOptions) => typedError<boolean, string>(__TAURI_INVOKE("send_to_substep", { cardId, text, attachments }, options)),
+	/**  Reopen a done substep with what should change; it is checked again afterwards. */
+	reopenSubstep: (cardId: string, note: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("reopen_substep", { cardId, note }, options)),
+	/**  The project chat's composer. Returns whether anything was sent. */
+	submitChat: (cardId: string, text: string, attachments: string[], options?: InvokeOptions) => typedError<boolean, string>(__TAURI_INVOKE("submit_chat", { cardId, text, attachments }, options)),
+	/**  Answer a question: the typed text, else the option picked. */
+	answerQuestion: (cardId: string, requestId: string, typed: string, selected: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("answer_question", { cardId, requestId, typed, selected }, options)),
+	/**  Allow or deny a permission request; denying a question skips it. */
+	resolveRequest: (cardId: string, requestId: string, allow: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("resolve_request", { cardId, requestId, allow }, options)),
+	agentAction: (cardId: string, action: AgentAction, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("agent_action", { cardId, action }, options)),
+	retryCheck: (cardId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("retry_check", { cardId }, options)),
+	/**  Mark a substep done without its independent check, recorded as skipped. */
+	skipCheck: (cardId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("skip_check", { cardId }, options)),
+	/**  Files picked to send with a message, as chips: their name and whether each is an image. */
+	describeChatAttachments: (paths: string[], options?: InvokeOptions) => typedError<ChatAttachment[], string>(__TAURI_INVOKE("describe_chat_attachments", { paths }, options)),
+	/**
+	 *  Go to an agent from the activity list: the lead is in the project chat, every other
+	 *  agent in its card's feed.
+	 */
+	jumpToAgent: (agent: string, options?: InvokeOptions) => typedError<JumpTarget, string>(__TAURI_INVOKE("jump_to_agent", { agent }, options)),
+	/**  The selected card's events in plain language, grouped by step, newest first. */
+	timeline: (filter: TimelineFilter, options?: InvokeOptions) => typedError<TimelineView, string>(__TAURI_INVOKE("timeline", { filter }, options)),
+	/**  The latest key events of one playbook step. */
+	stepEvents: (cardId: string, stepId: string, options?: InvokeOptions) => typedError<StepEventsView, string>(__TAURI_INVOKE("step_events", { cardId, stepId }, options)),
+	/**  The selected card's runs, newest first, with their measurements. */
+	cardRuns: (options?: InvokeOptions) => typedError<RunsView, string>(__TAURI_INVOKE("card_runs", undefined, options)),
+	/**  Every series of one run that was logged more than once, ready to plot. */
+	runCharts: (cardId: string, run: string, options?: InvokeOptions) => typedError<RunCharts, string>(__TAURI_INVOKE("run_charts", { cardId, run }, options)),
+	/**  Show a run's folder in the file manager. */
+	openRunFolder: (cardId: string, run: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_run_folder", { cardId, run }, options)),
+	/**  The selected card's gates and its latest independent check. */
+	cardReview: (options?: InvokeOptions) => typedError<ReviewView, string>(__TAURI_INVOKE("card_review", undefined, options)),
+	/**  Start the independent check of a card that is waiting for it. */
+	startReviewCheck: (cardId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("start_review_check", { cardId }, options)),
+	/**  The project's decision log under one filter, narrowed to entries mentioning `query`. */
+	decisionLog: (filter: DecisionFilter, query: string, options?: InvokeOptions) => typedError<DecisionLogView, string>(__TAURI_INVOKE("decision_log", { filter, query }, options)),
+	/**  Open `research/decision-log.md` in the researcher's editor. */
+	openDecisionLog: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_decision_log", undefined, options)),
+	gitOverview: (options?: InvokeOptions) => typedError<GitOverview, string>(__TAURI_INVOKE("git_overview", undefined, options)),
+	/**  One changed file's diff. */
+	gitDiff: (path: string, options?: InvokeOptions) => typedError<DiffView, string>(__TAURI_INVOKE("git_diff", { path }, options)),
+	gitInit: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_init", undefined, options)),
+	gitStage: (paths: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("git_stage", { paths }, options)),
+	gitUnstage: (paths: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("git_unstage", { paths }, options)),
+	/**  Throw away a file's changes, or delete it when it is new. The screen asks first. */
+	gitDiscard: (path: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_discard", { path }, options)),
+	/**  Commit what is staged (or everything when nothing is), then sync when asked. */
+	gitCommit: (message: string, sync: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_commit", { message, sync }, options)),
+	/**  Hand the commit to the project lead, which reads the diff and writes the messages. */
+	gitAskLeadToCommit: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_ask_lead_to_commit", undefined, options)),
+	gitSync: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_sync", undefined, options)),
+	gitPull: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_pull", undefined, options)),
+	gitPush: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_push", undefined, options)),
+	gitFetch: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_fetch", undefined, options)),
+	/**  Point `origin` at another URL. */
+	gitChangeRemote: (url: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_change_remote", { url }, options)),
+	/**  Connect a project that has no remote to an existing repository. */
+	gitConnect: (url: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_connect", { url }, options)),
+	gitRemoveRemote: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_remove_remote", undefined, options)),
+	/**  The researcher's most recently updated GitHub repositories. */
+	gitRepositories: (options?: InvokeOptions) => typedError<RepoChoice[], string>(__TAURI_INVOKE("git_repositories", undefined, options)),
+	/**  Why GitHub would refuse this name for a new repository, if it would. */
+	gitCheckRepoName: (name: string, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("git_check_repo_name", { name }, options)),
+	/**  Create a GitHub repository, make it `origin` and push. */
+	gitPublish: (name: string, visibleToAll: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_publish", { name, visibleToAll }, options)),
+	gitSaveAutomation: (autoCommit: boolean, autoPush: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_save_automation", { autoCommit, autoPush }, options)),
+	/**  Who is signed in to GitHub, read once and kept; `refresh` reads it again. */
+	gitAccount: (refresh: boolean, options?: InvokeOptions) => typedError<AccountView, string>(__TAURI_INVOKE("git_account", { refresh }, options)),
+	/**
+	 *  Start signing in with the browser: returns the one-time code for the researcher to
+	 *  enter, and waits in the background until they have.
+	 */
+	gitStartSignIn: (options?: InvokeOptions) => typedError<SignInCode, string>(__TAURI_INVOKE("git_start_sign_in", undefined, options)),
+	gitCancelSignIn: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("git_cancel_sign_in", undefined, options)),
+	gitSignOut: (login: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_sign_out", { login }, options)),
+	/**  The list, the selected item's detail, and what has been read so far. */
+	computeOverview: (options?: InvokeOptions) => typedError<ComputeOverview, string>(__TAURI_INVOKE("compute_overview", undefined, options)),
+	/**  Show `key` (or what was shown last) and start reading what it needs and was never read. */
+	computeSelect: (key: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_select", { key }, options)),
+	/**  Read `key` again: a target's VPN and cluster or server, this computer, or a hub. */
+	computeRefresh: (key: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_refresh", { key }, options)),
+	/**  Check a target's VPN again. */
+	computeCheckVpn: (name: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_check_vpn", { name }, options)),
+	/**  Connect a target's VPN with its client, then read the target. */
+	computeConnectVpn: (name: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_connect_vpn", { name }, options)),
+	/**  The add or edit form, filled in. */
+	computeTargetForm: (name: string | null, options?: InvokeOptions) => typedError<TargetForm, string>(__TAURI_INVOKE("compute_target_form", { name }, options)),
+	/**  Save the form and show the saved target. */
+	computeSaveTarget: (form: TargetForm, options?: InvokeOptions) => typedError<Saved, string>(__TAURI_INVOKE("compute_save_target", { form }, options)),
+	computeRemoveTarget: (name: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_remove_target", { name }, options)),
+	/**  Reach the form's SSH login, after checking the VPN it names. */
+	computeTestConnection: (form: TargetForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_test_connection", { form }, options)),
+	/**  Cancel one of the account's Slurm jobs, then read the cluster again. */
+	computeCancelJob: (name: string, jobId: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_cancel_job", { name, jobId }, options)),
+	/**  A folder below the target's work folder. */
+	computeListFiles: (name: string, path: string[], options?: InvokeOptions) => typedError<FileEntry[], string>(__TAURI_INVOKE("compute_list_files", { name, path }, options)),
+	/**  The last lines of a file below the target's work folder. */
+	computeTailFile: (name: string, path: string[], options?: InvokeOptions) => typedError<FilePreview, string>(__TAURI_INVOKE("compute_tail_file", { name, path }, options)),
+	/**  Everything the status bar shows. */
+	statusBar: (options?: InvokeOptions) => typedError<StatusBarView, string>(__TAURI_INVOKE("status_bar", undefined, options)),
+	workMenu: (options?: InvokeOptions) => typedError<WorkMenu, string>(__TAURI_INVOKE("work_menu", undefined, options)),
+	leadMenu: (options?: InvokeOptions) => typedError<LeadMenu, string>(__TAURI_INVOKE("lead_menu", undefined, options)),
+	checkerMenu: (options?: InvokeOptions) => typedError<CheckerMenu, string>(__TAURI_INVOKE("checker_menu", undefined, options)),
+	/**  The workflow ETA's assumptions and each unfinished substep's time left. */
+	etaDetails: (options?: InvokeOptions) => typedError<EtaDetails, string>(__TAURI_INVOKE("eta_details", undefined, options)),
+	/**  Run one substep on `backend` from now on (its live agent moves between turns). */
+	setSubstepBackend: (cardId: string, backend: BackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_substep_backend", { cardId, backend }, options)),
+	/**  The backend substeps without their own choice run on. */
+	setProjectBackend: (backend: BackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_project_backend", { backend }, options)),
+	/**  The work model on `backend`, shared by every substep; blank for the default. */
+	setWorkModel: (backend: BackendChoice, model: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_work_model", { backend, model }, options)),
+	setWorkEffort: (effort: EffortChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_work_effort", { effort }, options)),
+	setPermissionMode: (mode: PermissionChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_permission_mode", { mode }, options)),
+	setLeadBackend: (backend: BackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_lead_backend", { backend }, options)),
+	/**  The lead's own model on `backend`; blank to use the work model. */
+	setLeadModel: (backend: BackendChoice, model: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_lead_model", { backend, model }, options)),
+	setChecksEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_checks_enabled", { enabled }, options)),
+	setCheckerBackend: (backend: CheckerBackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_checker_backend", { backend }, options)),
+	/**  The first checker's model; blank for the backend's default. */
+	setCheckerModel: (model: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_checker_model", { model }, options)),
+	/**  End a "continue with another backend" fallback before the limit resets. */
+	endFallback: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("end_fallback", undefined, options)),
+	/**  Everything the dialog edits, as it is on disk now. */
+	settingsLoad: (options?: InvokeOptions) => typedError<SettingsView, string>(__TAURI_INVOKE("settings_load", undefined, options)),
+	/**  The usage limits any running Claude session has reported, if one has. */
+	settingsUsage: (options?: InvokeOptions) => typedError<ClaudeUsage | null, string>(__TAURI_INVOKE("settings_usage", undefined, options)),
+	/**  What is wrong with the form, field by field, for showing as the researcher types. */
+	settingsCheckAgent: (form: AgentForm, options?: InvokeOptions) => typedError<AgentProblems, string>(__TAURI_INVOKE("settings_check_agent", { form }, options)),
+	settingsSaveAgent: (form: AgentForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_agent", { form }, options)),
+	settingsSetChecksEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_set_checks_enabled", { enabled }, options)),
+	/**  Saving announces a change, so the footer shows the new checker at once. */
+	settingsSaveChecker: (form: CheckerForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_checker", { form }, options)),
+	settingsCheckMcp: (text: string, options?: InvokeOptions) => typedError<McpCheck, string>(__TAURI_INVOKE("settings_check_mcp", { text }, options)),
+	settingsSaveMcp: (text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_mcp", { text }, options)),
+	settingsCheckToml: (text: string, options?: InvokeOptions) => typedError<TomlProblem | null, string>(__TAURI_INVOKE("settings_check_toml", { text }, options)),
+	settingsCheckProjectName: (name: string, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("settings_check_project_name", { name }, options)),
+	settingsSaveProjectName: (name: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_project_name", { name }, options)),
+	settingsSaveProjectConfig: (text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_project_config", { text }, options)),
+	settingsCheckTargets: (text: string, options?: InvokeOptions) => typedError<TomlProblem | null, string>(__TAURI_INVOKE("settings_check_targets", { text }, options)),
+	/**  Saving announces a change, so the Compute tab reads the targets again. */
+	settingsSaveTargets: (scope: TargetsScope, text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_targets", { scope, text }, options)),
+	/**  Every backend's account, the three CLIs run side by side. */
+	settingsAccounts: (options?: InvokeOptions) => typedError<AccountRow[], string>(__TAURI_INVOKE("settings_accounts", undefined, options)),
+	settingsRefreshAccount: (backend: RunsOn, options?: InvokeOptions) => typedError<AccountUpdate, string>(__TAURI_INVOKE("settings_refresh_account", { backend }, options)),
+	/**  Start the CLI's browser sign-in; the researcher refreshes when it is done. */
+	settingsLogIn: (backend: RunsOn, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_log_in", { backend }, options)),
+	settingsLogOut: (backend: RunsOn, options?: InvokeOptions) => typedError<AccountUpdate, string>(__TAURI_INVOKE("settings_log_out", { backend }, options)),
+	appearanceLoad: (options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_load", undefined, options)),
+	appearanceSetPreset: (preset: PresetId, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_set_preset", { preset }, options)),
+	appearanceCheckColor: (text: string, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("appearance_check_color", { text }, options)),
+	appearanceSetColors: (colors: ColorSet, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_set_colors", { colors }, options)),
+	/**  Go back to the current preset's own colours. */
+	appearanceResetColors: (options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_reset_colors", undefined, options)),
+	/**  Move a setting `steps` steps up, or down when negative. */
+	appearanceAdjust: (setting: AppearanceSetting, steps: number, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_adjust", { setting, steps }, options)),
+	appearanceReset: (setting: AppearanceSetting, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_reset", { setting }, options)),
+	/**  The window's light/dark switch was used: pick a preset of that kind if needed. */
+	appearanceFollowTheme: (light: boolean, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_follow_theme", { light }, options)),
 };
 
 /** Events */
@@ -39,10 +248,193 @@ export const events = {
 };
 
 /* Types */
+/**  The outcome of the last sign-in, for the account card. */
+export type AccountNotice = {
+	text: string,
+	ok: boolean,
+};
+
+export type AccountRow = {
+	backend: RunsOn,
+	name: string,
+	state: AccountState,
+	/**  The email, "Signed in", "Not signed in" or why it is unavailable. */
+	headline: string,
+	/**  Organisation, plan or version, when known. */
+	detail: string | null,
+	/**  AGY signs in through its own CLI; rlab only reads its status. */
+	canSignIn: boolean,
+};
+
+export type AccountState = "signed-in" | "signed-out" | "unavailable";
+
+export type AccountStatus = 
+/**  The GitHub CLI is not installed. */
+{ kind: "no-cli" } | { kind: "signed-out" } | { kind: "signed-in"; login: string } | 
+/**  `gh` could not be asked. */
+{ kind: "unknown"; error: string };
+
+/**  A row after an action, with what to tell the researcher. */
+export type AccountUpdate = {
+	row: AccountRow,
+	message: string,
+};
+
+export type AccountView = {
+	status: AccountStatus,
+	/**  Starting gh's sign-in, before it has given a code. */
+	starting: boolean,
+	/**  A sign-in waiting for the researcher to enter this code. */
+	signIn: SignInCode | null,
+	notice: AccountNotice | null,
+};
+
+export type ActivityGpuView = {
+	name: string,
+	utilPercent: number | null,
+	usedGib: number | null,
+	totalGib: number | null,
+};
+
+export type ActivityKind = "needs-you" | "limit-reached" | "working" | "checking" | "queued";
+
+export type ActivityRowView = {
+	/**  A card id, or the lead's. */
+	agent: string,
+	title: string,
+	kind: ActivityKind,
+	detail: string,
+	/**  When the current turn started (Unix seconds), while working. */
+	since: number | null,
+};
+
+export type ActivitySummary = {
+	working: number,
+	needYou: number,
+	checks: number,
+	queued: number,
+	limitReached: boolean,
+	gpu: ActivityGpuView | null,
+	/**  Most urgent first. */
+	rows: ActivityRowView[],
+	/**  The lead waits for the researcher (a dot on the chat button). */
+	leadNeedsYou: boolean,
+};
+
+/**  What the researcher can ask of an agent's session from its controls. */
+export type AgentAction = { kind: "start" } | 
+/**  Nudge an idle agent, or start a stopped one where it left off. */
+{ kind: "continue" } | { kind: "stop" } | { kind: "interrupt" } | { kind: "snooze" } | { kind: "cancel-snooze" } | { kind: "switch-model"; model: string } | { kind: "switch-effort"; effort: EffortId } | 
+/**  Carry on with another backend while this one is at its usage limit. */
+{ kind: "continue-with"; backend: Backend };
+
+export type AgentBackendOption = {
+	backend: Backend,
+	label: string,
+};
+
+export type AgentBadge = {
+	backend: BackendChoice,
+	backendLabel: string,
+	model: string,
+	origin: ModelOrigin,
+};
+
+/**  The tab's choices, which do not depend on the project. */
+export type AgentChoices = {
+	backends: SettingsChoice<RunsOn>[],
+	claudeModels: SettingsChoice<string>[],
+	efforts: SettingsChoice<EffortLevel>[],
+	permissions: SettingsChoice<PermissionLevel>[],
+	maxSessions: number,
+};
+
+/**  What the Agent tab edits, as the researcher typed it. */
+export type AgentForm = {
+	runsOn: RunsOn,
+	/**  A Claude Code alias (`opus`) or a full model ID. */
+	model: string,
+	/**  Blank uses the ChatGPT account's default. */
+	codexModel: string,
+	/**  Blank uses Antigravity's default. */
+	agyModel: string,
+	effort: EffortLevel,
+	permissionMode: PermissionLevel,
+	maxSessions: number,
+	useApiKey: boolean,
+	apiKeyCommand: string,
+};
+
 /**  The small live marker on a card that is not a workflow substep. */
 export type AgentMarker = "none" | "working" | "queued" | "needs-you" | "limit-reached" | 
 /**  The session is open and waits for the researcher's next message. */
 "idle";
+
+/**  What is wrong with a form, field by field; every field `None` means it can be saved. */
+export type AgentProblems = {
+	model: string | null,
+	apiKeyCommand: string | null,
+};
+
+export type AgentView = {
+	form: AgentForm,
+	/**
+	 *  Why saving is refused: the agent settings could not be read, and saving defaults
+	 *  over them would wipe them.
+	 */
+	locked: string | null,
+	choices: AgentChoices,
+	prefsPath: string | null,
+};
+
+export type AppearanceSetting = "text-size" | "scale" | "spacing" | "radius";
+
+export type AppearanceSettingView = {
+	id: AppearanceSetting,
+	label: string,
+	hint: string,
+	value: number,
+	min: number,
+	max: number,
+	default: number,
+	/**  "16 px", "110%". */
+	display: string,
+};
+
+export type AppearanceView = {
+	preset: PresetId,
+	presets: PresetView[],
+	colors: ColorSet,
+	/**  Whether the current preset's colours are custom. */
+	custom: boolean,
+	light: boolean,
+	settings: AppearanceSettingView[],
+	/**  CSS variables to set on the document. */
+	vars: CssVar[],
+	/**  Window zoom from the text size and UI scale; 1 is 100%. */
+	zoom: number | null,
+	/**  Whether the researcher has saved preferences yet. */
+	saved: boolean,
+	problem: string | null,
+};
+
+export type Attachment = {
+	path: string,
+	/**  The file's name, for the chip. */
+	name: string,
+	kind: AttachmentKind,
+};
+
+export type AttachmentKind = "image" | "file";
+
+export type Backend = "claude" | "codex" | "agy";
+
+export type BackendChoice = "claude" | "codex" | "agy";
+
+export type BackendOption = {
+	id: BackendChoice,
+	label: string,
+};
 
 export type BoardCard = {
 	cardId: string,
@@ -93,6 +485,33 @@ export type BoardWorkflow = {
 	groups: BoardGroup[],
 };
 
+/**  One file or command inside a folded burst. */
+export type BurstItem = {
+	text: string,
+	at: number | null,
+	hint: string | null,
+};
+
+export type Busy = {
+	action: GitAction,
+	label: string,
+};
+
+export type Capacity = {
+	gpus: Free,
+	/**  Per GPU type or MIG slice, e.g. `4g.40gb`. */
+	gpuTypes: Free[],
+	cpus: Free,
+	nodes: number,
+	memoryFreeBytes: number | null,
+	memoryTotalBytes: number | null,
+	memoryTone: Tone,
+	running: number,
+	waiting: number,
+	/**  The three most common reasons jobs wait, in plain words. */
+	waitReasons: WaitReason[],
+};
+
 export type CardProgress = {
 	done: number,
 	total: number,
@@ -119,9 +538,452 @@ export type CardRow = {
 
 export type CardStatus = "plan" | "implement" | "check" | "done" | "stale" | "blocked" | "needs-you" | "abandoned";
 
+export type ChangeKind = "untracked" | "added" | "deleted" | "renamed" | "modified";
+
+export type ChangeRow = {
+	path: string,
+	file: string,
+	folder: string,
+	kind: ChangeKind,
+	staged: boolean,
+	/**  Some changes are staged and the file was changed again since. */
+	partlyStaged: boolean,
+};
+
 /**  Sent to the window whenever the workspace may have changed. */
 export type Changed = {
 	revision: number,
+};
+
+export type ChartLine = {
+	label: string,
+	values: (number | null)[],
+};
+
+export type ChatAttachment = {
+	path: string,
+	name: string,
+	image: boolean,
+};
+
+export type ChatEntry = 
+/**  The researcher's words, Markdown. */
+{ kind: "user"; text: string } | 
+/**  The agent's reply, Markdown. */
+{ kind: "agent"; text: string } | { kind: "question"; text: string; answer: string } | { kind: "notice"; text: string; error: boolean } | { kind: "tool"; 
+/**  "Reading train.py", never the tool's internal name. */
+description: string; 
+/**  The command or file it works on, for a closer look. */
+detail: string; state: ToolState; 
+/**  Made by a subagent rather than the agent itself. */
+nested: boolean };
+
+export type ChatPanel = {
+	/**  The card id it talks to, or the lead's. */
+	target: string,
+	planning: boolean,
+	title: string,
+	subtitle: string | null,
+	status: StatusCard,
+	usage: UsageView | null,
+	/**  Claude sessions only. */
+	models: Choice<string>[],
+	/**  Not for AGY, which takes no effort setting. */
+	efforts: Choice<EffortId>[],
+	limit: LimitView | null,
+	entries: ChatEntry[],
+	pending: PendingRequest | null,
+	morePending: number,
+	/**  `None` while it is queued: there is nothing to send to yet. */
+	composer: ComposerView | null,
+};
+
+export type CheckControls = {
+	/**  Why the checker could not run, when it could not. */
+	error: string | null,
+	running: boolean,
+};
+
+export type CheckerBackendChoice = "codex" | "claude" | "agy" | "command";
+
+export type CheckerBackendOption = {
+	id: CheckerBackendChoice,
+	label: string,
+};
+
+export type CheckerChip = {
+	backend: CheckerBackendChoice | null,
+	/**  "Codex · gpt-6.1-sol", "Off". */
+	label: string,
+	/**  "Codex's own default · ChatGPT sign-in". */
+	detail: string | null,
+	warning: string | null,
+	/**  `None` when the settings could not be read. */
+	enabled: boolean | null,
+};
+
+/**  What the checker form edits. */
+export type CheckerForm = {
+	program: CheckerProgram,
+	/**  Blank uses the program's default. */
+	model: string,
+};
+
+export type CheckerMenu = {
+	blocked: string | null,
+	/**  `None` when the settings could not be read. */
+	enabled: boolean | null,
+	/**  The `[checkers.<name>]` table being edited. */
+	name: string,
+	backends: CheckerBackendOption[],
+	backend: CheckerBackendChoice,
+	/**  `None` for a custom command, which has no model. */
+	model: ModelPicker | null,
+	/**  What it runs now: "Codex · gpt-6.1-sol". */
+	summary: string,
+	/**  "Codex's own default · ChatGPT sign-in". */
+	detail: string | null,
+	warning: string | null,
+};
+
+/**  The program that checks a substep's work. */
+export type CheckerProgram = "codex" | "claude" | "agy" | "command";
+
+export type CheckerView = {
+	checks: ChecksState,
+	/**  The checker that the form edits: the first one the project selects. */
+	name: string,
+	form: CheckerForm,
+	programs: SettingsChoice<CheckerProgram>[],
+	/**  Why the settings could not be read, in the researcher's words. */
+	problem: string | null,
+};
+
+export type ChecksState = "on" | "off" | 
+/**  The checker settings cannot be read; the switch is disabled. */
+"unreadable";
+
+export type Choice<T> = {
+	id: T,
+	label: string,
+	selected: boolean,
+};
+
+/**  Claude plan usage as the latest session reported it. Fractions are 0 to 1. */
+export type ClaudeUsage = {
+	state: LimitState,
+	fiveHour: number | null,
+	sevenDay: number | null,
+	/**  Unix seconds; `None` when not reported. */
+	resetsAt: number | null,
+};
+
+export type ClusterView = {
+	partition: string,
+	capacity: Capacity,
+	limits: LimitsView | null,
+	nodes: NodeView[],
+	jobs: JobView[],
+	recent: RecentJob[],
+	storage: StorageView | null,
+	/**  The size of the rlab work folder, when it exists. */
+	workdirBytes: number | null,
+};
+
+/**  Four colours as `#RRGGBB`, the way the researcher edits them. */
+export type ColorSet = {
+	background: string,
+	surface: string,
+	text: string,
+	accent: string,
+};
+
+export type CommitRow = {
+	hash: string,
+	subject: string,
+	author: string,
+	/**  Unix seconds. */
+	time: number | null,
+};
+
+/**
+ *  What the Commit button commits: what is staged, or everything when nothing is (as VS
+ *  Code does).
+ */
+export type CommitScope = { kind: "nothing" } | { kind: "staged"; files: number } | { kind: "everything"; files: number };
+
+export type ComposerView = {
+	/**  "Send", or "Start planning" for a planner that is not running. */
+	sendLabel: string,
+	running: boolean,
+	canInterrupt: boolean,
+};
+
+export type ComputeOverview = {
+	/**  Why the targets files could not be read. */
+	error: string | null,
+	items: ListItem[],
+	selected: string,
+	detail: Detail,
+	personalFile: string | null,
+	projectFile: string,
+};
+
+export type CreateStatus = {
+	/**  The open folder, so a screen can tell one project from the next. */
+	root: string,
+	hasProject: boolean,
+	/**  A project with no cards and no workflow yet: the place for the first prompt. */
+	emptyProject: boolean,
+	/**  The approved workflow's title, while one exists. */
+	workflow: string | null,
+	/**  Why a new plan cannot start right now, in the researcher's words. */
+	planBlocked: string | null,
+	/**  Agents with a live session (working, idle or waiting). */
+	liveAgents: number,
+	/**  Agents that were working when rlab last closed. */
+	interrupted: InterruptedAgent[],
+};
+
+export type CssVar = {
+	name: string,
+	value: string,
+};
+
+export type DecisionChip = {
+	filter: DecisionFilter,
+	label: string,
+	count: number,
+};
+
+export type DecisionDay = {
+	/**  "2026-11-27", as written in the log. */
+	day: string,
+	entries: DecisionEntry[],
+};
+
+export type DecisionEntry = {
+	id: string,
+	/**  "18:49", as written in the log. */
+	time: string,
+	author: LogAuthor,
+	task: string | null,
+	taskTitle: string | null,
+	what: string,
+	why: string | null,
+};
+
+export type DecisionFilter = "everything" | "decisions" | "your-choices" | "checks";
+
+export type DecisionLogView = {
+	/**  Relative to the project. */
+	path: string,
+	exists: boolean,
+	filter: DecisionFilter,
+	filters: DecisionChip[],
+	/**  Newest day first, newest entry first. */
+	days: DecisionDay[],
+	shown: number,
+	total: number,
+};
+
+/**  Only the selected item's detail is filled. */
+export type Detail = {
+	target: TargetDetail | null,
+	local: LocalDetail | null,
+	kaggle: KaggleDetail | null,
+	huggingFace: HuggingFaceDetail | null,
+};
+
+export type DiffLine = {
+	kind: DiffLineKind,
+	text: string,
+	oldLine: number | null,
+	newLine: number | null,
+};
+
+export type DiffLineKind = 
+/**  `@@ -12,4 +12,6 @@ def train():` */
+"hunk" | "added" | "removed" | "context" | 
+/**  "Staged" / "Not staged yet" when a file has both. */
+"section" | 
+/**  `\ No newline at end of file`, "Binary files differ", a mode change. */
+"note";
+
+export type DiffNotice = { kind: "binary" } | { kind: "too-large"; bytes: number | null };
+
+export type DiffView = {
+	path: string,
+	lines: DiffLine[],
+	added: number,
+	removed: number,
+	/**  Lines left out after the first few thousand. */
+	cut: number,
+	notice: DiffNotice | null,
+};
+
+export type EffortChoice = "default" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type EffortId = "default" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type EffortLevel = "default" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type EffortOption = {
+	id: EffortChoice,
+	label: string,
+};
+
+export type EtaChip = {
+	state: EtaState,
+	minutesLeft: number | null,
+	/**  Some substeps have no estimate, so the real time is at least this. */
+	atLeast: boolean,
+	/**  When the workflow should be done, Unix seconds. */
+	finishUnix: number | null,
+	/**  Waiting on the researcher, or a substep ran past its estimate. */
+	needsAttention: boolean,
+};
+
+export type EtaDetails = {
+	state: EtaState,
+	/**  Why it could not be worked out, when unavailable. */
+	error: string | null,
+	minutesLeft: number | null,
+	finishUnix: number | null,
+	/**  What the number assumes, one sentence each. */
+	assumptions: string[],
+	/**  Work in progress first, then planned, then substeps with no estimate. */
+	rows: EtaRow[],
+};
+
+export type EtaRow = {
+	substep: string,
+	title: string,
+	standing: SubstepStanding,
+	/**  `None` when nothing is known about it yet. */
+	minutesLeft: number | null,
+	/**  Where the number came from: "its agent's estimate", "plan ×1.4", … */
+	source: string,
+	/**  It has run past its estimate. */
+	overdue: boolean,
+};
+
+export type EtaState = 
+/**  The ETA could not be worked out. */
+"unavailable" | 
+/**  Every substep is done. */
+"done" | 
+/**  Work is left; see the minutes and finish time. */
+"running";
+
+/**  One labelled fact shown when an event is opened. */
+export type EventFact = {
+	label: string,
+	value: string,
+	mono: boolean,
+	tone: EventTone | null,
+};
+
+export type EventKind = "step" | "check" | "gate" | "run" | "agent" | 
+/**  The researcher: a question to them, their answer or message. */
+"you" | "decision" | "files" | "commands" | "reads" | "estimate" | "tool" | "blocked";
+
+export type EventLine = {
+	/**  Stable across refreshes: the first trace event the line stands for. */
+	id: string,
+	kind: EventKind,
+	tone: EventTone,
+	title: string,
+	detail: string | null,
+	detailMono: boolean,
+	/**  When it happened (the last item, for a burst). */
+	at: number | null,
+	/**  When a burst began. */
+	from: number | null,
+	/**  The files or commands of a folded burst, oldest first; empty otherwise. */
+	items: BurstItem[],
+	facts: EventFact[],
+};
+
+export type EventTone = "neutral" | "accent" | "agent" | "success" | "warning" | "danger" | "info";
+
+export type FallbackChip = {
+	/**  "Running on Codex until Claude resets at 14:05". */
+	text: string,
+	/**  The backend the button goes back to, e.g. "Claude". */
+	backTo: string,
+};
+
+export type FileEntry = {
+	name: string,
+	isFolder: boolean,
+	sizeBytes: number | null,
+	/**  `YYYY-MM-DD HH:MM` on the server. */
+	modified: string,
+};
+
+export type FilePreview = {
+	name: string,
+	text: string,
+	lines: number,
+};
+
+export type FilterChip = {
+	filter: TimelineFilter,
+	label: string,
+	/**  Lines the filter shows. */
+	count: number,
+};
+
+export type FindingSeverity = "blocker" | "major" | "minor";
+
+export type FindingView = {
+	severity: FindingSeverity,
+	file: string,
+	line: number | null,
+	message: string,
+	fix: string | null,
+};
+
+export type FormKind = "slurm" | "ssh";
+
+export type Free = {
+	label: string,
+	free: number,
+	total: number,
+	tone: Tone,
+};
+
+export type GateRow = {
+	id: string,
+	/**  "Run produced". */
+	title: string,
+	/**  What passing it means. */
+	meaning: string,
+	status: GateStatus,
+	/**  The attempt or check number that failed it. */
+	failedAt: number | null,
+};
+
+export type GateStatus = "pending" | "passed" | "failed" | "skipped";
+
+export type GitAction = "init" | "stage" | "unstage" | "discard" | "commit" | "commit-and-sync" | "sync" | "pull" | "push" | "fetch" | "set-remote" | "remove-remote" | "publish" | "save-automation" | "sign-out";
+
+export type GitOverview = {
+	isRepo: boolean,
+	/**  The network or git action running now; every git button waits for it. */
+	busy: Busy | null,
+	/**  `None` when the folder is not in a repository. */
+	repo: RepoView | null,
+};
+
+export type GpuView = {
+	name: string,
+	busyPercent: number | null,
+	memoryUsedBytes: number | null,
+	memoryTotalBytes: number | null,
+	temperatureC: number | null,
+	powerW: number | null,
 };
 
 /**  An arrow from a prerequisite to the substep that waits on it. */
@@ -152,6 +1014,219 @@ export type GraphTile = {
 	selected: boolean,
 };
 
+export type HuggingFaceAccount = {
+	username: string,
+	organizations: string[],
+	models: number,
+	datasets: number,
+	spaces: number,
+	url: string,
+};
+
+export type HuggingFaceDetail = {
+	read: ReadInfo,
+	/**  `None` once read means no token is saved on this computer. */
+	account: HuggingFaceAccount | null,
+};
+
+export type InterruptedAgent = {
+	cardId: string,
+	title: string,
+};
+
+export type ItemKind = "slurm" | "ssh" | "local" | "kaggle" | "hugging-face";
+
+export type JobState = "running" | "waiting" | "other";
+
+export type JobView = {
+	id: string,
+	name: string,
+	state: JobState,
+	stateLabel: string,
+	/**  The card whose run this is; `None` for jobs started outside rlab. */
+	cardId: string | null,
+	cardTitle: string | null,
+	elapsed: string,
+	timeLimit: string,
+	/**  How far a running job is through its time limit, 0 to 1. */
+	timeUsed: number | null,
+	/**  "1 × 4g.40gb", or empty when it asks for no GPU. */
+	gpus: string,
+	cpus: number,
+	node: string | null,
+	waitingFor: string | null,
+};
+
+export type JumpTarget = 
+/**  Open the project chat. */
+"chat" | 
+/**  The card is selected; show its playbook. */
+"card";
+
+export type KaggleDetail = {
+	read: ReadInfo,
+	data: KaggleView | null,
+};
+
+export type KaggleEntry = {
+	title: string,
+	url: string,
+	/**  As Kaggle prints it, e.g. `2026-11-15 15:12:07`. */
+	when: string,
+	sizeBytes: number | null,
+};
+
+export type KaggleView = {
+	username: string | null,
+	notebooks: KaggleEntry[],
+	datasets: KaggleEntry[],
+	settingsUrl: string,
+};
+
+export type LayerRow = {
+	name: string,
+	/**  One per column of the table; `None` where this metric has no such layer. */
+	cells: (MetricCell | null)[],
+};
+
+export type LayerTable = {
+	/**  `l1` … `l8`. */
+	columns: string[],
+	rows: LayerRow[],
+};
+
+export type LeadMenu = {
+	blocked: string | null,
+	backends: BackendOption[],
+	backend: BackendChoice,
+	backendLabel: string,
+	model: ModelPicker,
+	/**  What "Same as work" resolves to right now. */
+	workModel: string,
+};
+
+export type LimitState = "allowed" | "warning" | "rejected";
+
+export type LimitView = { kind: "snoozed"; until: number | null } | { kind: "reached"; backend: string; resetsAt: number | null; 
+/**  The two other backends, the first suggested. */
+options: AgentBackendOption[]; 
+/**  What "Use …" does to the other agents. */
+detail: string };
+
+export type LimitsView = {
+	qos: string,
+	fairshare: number | null,
+	/**  Said when fair-share is low enough to push this account's jobs back. */
+	fairshareNote: string | null,
+	meters: Meter[],
+	wallTime: string,
+};
+
+export type ListItem = {
+	key: string,
+	kind: ItemKind,
+	title: string,
+	subtitle: string,
+	status: string,
+	tone: Tone,
+};
+
+export type LocalDetail = {
+	read: ReadInfo,
+	data: LocalView | null,
+};
+
+export type LocalView = {
+	gpus: GpuView[],
+	/**  `None` where the system does not say (outside Linux). */
+	memory: Usage | null,
+	disk: Usage,
+	lowDisk: boolean,
+};
+
+export type LogAuthor = "you" | "lead" | "agent" | "rlab";
+
+/**  The result of checking what the researcher typed. */
+export type McpCheck = {
+	problem: string | null,
+	/**  The session configuration with the typed servers, when they are valid. */
+	preview: string | null,
+};
+
+export type McpView = {
+	/**  The saved servers as pretty JSON, for the editor. */
+	text: string,
+	/**  What a session on the selected card gets, as pretty JSON. */
+	preview: string,
+	/**  The card the preview is for, if one is selected. */
+	card: string | null,
+};
+
+export type Meter = {
+	label: string,
+	used: number,
+	max: number | null,
+	tone: Tone,
+};
+
+export type MetricCell = {
+	text: string,
+	/**  "min 0.12 · max 0.31 · 4 samples", when logged more than once. */
+	hint: string | null,
+};
+
+export type MetricChart = {
+	id: string,
+	group: string,
+	title: string,
+	/**  "step", or "sample" when steps restart within the file. */
+	xLabel: string,
+	x: (number | null)[],
+	lines: ChartLine[],
+};
+
+export type MetricGroup = {
+	id: string,
+	title: string,
+	layered: LayerTable[],
+	scalars: ScalarRow[],
+};
+
+/**  Where the model shown comes from. */
+export type ModelOrigin = 
+/**  The running session reported it. */
+"running" | 
+/**  Asked for, not yet confirmed by the session. */
+"switching" | 
+/**  From the settings; the agent is not running. */
+"configured";
+
+/**  A model picker: the presets, and the model now chosen (blank for the default). */
+export type ModelPicker = {
+	presets: ModelPreset[],
+	current: string,
+	/**  Whether `current` is one of the presets; when not, the custom field shows it. */
+	currentIsPreset: boolean,
+};
+
+export type ModelPreset = {
+	/**  Blank for the backend's default. */
+	id: string,
+	label: string,
+};
+
+export type NodeView = {
+	name: string,
+	state: string,
+	tone: Tone,
+	cpusAlloc: number,
+	cpusTotal: number,
+	memoryFreeBytes: number | null,
+	memoryTotalBytes: number | null,
+	/**  Free GPUs by type; empty when none is free. */
+	freeGpus: Free[],
+};
+
 export type Overview = {
 	root: string,
 	/**  The project folder's name. */
@@ -160,6 +1235,81 @@ export type Overview = {
 	error: string | null,
 	cards: CardRow[],
 	selectedCard: string | null,
+};
+
+export type PendingRequest = { kind: "question"; requestId: string; question: QuestionView } | { kind: "permission"; requestId: string; 
+/**  What it wants to do, e.g. "Running a command". */
+action: string; 
+/**  The tool's own name, as a detail. */
+tool: string; 
+/**  Its input, pretty-printed JSON. */
+input: string };
+
+export type PermissionChoice = "accept-edits" | "ask" | "plan" | "skip-prompts";
+
+export type PermissionLevel = "accept-edits" | "ask" | "plan" | "bypass-permissions";
+
+export type PermissionOption = {
+	id: PermissionChoice,
+	label: string,
+	/**  What the mode lets an agent do, in a few words. */
+	hint: string,
+};
+
+export type PlanEdge = {
+	/**  Indices into the nodes: the prerequisite and the substep waiting on it. */
+	from: number,
+	to: number,
+};
+
+export type PlanGraph = {
+	nodes: PlanNode[],
+	edges: PlanEdge[],
+	columns: number,
+	rows: number,
+};
+
+export type PlanNode = {
+	substepId: string,
+	title: string,
+	/**  Index of its major step, for its colour. */
+	major: number,
+	column: number,
+	row: number,
+};
+
+export type PlanReview = {
+	/**  None while the planner is still reading the request. */
+	plan: ProposedPlan | null,
+	/**  Whether the planner's agent is running, so a note reaches it at once. */
+	plannerRunning: boolean,
+};
+
+export type PlannedMajorStep = {
+	id: string,
+	title: string,
+	summary: string,
+	/**  How the step reads on a note's chip. */
+	label: string,
+	substeps: PlannedSubstep[],
+};
+
+export type PlannedSubstep = {
+	id: string,
+	title: string,
+	summary: string,
+	/**  "Work", "Run", "Asks you", "Gate". */
+	kind: string,
+	/**  When it starts: "Starts right away, alongside other ready substeps" or "After …". */
+	starts: string,
+	dependsOn: string[],
+	produces: string[],
+	/**  What it will ask the researcher. */
+	asks: string[],
+	/**  "Gate G2: Run produced". */
+	gate: string | null,
+	/**  The planner's estimate, e.g. "about 1 h 35 min". */
+	estimate: string | null,
 };
 
 /**  What the tab is showing. */
@@ -201,6 +1351,277 @@ export type PlaybookWorkflow = {
 	substep: SubstepHeader | null,
 };
 
+export type PresetId = "graphite" | "nord" | "light" | "contrast";
+
+export type PresetView = {
+	id: PresetId,
+	name: string,
+	light: boolean,
+	/**  The colours it shows now, custom ones included. */
+	swatch: ColorSet,
+	custom: boolean,
+};
+
+export type ProjectChoices = {
+	/**  Recently opened projects, newest first. */
+	recent: RecentProject[],
+	/**  Where a new project goes unless the researcher picks another folder. */
+	suggestedFolder: string,
+};
+
+export type ProjectView = {
+	root: string,
+	/**  The name rlab shows; the folder's own name when none is set. */
+	name: string,
+	folderName: string,
+	config: SettingsFile,
+};
+
+export type ProposedPlan = {
+	title: string,
+	summary: string,
+	/**
+	 *  The revision being reviewed; approving names it so a newer one is never approved
+	 *  unseen.
+	 */
+	revision: string,
+	substepCount: number,
+	/**  Substeps that start as soon as the workflow is approved. */
+	readyCount: number,
+	majorSteps: PlannedMajorStep[],
+	graph: PlanGraph,
+};
+
+export type QuestionOptionView = {
+	/**  Sent back to the agent as the answer. */
+	label: string,
+	shown: string,
+	description: string | null,
+	recommended: boolean,
+};
+
+export type QuestionView = {
+	text: string,
+	header: string | null,
+	options: QuestionOptionView[],
+};
+
+/**  Where a background read stands, and when it last finished. */
+export type ReadInfo = {
+	state: ReadState,
+	checkedAt: number | null,
+	error: string | null,
+};
+
+export type ReadState = "not-read" | "reading" | "ready" | "failed" | "needs-vpn";
+
+export type RecentJob = {
+	id: string,
+	name: string,
+	stateLabel: string,
+	succeeded: boolean,
+	elapsed: string,
+	resources: string,
+};
+
+export type RecentProject = {
+	path: string,
+	name: string,
+};
+
+export type RemoteView = {
+	url: string,
+	/**  `owner/name` for a GitHub remote. */
+	slug: string | null,
+	/**  The repository's page on GitHub. */
+	webUrl: string | null,
+};
+
+export type RepoChoice = {
+	nameWithOwner: string,
+	isPrivate: boolean,
+	/**  What the project's `origin` is set to when this one is picked. */
+	remoteUrl: string,
+};
+
+export type RepoView = {
+	branch: string,
+	/**  The remote branch this one follows; `None` until it is published. */
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	remote: RemoteView | null,
+	/**  What is not in sync, in words; `None` when everything is. */
+	syncNote: string | null,
+	work: ChangeRow[],
+	records: ChangeRow[],
+	commit: CommitScope,
+	recent: CommitRow[],
+	autoCommit: boolean,
+	autoPush: boolean,
+	/**  The name offered when publishing to GitHub. */
+	suggestedName: string,
+};
+
+export type ReviewCheckerView = {
+	checker: string,
+	passed: boolean,
+	summary: string,
+	findings: FindingView[],
+};
+
+export type ReviewView = {
+	/**  `None` when no card is selected. */
+	cardId: string | null,
+	cardTitle: string,
+	status: CardStatus | null,
+	gates: GateRow[],
+	checking: boolean,
+	/**  The card waits for its independent check and none is running. */
+	canStart: boolean,
+	lastError: string | null,
+	verdict: VerdictView | null,
+	verdictError: string | null,
+};
+
+export type RunCard = {
+	run: string,
+	/**  "Full run", "Smoke run". */
+	kind: string,
+	target: string,
+	/**  The researcher's own name for the connection ("Nour's HPC"). */
+	targetLabel: string | null,
+	/**  "Slurm cluster", "This computer", … */
+	targetKind: string | null,
+	status: RunStatus,
+	/**  "Running", "Succeeded", "Failed (exit 2)". */
+	statusLabel: string,
+	started: number | null,
+	ended: number | null,
+	jobId: string | null,
+	/**  "5a56541 with uncommitted changes". */
+	codeVersion: string | null,
+	gpu: string | null,
+	epoch: number | null,
+	/**  Relative to the project. */
+	folder: string,
+	metrics: MetricGroup[],
+	/**  Rows in metrics.jsonl. */
+	metricRows: number,
+	/**  Whether anything was logged more than once, so there is something to plot. */
+	chartable: boolean,
+	metricsError: string | null,
+};
+
+export type RunCharts = {
+	run: string,
+	charts: MetricChart[],
+};
+
+export type RunStatus = "running" | "succeeded" | "failed";
+
+/**  Which coding agent does the work. */
+export type RunsOn = "claude" | "codex" | "agy";
+
+export type RunsView = {
+	/**  `None` when no card is selected. */
+	cardId: string | null,
+	cardTitle: string,
+	/**  Newest first. */
+	runs: RunCard[],
+	/**  The connections file could not be read, so runs show the bare target names. */
+	targetsError: string | null,
+};
+
+export type Saved = {
+	message: string,
+	/**  The list key to select. */
+	key: string,
+};
+
+export type ScalarRow = {
+	name: string,
+	last: string,
+	/**  Left out when there is a single sample. */
+	min: string | null,
+	max: string | null,
+	samples: number,
+};
+
+/**  Where a target is saved. */
+export type Scope = 
+/**  `~/.config/rlab/targets.toml`, for every project on this computer. */
+"everywhere" | 
+/**  The project's `research/targets.toml`, committed with it. */
+"project";
+
+export type SelectedStep = {
+	level: StepLevel,
+	id: string,
+};
+
+/**  One option of a choice: its value, what the button says, and a line explaining it. */
+export type SettingsChoice<T> = {
+	value: T,
+	label: string,
+	hint: string,
+};
+
+/**  One editable file: where it is and what it holds now (empty when it does not exist). */
+export type SettingsFile = {
+	path: string,
+	text: string,
+	exists: boolean,
+};
+
+export type SettingsView = {
+	/**  `None` when the open folder is not a research project. */
+	project: ProjectView | null,
+	agent: AgentView,
+	checker: CheckerView | null,
+	mcp: McpView,
+	targets: TargetsView,
+	/**  Files that could not be read, in the researcher's words. */
+	problems: string[],
+};
+
+export type SiblingView = {
+	key: string,
+	label: string,
+	state: ReadState,
+	summary: string,
+};
+
+export type SignInCode = {
+	code: string,
+	/**  Where the code is entered. */
+	deviceUrl: string,
+};
+
+export type StatusBarView = {
+	hasProject: boolean,
+	/**  Only while a workflow is approved. */
+	eta: EtaChip | null,
+	fallback: FallbackChip | null,
+	settingsError: string | null,
+	work: WorkChip,
+	lead: AgentBadge,
+	checker: CheckerChip,
+	usage: UsageChip | null,
+};
+
+export type StatusCard = {
+	kind: StatusKind,
+	headline: string,
+	hint: string,
+	/**  When the current turn started (Unix seconds), while working. */
+	since: number | null,
+	/**  When a snoozed session resumes (Unix seconds). */
+	until: number | null,
+	/**  Something is happening right now (a spinner, not a dot). */
+	busy: boolean,
+};
+
 /**  The board's filter: which substeps the researcher is looking for. */
 export type StatusGroup = 
 /**  Waits on the researcher: a question, a paused turn, or a blocked step. */
@@ -210,7 +1631,56 @@ export type StatusGroup =
 /**  Not started yet. */
 "upcoming" | "finished";
 
+export type StatusKind = "not-started" | "queued" | "working" | "needs-you" | "limit-reached" | "snoozed" | "idle" | "stopped" | "done" | "done-unchecked" | "being-checked" | "waiting-for-check" | "blocked" | "needs-decision" | "abandoned" | "paused" | "waiting-for-runs" | "stopped-early";
+
+export type StepEventsView = {
+	/**  The latest key events of the step, newest first. */
+	lines: EventLine[],
+	/**  Key events not shown. */
+	more: number,
+};
+
+export type StepLevel = "major" | "substep";
+
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
+
+export type StorageView = {
+	mount: string,
+	usedBytes: number | null,
+	sizeBytes: number | null,
+	tone: Tone,
+};
+
+export type SubstepBackend = {
+	cardId: string,
+	title: string,
+	backend: BackendChoice,
+	/**  "Switches to Codex when this turn ends", while a switch waits. */
+	pendingSwitch: string | null,
+};
+
+export type SubstepFeed = {
+	cardId: string,
+	title: string,
+	runsOn: SubstepRunsOn,
+	status: StatusCard,
+	canContinue: boolean,
+	canInterrupt: boolean,
+	toggle: ToggleView | null,
+	canReopen: boolean,
+	limit: LimitView | null,
+	check: CheckControls | null,
+	hasSession: boolean,
+	entries: ChatEntry[],
+	/**  Earlier items left out of `entries`. */
+	earlier: number,
+	/**  The researcher's message that goes out when its agent starts. */
+	waitingFirstPrompt: string | null,
+	pending: PendingRequest | null,
+	morePending: number,
+	/**  What a note does on a done or checked substep. */
+	composerHint: string | null,
+};
 
 /**  The selected substep, above its feed. */
 export type SubstepHeader = {
@@ -227,11 +1697,202 @@ export type SubstepHeader = {
 	waitingOn: string[],
 };
 
+export type SubstepRunsOn = {
+	current: Backend,
+	options: AgentBackendOption[],
+	/**  "Switches to Codex when this turn ends", while a switch waits. */
+	pending: string | null,
+};
+
+/**  Where an unfinished substep of the workflow stands, for the ETA rows. */
+export type SubstepStanding = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | "blocked" | "abandoned";
+
 /**
  *  Where a workflow substep stands. A substep's card keeps the status `plan` while its
  *  agent works, so this, never the card status, is what the board shows.
  */
 export type SubstepState = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | "blocked" | "abandoned";
+
+export type TargetDetail = {
+	key: string,
+	name: string,
+	title: string,
+	kind: ItemKind,
+	kindLabel: string,
+	host: string | null,
+	/**  The remote work folder, `~` when none is set. */
+	workdir: string,
+	scope: Scope,
+	scopeLabel: string,
+	read: ReadInfo,
+	vpn: VpnView | null,
+	cluster: ClusterView | null,
+	/**  What an SSH server answered to `hostname`. */
+	hostname: string | null,
+	siblings: SiblingView[],
+	sshCommand: string | null,
+};
+
+/**  Every field as the researcher typed it. */
+export type TargetForm = {
+	/**  The name of the target being edited; `None` for a new one. */
+	editing: string | null,
+	kind: FormKind,
+	name: string,
+	label: string,
+	host: string,
+	workdir: string,
+	envSetup: string,
+	partition: string,
+	qos: string,
+	gres: string,
+	time: string,
+	mem: string,
+	cpus: string,
+	vpn: VpnChoice,
+	vpnPortal: string,
+	vpnConnection: string,
+	vpnInterface: string,
+	scope: Scope,
+};
+
+export type TargetsScope = "project" | "personal";
+
+export type TargetsView = {
+	/**  `None` without a project. */
+	project: SettingsFile | null,
+	/**  `None` without HOME or XDG_CONFIG_HOME. */
+	personal: SettingsFile | null,
+};
+
+export type TimelineFilter = 
+/**  Milestones, messages and folded summaries of commands and files. */
+"key" | "messages" | "commands" | "files" | "everything";
+
+export type TimelineSection = {
+	id: string,
+	step: string,
+	title: string,
+	/**  2 for the second time the card went through this step, and so on. */
+	round: number,
+	from: number | null,
+	to: number | null,
+	/**  Newest first. */
+	lines: EventLine[],
+};
+
+export type TimelineView = {
+	/**  `None` when no card is selected. */
+	cardId: string | null,
+	cardTitle: string,
+	filter: TimelineFilter,
+	filters: FilterChip[],
+	sections: TimelineSection[],
+	/**  Recorded events, before filtering and folding. */
+	events: number,
+};
+
+export type ToggleView = "cancel" | "stop" | "start";
+
+/**  Where a parse failed, for showing next to the editor. */
+export type TomlProblem = {
+	message: string,
+	/**  1-based line of the mistake, when the parser knows it. */
+	line: number | null,
+};
+
+export type Tone = "good" | "warn" | "bad" | "neutral" | "busy";
+
+export type ToolState = "running" | "done" | "failed";
+
+export type Usage = {
+	usedBytes: number | null,
+	totalBytes: number | null,
+	tone: Tone,
+};
+
+/**  Fractions between 0 and 1 of each Claude usage window. */
+export type UsageChip = {
+	fiveHour: number | null,
+	sevenDay: number | null,
+};
+
+export type UsageView = {
+	/**  Fractions 0–1 of the 5-hour and 7-day plan limits. */
+	fiveHour: number | null,
+	sevenDay: number | null,
+	resetsAt: number | null,
+};
+
+export type VerdictView = {
+	number: number,
+	passed: boolean,
+	/**  "Independent check #1 failed — 2 findings". */
+	title: string,
+	checkers: ReviewCheckerView[],
+	blockers: number,
+	majors: number,
+	minors: number,
+	/**  Files the check reviewed. */
+	reviewed: string[],
+};
+
+export type VpnChoice = "none" | "global-protect" | "network-manager" | "interface";
+
+export type VpnStatus = "not-checked" | "checking" | "connecting" | "connected" | "elsewhere" | "disconnected";
+
+export type VpnView = {
+	/**  "GlobalProtect", "NetworkManager", "Network interface". */
+	client: string,
+	status: VpnStatus,
+	headline: string,
+	detail: string | null,
+	/**  The command line that connects it, to run here or copy into a terminal. */
+	connectCommand: string | null,
+	canConnect: boolean,
+	checkedAt: number | null,
+};
+
+export type WaitReason = {
+	reason: string,
+	count: number,
+};
+
+export type WaitingQuestionView = {
+	card: string,
+	/**  Who asks: "The lead" or the card's title. */
+	from: string,
+	requestId: string,
+	question: QuestionView,
+};
+
+export type WorkChip = {
+	badge: AgentBadge,
+	/**  With nothing selected: "3 on Claude · 1 on Codex". */
+	runningSummary: string | null,
+	/**  "effort high · accept edits · subscription". */
+	detail: string | null,
+	/**  Whose work this is: the selected substep's title, or "all substeps". */
+	scope: string,
+};
+
+export type WorkMenu = {
+	/**  Why nothing can be changed (the settings file is unreadable). */
+	blocked: string | null,
+	backends: BackendOption[],
+	/**  The selected substep's own backend, when one is selected. */
+	substep: SubstepBackend | null,
+	projectBackend: BackendChoice,
+	/**  The backend whose work model the picker edits. */
+	modelBackend: BackendChoice,
+	modelBackendLabel: string,
+	model: ModelPicker,
+	/**  Empty for AGY, which has no effort setting. */
+	efforts: EffortOption[],
+	effort: EffortChoice,
+	permissions: PermissionOption[],
+	permission: PermissionChoice,
+};
 
 export type WorkflowGraph = {
 	width: number,

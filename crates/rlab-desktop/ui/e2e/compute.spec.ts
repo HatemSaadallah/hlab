@@ -89,7 +89,7 @@ test("clicking a job's card link opens the Playbook tab", async ({ page }) => {
   await openCompute(page);
   await page.getByRole("listbox", { name: "Compute" }).getByRole("option", { name: /Hatem · hpc/ }).click();
   await page.getByRole("button", { name: "Connect VPN" }).click();
-  const cardLink = page.getByRole("button", { name: "Smoke run and VRAM/time budget" });
+  const cardLink = page.getByRole("region", { name: "Compute detail" }).getByRole("button", { name: "Smoke run and VRAM/time budget" });
   await expect(cardLink).toBeVisible();
   await cardLink.click();
   await expect(page.getByRole("tab", { name: "Playbook" })).toHaveAttribute("aria-selected", "true");

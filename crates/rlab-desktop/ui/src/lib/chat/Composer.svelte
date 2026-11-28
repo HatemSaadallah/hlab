@@ -4,7 +4,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { FileText, Image, Paperclip, SendHorizontal, X } from "@lucide/svelte";
   import type { Snippet } from "svelte";
-  import { commands, type Attachment } from "$lib/ipc/bindings";
+  import { commands, type ChatAttachment } from "$lib/ipc/bindings";
   import Button from "$lib/ui/Button.svelte";
   import { isSubmitKey, type SubmitOutcome } from "./composer";
 
@@ -21,7 +21,7 @@
   let { placeholder, submitLabel = "Send", hint, allowEmpty = false, onsubmit, actions, label = "Message" }: Props = $props();
 
   let text = $state("");
-  let attachments = $state<Attachment[]>([]);
+  let attachments = $state<ChatAttachment[]>([]);
   let busy = $state(false);
   let error = $state<string>();
   let box: HTMLTextAreaElement | undefined = $state();
@@ -52,7 +52,7 @@
       const picked = await open({ multiple: true, title: "Attach files" });
       if (!picked) return;
       const paths = [...attachments.map((file) => file.path), ...(Array.isArray(picked) ? picked : [picked])];
-      const described = await commands.describeAttachments(paths);
+      const described = await commands.describeChatAttachments(paths);
       if (described.status === "ok") attachments = described.data;
       else error = described.error;
     } catch (err) {

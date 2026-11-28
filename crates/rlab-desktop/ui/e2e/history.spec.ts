@@ -6,8 +6,8 @@ test("Timeline shows plain-language step sections, folds bursts, and filters eve
 
   await expect(page.getByRole("heading", { name: "Smoke run and VRAM/time budget" })).toBeVisible();
   await expect(page.getByRole("radio", { name: /Key events/ })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("heading", { name: "Independent check" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Work" })).toBeVisible();
+  await expect(page.locator("main").getByRole("heading", { name: "Independent check" })).toBeVisible();
+  await expect(page.locator("main").getByRole("heading", { name: "Work" })).toBeVisible();
 
   // Expand a folded command burst to inspect individual mono commands.
   const commandsRow = page.getByRole("button", { name: /Ran 4 commands/ });
@@ -34,7 +34,7 @@ test("Timeline shows plain-language step sections, folds bursts, and filters eve
   await expect(page.getByRole("button", { name: /Read 2 files/ })).toBeVisible();
 
   // Card with no trace shows the empty state.
-  await page.getByRole("option", { name: /Full ConvNet reproduction/ }).click();
+  await page.locator("aside").first().getByRole("button", { name: /Full ConvNet reproduction/ }).click();
   await expect(page.getByText("Nothing has happened on this card yet")).toBeVisible();
 });
 
@@ -78,7 +78,7 @@ test("Runs shows run cards, grouped per-layer metric tables, single-sample hidin
   await page.screenshot({ path: "e2e/screenshots/history-runs-charts-dark.png" });
 
   // Card with no runs shows empty state.
-  await page.getByRole("option", { name: /Full ConvNet reproduction/ }).click();
+  await page.locator("aside").first().getByRole("button", { name: /Full ConvNet reproduction/ }).click();
   await expect(page.getByText("No runs yet")).toBeVisible();
 });
 
@@ -108,7 +108,7 @@ test("Review shows gates, findings with suggested fixes, checker errors, and sta
   await expect(page.getByText("configs/smoke_bf16.yaml", { exact: true })).toBeVisible();
 
   // Switch to a card with a previous checker error and start the check.
-  await page.getByRole("option", { name: /Ablate the decorrelation term/ }).click();
+  await page.locator("aside").first().getByRole("button", { name: /Ablate the decorrelation term/ }).click();
   await expect(page.getByText("The last check could not finish")).toBeVisible();
   await expect(page.getByText(/Codex timed out after 180 s/)).toBeVisible();
 

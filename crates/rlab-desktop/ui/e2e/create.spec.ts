@@ -18,7 +18,7 @@ async function snap(page: Page, name: string) {
 /** Open the window over a project and wait until it has drawn, so key presses land. */
 async function openProject(page: Page, query = "") {
   await page.goto(`/${query}`);
-  await expect(page.getByRole("listbox", { name: "Cards" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Playbook" })).toBeVisible();
 }
 
 async function callsTo(page: Page, command: string) {
@@ -62,7 +62,7 @@ test.describe("new project", () => {
     await expect(page.getByText("open now")).toBeVisible();
     await snap(page, "new-project");
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("listbox", { name: "Cards" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Playbook" })).toBeVisible();
   });
 });
 
@@ -97,7 +97,7 @@ test.describe("plan from prompt", () => {
     await chips.getByRole("button", { name: "Remove table2.png" }).click();
     await expect(chips.getByRole("listitem")).toHaveCount(1);
     await page.getByRole("textbox", { name: "What to research" }).press("Control+Enter");
-    await expect(page.getByRole("listbox", { name: "Cards" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Playbook" })).toBeVisible();
     const sent = await callsTo(page, "create_plan");
     expect(sent.at(-1)?.args).toEqual({ prompt: "Reproduce LPL on STL-10 and compare the per-layer probes with Table 2.", attachments: ["/home/researcher/papers/lpl-2023.pdf"] });
   });
@@ -108,7 +108,7 @@ test.describe("plan from prompt", () => {
     await expect(page.getByRole("heading", { name: "What should we research?" })).toBeVisible();
     await expect(page.getByText("New plan", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("listbox", { name: "Cards" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Playbook" })).toBeVisible();
   });
 
   test("while a plan is being drafted, the composer says why it cannot start another", async ({ page }) => {
@@ -217,7 +217,7 @@ test.describe("plan review", () => {
     await page.getByRole("checkbox", { name: "Data and model (whole step)" }).click();
     const note = page.getByRole("textbox", { name: "Your suggestion for the selected steps" });
     await expect(note).toBeFocused();
-    await page.getByRole("button", { name: "Full ConvNet reproduction" }).click();
+    await page.locator("main").getByRole("button", { name: "Full ConvNet reproduction" }).click();
     await expect(page.getByRole("checkbox", { name: "Full ConvNet reproduction" })).toHaveAttribute("aria-checked", "true");
     await expect(page.getByRole("heading", { name: "Shared note on 2 steps" })).toBeVisible();
     await note.fill("Run these on the cluster's A100s instead of this laptop.");

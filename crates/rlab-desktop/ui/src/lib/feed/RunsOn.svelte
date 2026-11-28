@@ -1,9 +1,9 @@
 <script lang="ts">
   // Which backend the substep's agent runs on. A running agent moves when its turn ends.
-  import { commands, type Backend, type RunsOn } from "$lib/ipc/bindings";
+  import { commands, type Backend, type SubstepRunsOn } from "$lib/ipc/bindings";
   import { act } from "$lib/ipc/live.svelte";
 
-  let { cardId, runsOn }: { cardId: string; runsOn: RunsOn } = $props();
+  let { cardId, runsOn }: { cardId: string; runsOn: SubstepRunsOn } = $props();
   let error = $state<string>();
   let choosing = $state<Backend>();
 

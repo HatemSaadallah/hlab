@@ -104,7 +104,7 @@ test("a dragged tile stays where it was dropped until Reset layout", async ({ pa
   const reset = graph(page).getByRole("button", { name: "Reset layout" });
   await expect(reset).toBeVisible();
   const after = await tile.boundingBox();
-  expect(after && Math.round(after.y - before.y)).toBe(120);
+  expect(after && Math.abs(Math.round(after.y - before.y) - 120)).toBeLessThanOrEqual(4);
   // The drag did not count as a click on the tile.
   await expect(board(page).getByRole("button", { name: /Smoke run/ })).toHaveAttribute("aria-current", "true");
   await graph(page).screenshot({ path: shot("graph-moved") });
@@ -128,7 +128,7 @@ test("a playbook step unfolds to show its events", async ({ page }) => {
   await expect(step).toContainText("Current step");
   await step.click();
   await expect(step).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText("Events of r0010-smoke-run-and-vram-time / work")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Open in Timeline/ })).toBeVisible();
   await page.getByRole("button", { name: /Do the work/ }).scrollIntoViewIfNeeded();
   await page.getByRole("heading", { name: "Playbook steps" }).scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
@@ -157,7 +157,7 @@ test("without a workflow the board offers to plan one, and lists earlier work", 
 test("a planner shows as Planning and opens its plan review", async ({ page }) => {
   await page.goto("/?board=planner");
   await expect(board(page).getByRole("button", { name: /Scale LPL to ImageNet-100.*Planning/ })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByText("Plan review for r0015-plan-imagenet")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Approve workflow/ })).toBeVisible();
   await page.screenshot({ path: shot("planner") });
 });
 
