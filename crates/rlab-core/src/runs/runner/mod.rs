@@ -162,6 +162,37 @@ mod tests {
         assert_eq!(second.run, "r2");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn cancelling_a_local_run_stops_the_processes_it_started() {
+        let dir = tempfile::tempdir().unwrap();
+        // A child the script starts, like python under uv: its command line does not
+        // carry the run's name, so only the process group reaches it.
+        let marker = format!("rlab_cancel_child_{}", std::process::id());
+        let script = format!("bash -c 'exec -a {marker} sleep 300' &\nwait\n");
+        write(dir.path(), &run_script("e0001"), &script);
+        let run = start(dir.path(), "e0001", targets::LOCAL, RunKind::Full).unwrap();
+        let child_running = || {
+            std::process::Command::new("pgrep")
+                .args(["-f", &marker])
+                .status()
+                .unwrap()
+                .success()
+        };
+        let started = std::time::Instant::now();
+        while !child_running() && started.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(child_running(), "the run's child never started");
+        cancel(dir.path(), &run).unwrap();
+        let stopped = std::time::Instant::now();
+        while child_running() && stopped.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(!child_running(), "cancel left the run's child running");
+        assert_eq!(run.local_state(dir.path()), RunState::Finished(130));
+    }
+
     #[test]
     fn missing_run_script_is_refused() {
         let dir = tempfile::tempdir().unwrap();

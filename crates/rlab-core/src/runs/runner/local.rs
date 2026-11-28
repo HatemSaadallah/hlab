@@ -62,20 +62,65 @@ impl Runner for LocalRunner {
         Ok(run.local_state(root))
     }
 
-    /// Kill the run's processes and record exit code 130 (interrupted).
+    /// Stop the whole run (its script and everything the script started) and record exit
+    /// code 130 (interrupted). The run has its own session and process group (see
+    /// `launch`), so signalling the group reaches python, uv and their children too.
     fn cancel(&self, root: &Path, run: &RunRecord) -> Result<()> {
         let pattern = format!("RLAB_CARD={} RLAB_RUN={} ", run.card, run.run);
-        let status = Command::new("pkill")
-            .args(["-f", &pattern])
-            .status()
-            .map_err(Error::io("pkill"))?;
-        if !status.success() {
+        let groups = process_groups(&pattern)?;
+        if groups.is_empty() {
             return Err(Error::Config(format!(
                 "no running process found for {}",
                 run.run
             )));
         }
+        for group in groups {
+            // `kill -TERM -- -<pgid>` signals every process in the group.
+            Command::new("kill")
+                .args(["-TERM", "--", &format!("-{group}")])
+                .status()
+                .map_err(Error::io("kill"))?;
+        }
         let exit = run.dir(root).join("exit_code");
         crate::util::fs::write_atomic(&exit, "130\n")
     }
+}
+
+/// The process groups of the processes whose command line contains `pattern`, never
+/// rlab's own group.
+fn process_groups(pattern: &str) -> Result<std::collections::BTreeSet<u32>> {
+    let found = Command::new("pgrep")
+        .args(["-f", pattern])
+        .output()
+        .map_err(Error::io("pgrep"))?;
+    let own = own_group();
+    let mut groups = std::collections::BTreeSet::new();
+    for pid in String::from_utf8_lossy(&found.stdout).split_whitespace() {
+        let listed = Command::new("ps")
+            .args(["-o", "pgid=", "-p", pid])
+            .output()
+            .map_err(Error::io("ps"))?;
+        let Ok(group) = String::from_utf8_lossy(&listed.stdout)
+            .trim()
+            .parse::<u32>()
+        else {
+            continue;
+        };
+        if group > 1 && Some(group) != own {
+            groups.insert(group);
+        }
+    }
+    Ok(groups)
+}
+
+#[cfg(unix)]
+fn own_group() -> Option<u32> {
+    // SAFETY: getpgrp has no preconditions and cannot fail.
+    let group = unsafe { libc::getpgrp() };
+    u32::try_from(group).ok()
+}
+
+#[cfg(not(unix))]
+fn own_group() -> Option<u32> {
+    None
 }

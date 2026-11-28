@@ -89,7 +89,8 @@ impl Runner for SshRunner {
         let dir = relative_dir(run);
         let script = wrapped(run, &dir).replace('\'', "'\\''");
         let command = format!(
-            "cd {project} && mkdir -p {dir} && {}nohup bash -c '{script}' > /dev/null 2>&1 &",
+            // `setsid`: the run gets its own process group, so cancel can stop all of it.
+            "cd {project} && mkdir -p {dir} && {}setsid nohup bash -c '{script}' > /dev/null 2>&1 < /dev/null &",
             self.setup_prefix()
         );
         ssh(&self.host, &command)?;
@@ -102,10 +103,31 @@ impl Runner for SshRunner {
         Ok(run.local_state(root))
     }
 
-    fn cancel(&self, _root: &Path, run: &RunRecord) -> Result<()> {
-        let pattern = format!("RLAB_CARD={} RLAB_RUN={} ", run.card, run.run);
-        ssh(&self.host, &format!("pkill -f '{pattern}'")).map(|_| ())
+    /// Stop the run's whole process group on the remote machine (python and everything
+    /// else the script started, not only the wrapper shell) and record exit code 130.
+    fn cancel(&self, root: &Path, run: &RunRecord) -> Result<()> {
+        ssh(&self.host, &remote_cancel_script(run))?;
+        self.fetch(root, run)
     }
+}
+
+/// Signal every process group holding a process of `run`, never the cancelling shell's
+/// own group, then record exit code 130 where the run writes its results.
+fn remote_cancel_script(run: &RunRecord) -> String {
+    let pattern = format!("RLAB_CARD={} RLAB_RUN={} ", run.card, run.run);
+    let mut script = format!(
+        "pids=$(pgrep -d, -f '{pattern}'); [ -n \"$pids\" ] || {{ echo 'no running process found for {}' >&2; exit 1; }}; \
+         own=$(ps -o pgid= -p $$ | tr -d ' '); \
+         for group in $(ps -o pgid= -p \"$pids\" | sort -u); do [ \"$group\" = \"$own\" ] || kill -TERM -- -\"$group\"; done",
+        run.run
+    );
+    if let Some(remote) = &run.remote_dir {
+        script.push_str(&format!(
+            "; echo 130 > {}/exit_code",
+            crate::compute::quote(remote)
+        ));
+    }
+    script
 }
 
 impl SlurmRunner {
@@ -225,6 +247,59 @@ fn rsync(args: &[String]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::types::{RunKind, TargetKind};
+
+    /// The script the cluster runs, run here: it must stop the whole run, children
+    /// included, and record exit code 130.
+    #[cfg(unix)]
+    #[test]
+    fn remote_cancel_stops_the_run_and_its_children() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = format!("rlab_remote_child_{}", std::process::id());
+        let card = format!("e{}", std::process::id());
+        // Started the way launch starts a run: its own session, the run's name in the
+        // wrapper's command line, a child without it.
+        let wrapper =
+            format!("RLAB_CARD={card} RLAB_RUN=r2 ; bash -c 'exec -a {marker} sleep 300' & wait");
+        let mut launched = std::process::Command::new("setsid")
+            .args(["bash", "-c", &wrapper])
+            .stdin(Stdio::null())
+            .spawn()
+            .unwrap();
+        let running = || {
+            Command::new("pgrep")
+                .args(["-f", &marker])
+                .status()
+                .unwrap()
+                .success()
+        };
+        let started = std::time::Instant::now();
+        while !running() && started.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(running(), "the run's child never started");
+        let record = format!(
+            r#"{{"run":"r2","card":"{card}","kind":"full","target":"lab","started_ms":0}}"#
+        );
+        let mut run: RunRecord = serde_json::from_str(&record).unwrap();
+        run.remote_dir = Some(dir.path().display().to_string());
+        let status = Command::new("bash")
+            .args(["-c", &remote_cancel_script(&run)])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let stopped = std::time::Instant::now();
+        while running() && stopped.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(!running(), "cancel left the run's child running");
+        launched.wait().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("exit_code"))
+                .unwrap()
+                .trim(),
+            "130"
+        );
+    }
 
     #[test]
     fn fetching_a_run_keeps_the_local_record_with_its_job_id() {
