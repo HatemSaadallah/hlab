@@ -1,6 +1,7 @@
 // Searching, filtering and moving through the board: pure functions, tested in
 // board.test.ts. Which group a status belongs to comes from Rust (`group`).
 import type { BoardCard, BoardGroup, StatusGroup } from "$lib/ipc/bindings";
+import { own } from "./own";
 
 export type BoardFilter = "all" | StatusGroup;
 
@@ -46,7 +47,7 @@ export function filterCounts(groups: BoardGroup[]): Record<BoardFilter, number> 
 
 /** Card ids in the order the board shows them, skipping folded groups. */
 export function rowOrder(groups: BoardGroup[], folded: Record<string, boolean>, others: BoardCard[]): string[] {
-  const substeps = groups.filter((group) => !folded[group.id]).flatMap((group) => group.substeps.map((row) => row.cardId));
+  const substeps = groups.filter((group) => !own(folded, group.id)).flatMap((group) => group.substeps.map((row) => row.cardId));
   return [...substeps, ...others.map((card) => card.cardId)];
 }
 

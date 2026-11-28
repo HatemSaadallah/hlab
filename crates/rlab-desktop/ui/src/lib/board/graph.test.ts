@@ -43,6 +43,10 @@ describe("dragging tiles", () => {
     expect(positions).toEqual({ a: { x: 20, y: 20 }, b: { x: 500, y: 90 } });
   });
 
+  it("places a substep whose id is also an object property name", () => {
+    expect(tilePositions([tile("constructor", 20, 40)], {})).toEqual({ constructor: { x: 20, y: 40 } });
+  });
+
   it("grows the canvas to hold a tile dragged past its edge", () => {
     const size = canvasSize({ width: 400, height: 200 }, [{ x: 600, y: 20 }], { width: 200, height: 80, padding: 20 });
     expect(size).toEqual({ width: 820, height: 200 });

@@ -1,6 +1,7 @@
 // Geometry of the workflow graph: arrow paths, the canvas size while tiles move, and
 // telling a click from a drag. Pure functions, tested in graph.test.ts.
 import type { GraphTile } from "$lib/ipc/bindings";
+import { own } from "./own";
 
 export type Point = { x: number; y: number };
 
@@ -28,7 +29,7 @@ export function edgePath(from: Point, to: Point, width: number, height: number):
 
 /** Each tile's position: where it is being dragged, else where Rust placed it. */
 export function tilePositions(tiles: GraphTile[], moved: Record<string, Point>): Record<string, Point> {
-  return Object.fromEntries(tiles.map((tile) => [tile.substepId, moved[tile.substepId] ?? { x: tile.x, y: tile.y }]));
+  return Object.fromEntries(tiles.map((tile) => [tile.substepId, own(moved, tile.substepId) ?? { x: tile.x, y: tile.y }]));
 }
 
 /** The canvas grows to hold a tile dragged past its edge. */

@@ -7,6 +7,7 @@
   import { theme } from "$lib/shell/theme.svelte";
   import { canvasSize, dragTo, edgePath, isDrag, tilePositions, type Point } from "./graph";
   import GraphTile from "./GraphTile.svelte";
+  import { own } from "./own";
   import { majorColor } from "./substep";
 
   type Props = {
@@ -39,7 +40,8 @@
     void graph;
     untrack(() => {
       const held = drag?.moving ? drag.id : undefined;
-      moved = held && moved[held] ? { [held]: moved[held] } : {};
+      const kept = held ? own(moved, held) : undefined;
+      moved = held && kept ? { [held]: kept } : {};
     });
   });
 
@@ -112,7 +114,7 @@
   }
 
   function onpointerup() {
-    const dropped = drag?.moving ? moved[drag.id] : undefined;
+    const dropped = drag?.moving ? own(moved, drag.id) : undefined;
     if (drag && dropped) {
       suppressClick = true;
       onmove(drag.id, dropped);

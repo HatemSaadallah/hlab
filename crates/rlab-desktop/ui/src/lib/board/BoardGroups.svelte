@@ -5,6 +5,7 @@
   import type { BoardGroup } from "$lib/ipc/bindings";
   import { theme } from "$lib/shell/theme.svelte";
   import { folds, toggleGroup } from "./folds.svelte";
+  import { own } from "./own";
   import { majorColor } from "./substep";
   import SubstepRow from "./SubstepRow.svelte";
 
@@ -19,7 +20,7 @@
 </script>
 
 {#each groups as group (group.id)}
-  {@const open = expandAll || !folds.groups[group.id]}
+  {@const open = expandAll || !own(folds.groups, group.id)}
   <section class="mt-1" aria-label={group.title}>
     <button
       type="button"

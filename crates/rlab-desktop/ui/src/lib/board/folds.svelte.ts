@@ -1,5 +1,7 @@
 // What the researcher folded away on the board and the playbook, remembered between runs
 // in this window's storage (the studio forgot it on every start).
+import { own } from "./own";
+
 const KEY = "rlab.board.folds";
 
 type Folds = {
@@ -32,6 +34,6 @@ export function saveFolds() {
 }
 
 export function toggleGroup(id: string) {
-  folds.groups[id] = !folds.groups[id];
+  folds.groups[id] = !own(folds.groups, id);
   saveFolds();
 }
