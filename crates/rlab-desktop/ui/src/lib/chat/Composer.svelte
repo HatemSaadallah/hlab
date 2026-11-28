@@ -1,11 +1,12 @@
 <script lang="ts">
   // A message box: text that grows with what is typed, files to attach, and a send button.
   // Enter sends, Shift+Enter starts a new line.
-  import { open } from "@tauri-apps/plugin-dialog";
-  import { FileText, Image, Paperclip, SendHorizontal, X } from "@lucide/svelte";
+  import { Paperclip, SendHorizontal } from "@lucide/svelte";
   import type { Snippet } from "svelte";
-  import { commands, type ChatAttachment } from "$lib/ipc/bindings";
+  import type { ChatAttachment } from "$lib/ipc/bindings";
   import Button from "$lib/ui/Button.svelte";
+  import AttachmentChips from "./AttachmentChips.svelte";
+  import { pickMore } from "./attachments";
   import { isSubmitKey, type SubmitOutcome } from "./composer";
 
   type Props = {
@@ -48,16 +49,9 @@
 
   async function attach() {
     error = undefined;
-    try {
-      const picked = await open({ multiple: true, title: "Attach files" });
-      if (!picked) return;
-      const paths = [...attachments.map((file) => file.path), ...(Array.isArray(picked) ? picked : [picked])];
-      const described = await commands.describeChatAttachments(paths);
-      if (described.status === "ok") attachments = described.data;
-      else error = described.error;
-    } catch (err) {
-      error = `The file picker failed: ${err instanceof Error ? err.message : String(err)}`;
-    }
+    const picked = await pickMore(attachments);
+    if (Array.isArray(picked)) attachments = picked;
+    else error = picked.error;
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -80,22 +74,7 @@
 
 <div class="rounded-xl border border-line bg-surface-2 transition-colors focus-within:border-accent/50">
   {#if attachments.length > 0}
-    <ul class="flex flex-wrap gap-1.5 px-2.5 pt-2.5" aria-label="Attached files">
-      {#each attachments as file (file.path)}
-        <li class="flex max-w-[220px] items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1 text-[12px]" title={file.path}>
-          {#if file.image}<Image size={13} class="shrink-0 text-info" />{:else}<FileText size={13} class="shrink-0 text-muted" />{/if}
-          <span class="truncate">{file.name}</span>
-          <button
-            type="button"
-            class="grid size-4 shrink-0 place-items-center rounded text-faint hover:bg-surface-3 hover:text-text"
-            aria-label={`Remove ${file.name}`}
-            onclick={() => (attachments = attachments.filter((other) => other.path !== file.path))}
-          >
-            <X size={12} />
-          </button>
-        </li>
-      {/each}
-    </ul>
+    <AttachmentChips class="px-2.5 pt-2.5" files={attachments} onremove={(path) => (attachments = attachments.filter((other) => other.path !== path))} />
   {/if}
   <textarea
     bind:this={box}

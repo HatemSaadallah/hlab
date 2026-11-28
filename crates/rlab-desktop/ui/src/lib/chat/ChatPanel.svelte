@@ -118,7 +118,9 @@
 
     <div class="relative min-h-0 flex-1">
       <div bind:this={scroller} {onscroll} class="h-full overflow-y-auto px-4 py-4">
-        {#if view.entries.length === 0}
+        {#if view.historyError}
+          <p role="alert" class="text-[12px] text-danger">{view.historyError}</p>
+        {:else if view.entries.length === 0}
           <EmptyState
             icon={view.planning ? Sparkles : Bot}
             title={view.planning ? "No planning yet" : "Ask the lead anything"}

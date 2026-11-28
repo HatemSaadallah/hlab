@@ -31,10 +31,10 @@
     if (current) putOff.add(questionKey(current));
   }
 
-  async function answer(typed: string, selected: string | null) {
+  async function answer(typed: string, selected: string | null, attachments: string[]) {
     if (!current) return undefined;
     const { card, requestId } = current;
-    return act(() => commands.answerQuestion(card, requestId, typed, selected));
+    return act(() => commands.answerQuestion(card, requestId, typed, selected, attachments));
   }
 </script>
 

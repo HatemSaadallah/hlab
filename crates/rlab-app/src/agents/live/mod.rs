@@ -60,6 +60,12 @@ pub enum ChatItem {
         /// Made by a subagent rather than the card's agent.
         nested: bool,
     },
+    /// A tool call restored from the trace, which keeps no outcome: shown neither as
+    /// succeeded nor as failed.
+    RecordedTool {
+        name: String,
+        summary: String,
+    },
     Question {
         text: String,
         answer: String,

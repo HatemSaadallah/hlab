@@ -1,6 +1,6 @@
 <script lang="ts">
   // One conversation entry, drawn the same in a substep's feed and in the project chat.
-  import { Check, CircleAlert, Info, MessageCircleQuestion, X } from "@lucide/svelte";
+  import { Check, CircleAlert, Dot, Info, MessageCircleQuestion, X } from "@lucide/svelte";
   import type { ChatEntry } from "$lib/ipc/bindings";
   import Markdown from "./Markdown.svelte";
   import Spinner from "./Spinner.svelte";
@@ -41,6 +41,9 @@
         <Spinner tone="agent" size={11} />
       {:else if entry.state === "failed"}
         <X size={13} class="text-danger" aria-label="Failed" />
+      {:else if entry.state === "recorded"}
+        <!-- Restored from the trace, which keeps no outcome. -->
+        <Dot size={15} class="text-faint" aria-label="Earlier, outcome not recorded" />
       {:else}
         <Check size={13} class="text-success" aria-label="Done" />
       {/if}
