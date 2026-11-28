@@ -138,6 +138,9 @@ impl Studio {
     }
 
     fn target_status(&self, name: &str) -> (String, Status) {
+        if let Some(problem) = self.vpn_problem(name) {
+            return (problem, Status::Warn);
+        }
         match self.compute.slurm.get(name) {
             None => ("Not read yet".into(), Status::Unknown),
             Some(Load::Loading) => ("Reading…".into(), Status::Unknown),
@@ -212,6 +215,9 @@ fn target_text(name: &str, target: &Target) -> (String, String) {
     let mut line = format!("{} · {machine}", target.kind.label());
     if let Some(partition) = &target.partition {
         line.push_str(&format!(" · {partition}"));
+    }
+    if let Some(vpn) = &target.vpn {
+        line.push_str(&format!(" · {} VPN", vpn.client.label()));
     }
     (title, line)
 }

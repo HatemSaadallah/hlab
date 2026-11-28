@@ -1,5 +1,6 @@
 //! Adding or editing a compute target (a Slurm cluster or an SSH server), testing the
-//! connection, and removing one. Saved to `~/.config/rlab/targets.toml`.
+//! connection, and removing one. Saved for all projects (`~/.config/rlab/targets.toml`) or
+//! for this project only (`research/targets.toml`), with the VPN the connection needs.
 
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::{Input, InputState};
@@ -8,11 +9,12 @@ use gpui_kit::*;
 use rlab_core::runs::{target_edit, targets};
 use rlab_core::types::TargetKind;
 
+use super::vpn::{Scope, VpnFields};
 use super::{Load, Selected, card};
 use crate::Studio;
 
 /// The fields, in the order shown: (key, label, placeholder, Slurm only).
-const FIELDS: [(&str, &str, &str, bool); 10] = [
+const FIELDS: [(&str, &str, &str, bool); 11] = [
     ("name", "Name", "hpc", false),
     (
         "label",
@@ -34,6 +36,7 @@ const FIELDS: [(&str, &str, &str, bool); 10] = [
         false,
     ),
     ("partition", "Partition", "gpu", true),
+    ("qos", "QoS (optional)", "normal", true),
     ("gres", "GPU request", "gpu:a100:1", true),
     ("time", "Time limit", "04:00:00", true),
     ("mem", "Memory", "32G", true),
@@ -45,6 +48,8 @@ pub struct TargetForm {
     editing: Option<String>,
     kind: TargetKind,
     inputs: Vec<Entity<InputState>>,
+    pub(super) vpn: VpnFields,
+    pub(super) scope: Scope,
 }
 
 impl Studio {
@@ -66,6 +71,7 @@ impl Studio {
                 "workdir" => existing.workdir.clone().unwrap_or_default(),
                 "env_setup" => existing.env_setup.clone().unwrap_or_default(),
                 "partition" => existing.partition.clone().unwrap_or_default(),
+                "qos" => existing.qos.clone().unwrap_or_default(),
                 "gres" => existing.gres.clone().unwrap_or_default(),
                 "time" => existing.time.clone().unwrap_or_default(),
                 "mem" => existing.mem.clone().unwrap_or_default(),
@@ -91,10 +97,16 @@ impl Studio {
         } else {
             TargetKind::Slurm
         };
+        let vpn = VpnFields::new(existing.vpn.as_ref(), window, cx);
+        let scope = editing
+            .as_deref()
+            .map_or(Scope::Everywhere, |name| self.scope_of(name));
         self.compute.form = Some(TargetForm {
             editing,
             kind,
             inputs,
+            vpn,
+            scope,
         });
         self.compute.message = None;
     }
@@ -149,6 +161,8 @@ impl Studio {
             );
         }
         section
+            .child(self.vpn_form_fields(&form.vpn, cx))
+            .child(self.scope_buttons(form.scope, cx))
             .child(div().text_xs().text_color(theme.muted_foreground).child("rlab connects with your SSH key through the system ssh; it never stores passwords or keys."))
             .child(
                 div()
@@ -224,6 +238,8 @@ impl Studio {
             workdir: text("workdir"),
             env_setup: text("env_setup"),
             partition: text("partition").filter(|_| slurm),
+            qos: text("qos").filter(|_| slurm),
+            vpn: form.vpn.vpn(cx),
             gres: text("gres").filter(|_| slurm),
             time: text("time").filter(|_| slurm),
             mem: text("mem").filter(|_| slurm),
@@ -231,22 +247,30 @@ impl Studio {
             ..targets::Target::default()
         };
         let name = self.form_value("name", cx);
-        let Some(path) = targets::targets_path() else {
+        let scope = form.scope;
+        let Some(path) = self.scope_path(scope) else {
             self.compute.message =
                 Some(("Neither XDG_CONFIG_HOME nor HOME is set.".to_string(), true));
             return;
         };
-        let renamed_from = form.editing.clone().filter(|old| *old != name);
-        let saved = target_edit::save(&path, &name, &target).and_then(|()| match &renamed_from {
-            Some(old) => target_edit::remove(&path, old),
+        // Renamed or moved to the other file: drop the old entry once the new one is saved.
+        let moved_from = form
+            .editing
+            .clone()
+            .filter(|old| *old != name || self.scope_of(old) != scope)
+            .and_then(|old| Some((self.scope_path(self.scope_of(&old))?, old)));
+        let saved = target_edit::save(&path, &name, &target).and_then(|()| match &moved_from {
+            Some((old_path, old)) => target_edit::remove(old_path, old),
             None => Ok(()),
         });
         match saved {
             Ok(()) => {
                 self.compute.form = None;
                 self.compute.slurm.remove(&name);
-                self.compute.message = Some((format!("Saved {name}."), false));
+                let place = scope.label().to_lowercase();
+                self.compute.message = Some((format!("Saved {name} for {place}."), false));
                 self.reload_targets();
+                self.recheck_vpn(&name, cx);
                 self.select_compute(Selected::Target(name), cx);
             }
             Err(err) => self.compute.message = Some((err.to_string(), true)),
@@ -255,13 +279,14 @@ impl Studio {
 
     pub(super) fn remove_target(&mut self, name: &str) {
         self.compute.confirm_remove = None;
-        let Some(path) = targets::targets_path() else {
+        let Some(path) = self.scope_path(self.scope_of(name)) else {
             return;
         };
         match target_edit::remove(&path, name) {
             Ok(()) => {
                 self.compute.slurm.remove(name);
                 self.compute.browse.remove(name);
+                self.compute.vpn_states.remove(name);
                 self.compute.selected = None;
                 self.compute.message = Some((
                     format!("Removed {name}. Runs that used it keep their records."),

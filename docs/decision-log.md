@@ -276,6 +276,18 @@ changes; distinguish confirmed requirements from assumptions.
   queue counts lists each agent with what it is doing; a row jumps to its substep.
 - **Questions answer on double-click (2026-11-28).** One click on an option highlights
   it; a double-click answers with it at once. The Answer button is unchanged.
+- **A connection carries its own VPN (2026-11-28).** A compute target may name the VPN
+  it needs under `[targets.<name>.vpn]` (GlobalProtect portal, NetworkManager connection
+  or a tunnel interface). It is part of the connection, not of the computer, so different
+  connections can sit behind different VPNs; GlobalProtect only counts when its gateway
+  is on the portal's site. rlab checks the VPN before reading a cluster or starting a
+  run, and the Compute tab shows its state with Connect VPN and Copy command. rlab never
+  stores VPN credentials. Connections can be saved for all projects or for this project
+  only (`research/targets.toml`).
+- **Every Slurm option has its own field (2026-11-28).** A setting with a line break is
+  refused when targets.toml is read: it would smuggle extra `#SBATCH` lines or ssh
+  arguments. `qos` is a field (it was previously written into `partition`, which made
+  the cluster reader find no nodes).
 
 ## Provisional assumptions
 

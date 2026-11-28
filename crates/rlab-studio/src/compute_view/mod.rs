@@ -10,6 +10,7 @@ mod jobs;
 mod list;
 mod remote_files;
 mod slurm;
+mod vpn;
 
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -49,6 +50,10 @@ pub struct Browse {
 #[derive(Default)]
 pub struct ComputePanel {
     targets: Option<Result<BTreeMap<String, Target>, String>>,
+    /// Each connection's VPN, by connection name.
+    vpn_states: BTreeMap<String, Load<rlab_core::runs::vpn::VpnState>>,
+    /// Connections defined in the project's own file (the rest are personal).
+    in_project: std::collections::BTreeSet<String>,
     selected: Option<Selected>,
     slurm: BTreeMap<String, Load<compute::slurm::Snapshot>>,
     local: Option<Load<compute::local::Snapshot>>,
@@ -66,6 +71,7 @@ impl Studio {
     pub fn compute_tab(&mut self, cx: &mut Context<Self>) -> Div {
         if self.compute.targets.is_none() {
             self.reload_targets();
+            self.refresh_vpns(cx);
         }
         let selected = self
             .compute
@@ -111,9 +117,19 @@ impl Studio {
         }
     }
 
+    /// Read the connections: yours, overlaid with the project's.
     fn reload_targets(&mut self) {
-        let path = targets::targets_path();
-        self.compute.targets = Some(targets::load(path.as_deref()).map_err(|err| err.to_string()));
+        let root = self.workspace.root.clone();
+        let project = targets::project_targets_path(&root);
+        let loaded =
+            targets::load_for(&root).and_then(|all| Ok((all, targets::read_file(&project)?)));
+        match loaded {
+            Ok((all, project)) => {
+                self.compute.in_project = project.targets.into_keys().collect();
+                self.compute.targets = Some(Ok(all));
+            }
+            Err(err) => self.compute.targets = Some(Err(err.to_string())),
+        }
     }
 
     fn select_compute(&mut self, selected: Selected, cx: &mut Context<Self>) {
@@ -187,11 +203,16 @@ impl Studio {
                 let Some(target) = self.target(&name).cloned() else {
                     return;
                 };
+                self.recheck_vpn(&name, cx);
                 self.compute.slurm.insert(name.clone(), Load::Loading);
                 let key = name.clone();
                 self.in_background(
                     cx,
-                    move || compute::slurm::snapshot(&target, &name),
+                    // A closed VPN reads as "connect the VPN", not as an ssh timeout.
+                    move || {
+                        rlab_core::runs::vpn::require(&name, &target)?;
+                        compute::slurm::snapshot(&target, &name)
+                    },
                     move |panel, load| {
                         panel.slurm.insert(key, load);
                     },

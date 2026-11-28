@@ -115,7 +115,8 @@ pub fn snapshot(target: &Target, name: &str) -> Result<Snapshot> {
         w = quote(&workdir)
     );
     let output = ssh(host, &script)?;
-    let mut snapshot = parse(&output, &partition);
+    let qos = target.qos.as_deref().unwrap_or(&partition);
+    let mut snapshot = parse_with(&output, &partition, qos);
     if snapshot.nodes.is_empty() {
         return Err(Error::Config(format!(
             "{name}: Slurm reported no nodes for partition `{partition}`"
@@ -141,6 +142,11 @@ true
 "#;
 
 pub fn parse(output: &str, partition: &str) -> Snapshot {
+    parse_with(output, partition, partition)
+}
+
+/// `qos` is the QoS whose limits to show when the account has several.
+fn parse_with(output: &str, partition: &str, qos: &str) -> Snapshot {
     let parts = sections(output);
     let lines = |name: &str| parts.get(name).cloned().unwrap_or_default();
     let mut snapshot = Snapshot {
@@ -153,7 +159,7 @@ pub fn parse(output: &str, partition: &str) -> Snapshot {
             .iter()
             .filter_map(|line| finished(line))
             .collect(),
-        limits: limits(&lines("assoc"), &lines("qos"), partition),
+        limits: limits(&lines("assoc"), &lines("qos"), qos),
         fairshare: lines("share")
             .first()
             .and_then(|line| line.trim().parse().ok()),
@@ -298,14 +304,14 @@ fn finished(line: &str) -> Option<FinishedJob> {
     })
 }
 
-/// The QoS that governs the partition (named after it when one exists), with its limits.
-fn limits(assoc: &[String], qos_rows: &[String], partition: &str) -> Option<Limits> {
+/// The QoS that governs the runs (`preferred` when the account has it), with its limits.
+fn limits(assoc: &[String], qos_rows: &[String], preferred: &str) -> Option<Limits> {
     let allowed: Vec<&str> = assoc
         .iter()
         .flat_map(|line| line.rsplit('|').next().unwrap_or_default().split(','))
         .collect();
-    let pick = if allowed.contains(&partition) {
-        partition
+    let pick = if allowed.contains(&preferred) {
+        preferred
     } else {
         allowed.first().copied()?
     };

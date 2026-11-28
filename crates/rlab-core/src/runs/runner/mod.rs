@@ -37,6 +37,10 @@ pub trait Runner {
 /// The runner for a named target (`local`, or one from targets.toml).
 pub fn runner_for(root: &Path, target_name: &str) -> Result<Box<dyn Runner>> {
     let target = targets::find(root, target_name)?;
+    // A remote target behind a VPN is unreachable while the VPN is down: say so first.
+    if target.kind != TargetKind::Local {
+        super::vpn::require(target_name, &target)?;
+    }
     Ok(match target.kind {
         TargetKind::Local => Box::new(LocalRunner),
         TargetKind::Ssh => Box::new(SshRunner::new(target_name, target)?),

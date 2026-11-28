@@ -52,6 +52,13 @@ pub struct Target {
     pub partition: Option<String>,
     #[serde(default)]
     pub account: Option<String>,
+    /// Slurm QoS, when the partition needs one (`--qos`).
+    #[serde(default)]
+    pub qos: Option<String>,
+    /// The VPN this connection needs (`[targets.<name>.vpn]`). Each connection has its own,
+    /// so different connections can sit behind different VPNs.
+    #[serde(default)]
+    pub vpn: Option<super::vpn::Vpn>,
     #[serde(default)]
     pub gres: Option<String>,
     #[serde(default)]
@@ -77,9 +84,55 @@ impl Target {
 }
 
 #[derive(Debug, Deserialize, Default)]
-struct TargetsFile {
+pub struct TargetsFile {
     #[serde(default)]
-    targets: BTreeMap<String, Target>,
+    pub targets: BTreeMap<String, Target>,
+}
+
+/// Read a targets file; a missing file is empty.
+pub fn read_file(path: &Path) -> Result<TargetsFile> {
+    let Some(text) = crate::util::fs::read_optional(path)? else {
+        return Ok(TargetsFile::default());
+    };
+    let file: TargetsFile = toml::from_str(&text).map_err(|err| Error::from(err).in_file(path))?;
+    for (name, target) in &file.targets {
+        check_one_line(name, target).map_err(|err| err.in_file(path))?;
+    }
+    Ok(file)
+}
+
+/// Every setting becomes part of an ssh command or an `#SBATCH` line, so a line break would
+/// smuggle in other options. Each Slurm option has its own field (e.g. `qos`).
+fn check_one_line(name: &str, target: &Target) -> Result<()> {
+    let fields = [
+        ("label", &target.label),
+        ("host", &target.host),
+        ("workdir", &target.workdir),
+        ("env_setup", &target.env_setup),
+        ("partition", &target.partition),
+        ("account", &target.account),
+        ("qos", &target.qos),
+        ("gres", &target.gres),
+        ("time", &target.time),
+        ("mem", &target.mem),
+    ];
+    let vpn = target.vpn.clone().unwrap_or_default();
+    let vpn_fields = [
+        ("vpn.portal", &vpn.portal),
+        ("vpn.connection", &vpn.connection),
+        ("vpn.interface", &vpn.interface),
+    ];
+    for (field, value) in fields.into_iter().chain(vpn_fields) {
+        if value
+            .as_deref()
+            .is_some_and(|value| value.contains(['\n', '\r']))
+        {
+            return Err(Error::Config(format!(
+                "target `{name}`: `{field}` must be one line; give each Slurm option its own field (e.g. `qos = \"stud\"`)"
+            )));
+        }
+    }
+    Ok(())
 }
 
 pub fn targets_path() -> Option<PathBuf> {
@@ -89,19 +142,9 @@ pub fn targets_path() -> Option<PathBuf> {
 
 /// Every configured target, plus `local`.
 pub fn load(path: Option<&Path>) -> Result<BTreeMap<String, Target>> {
-    let mut targets = match path.map(|path| (path, std::fs::read_to_string(path))) {
-        Some((path, Ok(text))) => {
-            let file: TargetsFile =
-                toml::from_str(&text).map_err(|err| Error::from(err).in_file(path))?;
-            file.targets
-        }
-        Some((_, Err(err))) if err.kind() != std::io::ErrorKind::NotFound => {
-            return Err(Error::Io {
-                path: path.expect("path is set").to_path_buf(),
-                source: err,
-            });
-        }
-        _ => BTreeMap::new(),
+    let mut targets = match path {
+        Some(path) => read_file(path)?.targets,
+        None => BTreeMap::new(),
     };
     targets.entry(LOCAL.to_string()).or_default();
     Ok(targets)
@@ -141,6 +184,7 @@ pub fn sbatch_header(target: &Target, job_name: &str, log: &str) -> String {
     let options = [
         ("partition", &target.partition),
         ("account", &target.account),
+        ("qos", &target.qos),
         ("gres", &target.gres),
         ("time", &target.time),
         ("mem", &target.mem),

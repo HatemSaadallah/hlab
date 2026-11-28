@@ -20,7 +20,8 @@ impl Studio {
         let mut detail = div()
             .v_flex()
             .gap_3()
-            .child(self.target_header(name, &target, cx));
+            .child(self.target_header(name, &target, cx))
+            .children(self.vpn_strip(name, &target, cx));
         if target.kind != TargetKind::Slurm {
             return detail.child(self.remote_files(name, cx));
         }

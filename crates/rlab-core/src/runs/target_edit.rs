@@ -47,6 +47,7 @@ pub fn save(path: &Path, name: &str, target: &Target) -> Result<()> {
         ("env_setup", &target.env_setup),
         ("partition", &target.partition),
         ("account", &target.account),
+        ("qos", &target.qos),
         ("gres", &target.gres),
         ("time", &target.time),
         ("mem", &target.mem),
@@ -64,8 +65,32 @@ pub fn save(path: &Path, name: &str, target: &Target) -> Result<()> {
     if let Some(cpus) = target.cpus {
         table["cpus"] = value(i64::from(cpus));
     }
+    if let Some(vpn) = &target.vpn {
+        table["vpn"] = Item::Table(vpn_table(vpn));
+    }
     targets.insert(name, Item::Table(table));
     crate::util::fs::write_atomic(path, document.to_string())
+}
+
+/// `[targets.<name>.vpn]`.
+fn vpn_table(vpn: &super::vpn::Vpn) -> Table {
+    let mut table = Table::new();
+    table["client"] = value(vpn.client.name());
+    let texts = [
+        ("portal", &vpn.portal),
+        ("connection", &vpn.connection),
+        ("interface", &vpn.interface),
+    ];
+    for (key, field) in texts {
+        if let Some(field) = field
+            .as_deref()
+            .map(str::trim)
+            .filter(|field| !field.is_empty())
+        {
+            table[key] = value(field);
+        }
+    }
+    table
 }
 
 /// Remove the target `name`. Runs that used it keep their records.
@@ -74,9 +99,12 @@ pub fn remove(path: &Path, name: &str) -> Result<()> {
     let removed = document
         .get_mut("targets")
         .and_then(Item::as_table_mut)
-        .and_then(|targets| targets.remove(name));
+        .and_then(|entries| entries.remove(name));
     if removed.is_none() {
-        return Err(Error::Config(format!("there is no target called `{name}`")));
+        return Err(Error::Config(format!(
+            "{} has no target `{name}`",
+            path.display()
+        )));
     }
     crate::util::fs::write_atomic(path, document.to_string())
 }
@@ -100,6 +128,11 @@ mod tests {
             kind: TargetKind::Ssh,
             host: Some("me@lab".into()),
             workdir: Some("/scratch/me".into()),
+            vpn: Some(super::super::vpn::Vpn {
+                client: super::super::vpn::VpnClient::GlobalProtect,
+                portal: Some("vpn.example.edu".into()),
+                ..Default::default()
+            }),
             ..Target::default()
         };
         save(&path, "lab", &lab).unwrap();
