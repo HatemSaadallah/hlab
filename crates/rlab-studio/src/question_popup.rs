@@ -122,8 +122,12 @@ impl Studio {
         }
         for option in question.input["options"].as_array().into_iter().flatten() {
             if let Some(label) = option["label"].as_str() {
-                dialog =
-                    dialog.child(self.question_option(label, option["description"].as_str(), cx));
+                dialog = dialog.child(self.question_option(
+                    &question.card,
+                    label,
+                    option["description"].as_str(),
+                    cx,
+                ));
             }
         }
         let card = question.card.clone();
@@ -173,8 +177,10 @@ impl Studio {
         )
     }
 
+    /// One option: a click highlights it, a double-click answers with it at once.
     fn question_option(
         &self,
+        card: &str,
         label: &str,
         description: Option<&str>,
         cx: &mut Context<Self>,
@@ -210,6 +216,7 @@ impl Studio {
             );
         }
         let value = label.to_string();
+        let card = card.to_string();
         div()
             .id(SharedString::from(format!("question-option-{label}")))
             .px_4()
@@ -225,7 +232,11 @@ impl Studio {
             .bg(theme.muted)
             .hover(|style| style.border_color(theme.primary))
             .child(option)
-            .on_click(cx.listener(move |studio, _, _, cx| {
+            .on_click(cx.listener(move |studio, event: &ClickEvent, window, cx| {
+                if event.click_count() >= 2 {
+                    studio.send_answer(&card, value.clone(), window, cx);
+                    return;
+                }
                 studio.question.selected = Some(value.clone());
                 cx.notify();
             }))
@@ -243,6 +254,16 @@ impl Studio {
             cx.notify();
             return;
         };
+        self.send_answer(card, answer, window, cx);
+    }
+
+    fn send_answer(
+        &mut self,
+        card: &str,
+        answer: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.workspace.command(
             card,
             AgentCommand::Resolve {
