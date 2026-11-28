@@ -345,7 +345,7 @@ fn queue(lines: &[String], snapshot: &mut Snapshot) {
         }
     }
     let mut reasons: Vec<(String, u32)> = reasons.into_iter().collect();
-    reasons.sort_by(|a, b| b.1.cmp(&a.1));
+    reasons.sort_by_key(|reason| std::cmp::Reverse(reason.1));
     snapshot.pending_reasons = reasons;
 }
 
