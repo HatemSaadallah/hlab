@@ -15,6 +15,37 @@ export const commands = {
 	openProject: (root: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_project", { root }, options)),
 	/**  Clear the error shown across the top of the window. */
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
+	/**  The selected substep's feed; `all` includes its whole conversation. */
+	substepFeed: (cardId: string, all: boolean, options?: InvokeOptions) => typedError<SubstepFeed, string>(__TAURI_INVOKE("substep_feed", { cardId, all }, options)),
+	/**  The project chat: the lead, or the planner while one is selected. */
+	chatPanel: (options?: InvokeOptions) => typedError<ChatPanel, string>(__TAURI_INVOKE("chat_panel", undefined, options)),
+	/**  What the top bar says is going on, and the list behind it. */
+	activitySummary: (options?: InvokeOptions) => typedError<ActivitySummary, string>(__TAURI_INVOKE("activity_summary", undefined, options)),
+	/**  Questions agents wait on, by card. */
+	waitingQuestions: (options?: InvokeOptions) => typedError<WaitingQuestionView[], string>(__TAURI_INVOKE("waiting_questions", undefined, options)),
+	/**  A note to a substep's agent. Returns whether anything was sent. */
+	sendToSubstep: (cardId: string, text: string, attachments: string[], options?: InvokeOptions) => typedError<boolean, string>(__TAURI_INVOKE("send_to_substep", { cardId, text, attachments }, options)),
+	/**  Reopen a done substep with what should change; it is checked again afterwards. */
+	reopenSubstep: (cardId: string, note: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("reopen_substep", { cardId, note }, options)),
+	/**  The project chat's composer. Returns whether anything was sent. */
+	submitChat: (cardId: string, text: string, attachments: string[], options?: InvokeOptions) => typedError<boolean, string>(__TAURI_INVOKE("submit_chat", { cardId, text, attachments }, options)),
+	/**  Answer a question: the typed text, else the option picked. */
+	answerQuestion: (cardId: string, requestId: string, typed: string, selected: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("answer_question", { cardId, requestId, typed, selected }, options)),
+	/**  Allow or deny a permission request; denying a question skips it. */
+	resolveRequest: (cardId: string, requestId: string, allow: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("resolve_request", { cardId, requestId, allow }, options)),
+	agentAction: (cardId: string, action: AgentAction, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("agent_action", { cardId, action }, options)),
+	/**  Which backend a substep runs on; a running agent moves when its turn ends. */
+	setSubstepBackend: (cardId: string, backend: Backend, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_substep_backend", { cardId, backend }, options)),
+	retryCheck: (cardId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("retry_check", { cardId }, options)),
+	/**  Mark a substep done without its independent check, recorded as skipped. */
+	skipCheck: (cardId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("skip_check", { cardId }, options)),
+	/**  Files picked to send with a message, as chips: their name and whether each is an image. */
+	describeAttachments: (paths: string[], options?: InvokeOptions) => typedError<Attachment[], string>(__TAURI_INVOKE("describe_attachments", { paths }, options)),
+	/**
+	 *  Go to an agent from the activity list: the lead is in the project chat, every other
+	 *  agent in its card's feed.
+	 */
+	jumpToAgent: (agent: string, options?: InvokeOptions) => typedError<JumpTarget, string>(__TAURI_INVOKE("jump_to_agent", { agent }, options)),
 };
 
 /** Events */
@@ -23,6 +54,51 @@ export const events = {
 };
 
 /* Types */
+export type ActivityKind = "needs-you" | "limit-reached" | "working" | "checking" | "queued";
+
+export type ActivityRowView = {
+	/**  A card id, or the lead's. */
+	agent: string,
+	title: string,
+	kind: ActivityKind,
+	detail: string,
+	/**  When the current turn started (Unix seconds), while working. */
+	since: number | null,
+};
+
+export type ActivitySummary = {
+	working: number,
+	needYou: number,
+	checks: number,
+	queued: number,
+	limitReached: boolean,
+	gpu: GpuView | null,
+	/**  Most urgent first. */
+	rows: ActivityRowView[],
+	/**  The lead waits for the researcher (a dot on the chat button). */
+	leadNeedsYou: boolean,
+};
+
+/**  What the researcher can ask of an agent's session from its controls. */
+export type AgentAction = { kind: "start" } | 
+/**  Nudge an idle agent, or start a stopped one where it left off. */
+{ kind: "continue" } | { kind: "stop" } | { kind: "interrupt" } | { kind: "snooze" } | { kind: "cancel-snooze" } | { kind: "switch-model"; model: string } | { kind: "switch-effort"; effort: EffortId } | 
+/**  Carry on with another backend while this one is at its usage limit. */
+{ kind: "continue-with"; backend: Backend };
+
+export type Attachment = {
+	path: string,
+	name: string,
+	image: boolean,
+};
+
+export type Backend = "claude" | "codex" | "agy";
+
+export type BackendOption = {
+	backend: Backend,
+	label: string,
+};
+
 export type CardProgress = {
 	done: number,
 	total: number,
@@ -48,6 +124,78 @@ export type Changed = {
 	revision: number,
 };
 
+export type ChatEntry = 
+/**  The researcher's words, Markdown. */
+{ kind: "user"; text: string } | 
+/**  The agent's reply, Markdown. */
+{ kind: "agent"; text: string } | { kind: "question"; text: string; answer: string } | { kind: "notice"; text: string; error: boolean } | { kind: "tool"; 
+/**  "Reading train.py", never the tool's internal name. */
+description: string; 
+/**  The command or file it works on, for a closer look. */
+detail: string; state: ToolState; 
+/**  Made by a subagent rather than the agent itself. */
+nested: boolean };
+
+export type ChatPanel = {
+	/**  The card id it talks to, or the lead's. */
+	target: string,
+	planning: boolean,
+	title: string,
+	subtitle: string | null,
+	status: StatusCard,
+	usage: UsageView | null,
+	/**  Claude sessions only. */
+	models: Choice<string>[],
+	/**  Not for AGY, which takes no effort setting. */
+	efforts: Choice<EffortId>[],
+	limit: LimitView | null,
+	entries: ChatEntry[],
+	pending: PendingRequest | null,
+	morePending: number,
+	/**  `None` while it is queued: there is nothing to send to yet. */
+	composer: ComposerView | null,
+};
+
+export type CheckControls = {
+	/**  Why the checker could not run, when it could not. */
+	error: string | null,
+	running: boolean,
+};
+
+export type Choice<T> = {
+	id: T,
+	label: string,
+	selected: boolean,
+};
+
+export type ComposerView = {
+	/**  "Send", or "Start planning" for a planner that is not running. */
+	sendLabel: string,
+	running: boolean,
+	canInterrupt: boolean,
+};
+
+export type EffortId = "default" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type GpuView = {
+	name: string,
+	utilPercent: number | null,
+	usedGib: number | null,
+	totalGib: number | null,
+};
+
+export type JumpTarget = 
+/**  Open the project chat. */
+"chat" | 
+/**  The card is selected; show its playbook. */
+"card";
+
+export type LimitView = { kind: "snoozed"; until: number | null } | { kind: "reached"; backend: string; resetsAt: number | null; 
+/**  The two other backends, the first suggested. */
+options: BackendOption[]; 
+/**  What "Use …" does to the other agents. */
+detail: string };
+
 export type Overview = {
 	root: string,
 	/**  The project folder's name. */
@@ -58,7 +206,91 @@ export type Overview = {
 	selectedCard: string | null,
 };
 
+export type PendingRequest = { kind: "question"; requestId: string; question: QuestionView } | { kind: "permission"; requestId: string; 
+/**  What it wants to do, e.g. "Running a command". */
+action: string; 
+/**  The tool's own name, as a detail. */
+tool: string; 
+/**  Its input, pretty-printed JSON. */
+input: string };
+
+export type QuestionOptionView = {
+	/**  Sent back to the agent as the answer. */
+	label: string,
+	shown: string,
+	description: string | null,
+	recommended: boolean,
+};
+
+export type QuestionView = {
+	text: string,
+	header: string | null,
+	options: QuestionOptionView[],
+};
+
+export type RunsOn = {
+	current: Backend,
+	options: BackendOption[],
+	/**  "Switches to Codex when this turn ends", while a switch waits. */
+	pending: string | null,
+};
+
+export type StatusCard = {
+	kind: StatusKind,
+	headline: string,
+	hint: string,
+	/**  When the current turn started (Unix seconds), while working. */
+	since: number | null,
+	/**  When a snoozed session resumes (Unix seconds). */
+	until: number | null,
+	/**  Something is happening right now (a spinner, not a dot). */
+	busy: boolean,
+};
+
+export type StatusKind = "not-started" | "queued" | "working" | "needs-you" | "limit-reached" | "snoozed" | "idle" | "stopped" | "done" | "done-unchecked" | "being-checked" | "waiting-for-check" | "blocked" | "needs-decision" | "abandoned" | "paused" | "waiting-for-runs" | "stopped-early";
+
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
+
+export type SubstepFeed = {
+	cardId: string,
+	title: string,
+	runsOn: RunsOn,
+	status: StatusCard,
+	canContinue: boolean,
+	canInterrupt: boolean,
+	toggle: ToggleView | null,
+	canReopen: boolean,
+	check: CheckControls | null,
+	hasSession: boolean,
+	entries: ChatEntry[],
+	/**  Earlier items left out of `entries`. */
+	earlier: number,
+	/**  The researcher's message that goes out when its agent starts. */
+	waitingFirstPrompt: string | null,
+	pending: PendingRequest | null,
+	morePending: number,
+	/**  What a note does on a done or checked substep. */
+	composerHint: string | null,
+};
+
+export type ToggleView = "cancel" | "stop" | "start";
+
+export type ToolState = "running" | "done" | "failed";
+
+export type UsageView = {
+	/**  Fractions 0–1 of the 5-hour and 7-day plan limits. */
+	fiveHour: number | null,
+	sevenDay: number | null,
+	resetsAt: number | null,
+};
+
+export type WaitingQuestionView = {
+	card: string,
+	/**  Who asks: "The lead" or the card's title. */
+	from: string,
+	requestId: string,
+	question: QuestionView,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
