@@ -297,6 +297,7 @@ impl AgyState {
                 error: true,
             });
         }
+        events.extend(super::quota::quota_event(&text));
         events.push(AgentEvent::TurnDone {
             is_error: true,
             text,

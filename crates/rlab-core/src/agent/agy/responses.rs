@@ -224,6 +224,11 @@ fn prompt_done(outcome: Result<&Value, RpcError>, state: &mut AgyState) -> Vec<A
     }
     state.active_prompt = None;
     let mut events: Vec<AgentEvent> = state.take_buffered_text().into_iter().collect();
+    let quota = events.iter().find_map(|event| match event {
+        AgentEvent::Text { text, .. } => super::quota::quota_event(text),
+        _ => None,
+    });
+    events.extend(quota);
     events.push(AgentEvent::TurnDone {
         is_error: false,
         text: String::new(),
