@@ -212,6 +212,76 @@ mod workflow_tasks {
         plan::approve(dir, &planner.meta.id, &revision).unwrap()
     }
 
+    /// One substep whose declared output is a folder, as a plan may write
+    /// `presentation/assets/` for a set of figures.
+    fn approved_with_folder_output(dir: &std::path::Path) -> String {
+        let planner = plan::start_planning(dir, "Draw the figures").unwrap();
+        let mut figures = substep("figures", &[]);
+        figures.produces = vec!["presentation/assets/".to_string()];
+        let proposal = Proposal {
+            title: "Figures".to_string(),
+            kind: Kind::Feature,
+            summary: String::new(),
+            major_steps: vec![MajorStep {
+                id: "main".to_string(),
+                title: "Main".to_string(),
+                summary: String::new(),
+                substeps: vec![figures],
+            }],
+        };
+        let revision = plan::save_draft(dir, &planner.meta.id, &proposal).unwrap();
+        let manifest = plan::approve(dir, &planner.meta.id, &revision).unwrap();
+        manifest.tasks["figures"].clone()
+    }
+
+    #[test]
+    fn an_empty_output_folder_does_not_count_as_produced() {
+        let dir = tempfile::tempdir().unwrap();
+        let task = approved_with_folder_output(dir.path());
+        std::fs::create_dir_all(dir.path().join("presentation/assets")).unwrap();
+        let outcome = complete_step(dir.path(), &task, "work").unwrap();
+        assert_eq!(
+            outcome,
+            Err(Refusal::MissingFiles(vec![
+                "presentation/assets/".to_string()
+            ]))
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_checker_reviews_every_file_in_an_output_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let task = approved_with_folder_output(root);
+        super::write(root, "presentation/assets/schematic.svg", "<svg/>");
+        super::write(root, "presentation/assets/panels/fig6a.png", "png");
+        assert!(complete_step(root, &task, "work").unwrap().is_ok());
+        let verdict = r#"{"verdict":"pass","summary":"ok","findings":[]}"#;
+        super::write(
+            root,
+            "check.sh",
+            &format!("#!/bin/sh\ncat <<'JSON'\n{verdict}\nJSON\n"),
+        );
+        let script = root.join("check.sh");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let config = "[checkers.script]\nbackend = \"command\"\ncommand = [\"./check.sh\"]\n";
+        let settings = rlab_core::project::layout::config_path(root);
+        let existing = std::fs::read_to_string(&settings).unwrap_or_default();
+        std::fs::write(&settings, format!("{existing}\n{config}")).unwrap();
+        let record = rlab_core::checker::run_check(root, &task).unwrap();
+        let reviewed: Vec<&str> = record.reviewed.keys().map(String::as_str).collect();
+        assert_eq!(
+            reviewed,
+            [
+                "presentation/assets/panels/fig6a.png",
+                "presentation/assets/schematic.svg"
+            ]
+        );
+        assert!(record.passed);
+    }
+
     #[test]
     fn a_task_cannot_finish_before_its_prerequisites_pass() {
         let dir = tempfile::tempdir().unwrap();

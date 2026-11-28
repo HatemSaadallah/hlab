@@ -116,7 +116,7 @@ pub fn complete_step(root: &Path, card_id: &str, step_id: &str) -> Result<Outcom
         )?;
         return Ok(Err(refusal));
     }
-    let missing = missing_files(root, &card, step);
+    let missing = missing_files(root, &card, step)?;
     if !missing.is_empty() {
         return Ok(Err(Refusal::MissingFiles(missing)));
     }
@@ -130,12 +130,17 @@ pub fn complete_step(root: &Path, card_id: &str, step_id: &str) -> Result<Outcom
     Ok(Ok(advanced))
 }
 
-fn missing_files(root: &Path, card: &Card, step: &Step) -> Vec<String> {
-    step.produces
-        .iter()
-        .map(|template| expand(template, card))
-        .filter(|relative| !root.join(relative).exists())
-        .collect()
+/// Outputs that are not there yet. A folder output with no files in it counts as missing:
+/// creating the folder is not producing the output.
+fn missing_files(root: &Path, card: &Card, step: &Step) -> Result<Vec<String>> {
+    let mut missing = Vec::new();
+    for relative in step.produces.iter().map(|template| expand(template, card)) {
+        let present = root.join(&relative).exists() && !output_hashes(root, &relative)?.is_empty();
+        if !present {
+            missing.push(relative);
+        }
+    }
+    Ok(missing)
 }
 
 fn expand(template: &str, card: &Card) -> String {
@@ -267,7 +272,7 @@ fn freeze(
             let relative = expand(template, card);
             let path = root.join(&relative);
             if path.exists() {
-                hashes.insert(relative, hash_file(&path)?);
+                hashes.extend(output_hashes(root, &relative)?);
             } else {
                 missing.push(format!(
                     "{relative} is missing, so the plan cannot be frozen"
@@ -299,9 +304,11 @@ fn verify_frozen(root: &Path, lock_path: &Path) -> Result<Vec<String>> {
     let mut reasons = Vec::new();
     for (relative, expected) in frozen {
         let path = root.join(&relative);
-        if !path.exists() {
+        // Hashed the way it was frozen: a symlink by its target's path, not followed.
+        let unchanged = |(key, hash): &(String, String)| *key == relative && *hash == expected;
+        if std::fs::symlink_metadata(&path).is_err() {
             reasons.push(format!("{relative} was frozen but is now missing"));
-        } else if hash_file(&path)? != expected {
+        } else if !output_hashes(root, &relative)?.iter().any(unchanged) {
             reasons.push(format!("{relative} changed after pre-registration"));
         }
     }
@@ -310,7 +317,7 @@ fn verify_frozen(root: &Path, lock_path: &Path) -> Result<Vec<String>> {
 
 use crate::types::RunKind;
 use crate::types::{Gate, GateState, Status, StepKind};
-use crate::util::hash::file_sha256 as hash_file;
+use crate::util::hash::output_hashes;
 
 fn record_gate_failure(
     project: &Project,

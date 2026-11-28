@@ -17,7 +17,7 @@ use crate::project::Project;
 use crate::project::card::Card;
 use crate::project::playbook::Playbook;
 use crate::project::trace::{self, TraceEvent, TraceKind};
-use crate::util::hash::file_sha256 as hash_file;
+use crate::util::hash::output_hashes;
 
 use crate::types::{Gate, GateState, Status};
 use config::ProjectChecks;
@@ -97,7 +97,7 @@ fn reviewed_files(
             let relative = template.replace("{id}", &card.meta.id);
             let path = root.join(&relative);
             if path.exists() {
-                reviewed.insert(relative, hash_file(&path)?);
+                reviewed.extend(output_hashes(root, &relative)?);
             }
         }
     }
