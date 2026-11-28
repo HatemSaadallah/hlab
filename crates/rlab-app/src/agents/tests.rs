@@ -375,3 +375,19 @@ fn a_stopped_substep_stays_stopped_until_someone_starts_it() {
     assert!(fx.live("e1").running());
     assert!(!super::held::Held::load(&fx.root()).unwrap().contains("e1"));
 }
+
+#[test]
+fn a_backend_limit_outlives_its_session_and_a_restart() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    fx.start_between_turns("e1");
+    fx.hit_limit("e1", far_future());
+    fx.pump();
+    // The session that hit the limit is gone, and rlab starts again from its files.
+    fx.agents.live.clear();
+    let restarted = Agents {
+        backends: BackendState::load(&fx.root()).unwrap(),
+        ..Agents::default()
+    };
+    assert!(restarted.backend_at_limit(AgentBackend::Claude));
+    assert!(!restarted.backend_at_limit(AgentBackend::Codex));
+}

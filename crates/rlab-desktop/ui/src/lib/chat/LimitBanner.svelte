@@ -43,13 +43,20 @@
     <p class="mt-2 pl-6 text-[12px] text-muted">{limit.detail}</p>
     <div class="mt-3 flex flex-wrap gap-2 pl-6">
       {#each limit.options as option, index (option.backend)}
+        {@const limited = option.atLimitUntil != null}
         <Button
           size="sm"
-          variant={index === 0 ? "primary" : "secondary"}
+          variant={index === 0 && !limited ? "primary" : "secondary"}
           busy={busy === option.backend}
+          title={limited ? `${option.label} is at its usage limit too` : undefined}
           onclick={() => run(option.backend, { kind: "continue-with", backend: option.backend })}
         >
           Use {option.label}
+          {#if limited}
+            <span class="font-normal text-warning tabular-nums">
+              · also at its limit{option.atLimitUntil ? ` until ${clockTime(option.atLimitUntil)}` : ""}
+            </span>
+          {/if}
         </Button>
       {/each}
       <Button

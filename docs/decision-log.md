@@ -298,6 +298,14 @@ changes; distinguish confirmed requirements from assumptions.
   resume offer was unanswered, so stopped substeps were offered again after a restart
   (seen with r0012 to r0014 on 2026-11-28).
 
+- **Usage limits are remembered per backend (2026-11-29).** A backend that hits its
+  limit is recorded in `.rlab/state/backends.json` with its reset time (an hour when the
+  backend does not say), so the limit outlives the session that hit it and a restart.
+  AGY's "Individual quota reached … Resets in 3h50" counts as a limit. The limit banner
+  lists backends that are free first and marks one that is out of quota too with its
+  reset time, so the suggestion never points at a backend that cannot work (on
+  2026-11-28 agents were moved onto AGY while it was out of quota).
+
 ## Provisional assumptions
 
 - **One active workflow per project.** A new workflow is blocked until the current

@@ -2,7 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum AgentBackend {
     #[default]
@@ -12,11 +14,8 @@ pub enum AgentBackend {
 }
 
 impl AgentBackend {
-    pub const ALL: [AgentBackend; 3] = [
-        AgentBackend::Claude,
-        AgentBackend::Codex,
-        AgentBackend::Agy,
-    ];
+    pub const ALL: [AgentBackend; 3] =
+        [AgentBackend::Claude, AgentBackend::Codex, AgentBackend::Agy];
 
     pub fn as_str(self) -> &'static str {
         match self {

@@ -1105,11 +1105,20 @@ export type LeadMenu = {
 	workModel: string,
 };
 
+/**  A backend the limited agents could carry on with. */
+export type LimitOption = {
+	/**
+	 *  Set when this backend is at its usage limit too: when it resets (Unix seconds, 0
+	 *  when unknown).
+	 */
+	atLimitUntil: number | null,
+} & AgentBackendOption;
+
 export type LimitState = "allowed" | "warning" | "rejected";
 
 export type LimitView = { kind: "snoozed"; until: number | null } | { kind: "reached"; backend: string; resetsAt: number | null; 
-/**  The two other backends, the first suggested. */
-options: AgentBackendOption[]; 
+/**  The two other backends, available ones first; the first is suggested. */
+options: LimitOption[]; 
 /**  What "Use …" does to the other agents. */
 detail: string };
 

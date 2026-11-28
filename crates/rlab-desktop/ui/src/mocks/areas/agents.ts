@@ -223,8 +223,9 @@ function hitLimit() {
     backend: "Claude",
     resetsAt: now() + 3 * 3600 + 20 * 60,
     options: [
-      { backend: "codex", label: "Codex" },
-      { backend: "agy", label: "AGY" },
+      { backend: "codex", label: "Codex", atLimitUntil: null },
+      // AGY ran out of quota earlier too, as on 2026-11-28.
+      { backend: "agy", label: "AGY", atLimitUntil: now() + 2 * 3600 },
     ],
     detail: "This agent and every other agent on Claude that reached the limit carry on with Codex or AGY, with a handoff. Agents that start before Claude resets follow; afterwards they go back to Claude.",
   };

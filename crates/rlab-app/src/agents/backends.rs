@@ -54,6 +54,10 @@ pub struct BackendState {
     /// The backend each agent last ran on.
     #[serde(default)]
     pub last_used: BTreeMap<String, AgentBackend>,
+    /// Backends known to be at their usage limit, with when it resets (Unix seconds), so
+    /// the limit outlives the session that hit it and a restart of rlab.
+    #[serde(default)]
+    pub limits: BTreeMap<AgentBackend, u64>,
 }
 
 impl BackendState {

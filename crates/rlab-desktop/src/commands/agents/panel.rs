@@ -2,8 +2,8 @@
 //! selected), its usage and session choices, the usage-limit banner, the conversation,
 //! and what its composer offers.
 
-use rlab_app::agents::LEAD_ID;
 use rlab_app::agents::live::LiveSession;
+use rlab_app::agents::{Agents, LEAD_ID};
 use rlab_app::workspace::Workspace;
 use rlab_core::types::{AgentBackend, Effort, Model};
 use serde::{Deserialize, Serialize};
@@ -81,8 +81,8 @@ pub enum LimitView {
     Reached {
         backend: String,
         resets_at: Option<f64>,
-        /// The two other backends, the first suggested.
-        options: Vec<AgentBackendOption>,
+        /// The two other backends, available ones first; the first is suggested.
+        options: Vec<LimitOption>,
         /// What "Use …" does to the other agents.
         detail: String,
     },
@@ -166,7 +166,7 @@ pub fn chat_panel(workspace: &Workspace) -> ChatPanel {
         }),
         models: live.map_or_else(Vec::new, model_choices),
         efforts: live.map_or_else(Vec::new, effort_choices),
-        limit: live.and_then(limit_view),
+        limit: live.and_then(|live| limit_view(live, &workspace.agents)),
         entries,
         pending,
         more_pending,
@@ -204,7 +204,18 @@ fn effort_choices(live: &LiveSession) -> Vec<Choice<EffortId>> {
         .collect()
 }
 
-pub(super) fn limit_view(live: &LiveSession) -> Option<LimitView> {
+/// A backend the limited agents could carry on with.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitOption {
+    #[serde(flatten)]
+    pub backend: AgentBackendOption,
+    /// Set when this backend is at its usage limit too: when it resets (Unix seconds, 0
+    /// when unknown).
+    pub at_limit_until: Option<f64>,
+}
+
+pub(super) fn limit_view(live: &LiveSession, agents: &Agents) -> Option<LimitView> {
     if let Some(until) = live.snooze_until {
         return Some(LimitView::Snoozed {
             until: until as f64,
@@ -218,9 +229,24 @@ pub(super) fn limit_view(live: &LiveSession) -> Option<LimitView> {
     Some(LimitView::Reached {
         backend: current.label().to_string(),
         resets_at: (resets_at > 0).then_some(resets_at as f64),
-        options: current.others().into_iter().map(backend_option).collect(),
+        options: limit_options(current, agents),
         detail: handoff_detail(current),
     })
+}
+
+/// The other backends, those not at their limit first, so the suggestion never points at
+/// a backend that is out of quota too.
+fn limit_options(current: AgentBackend, agents: &Agents) -> Vec<LimitOption> {
+    let mut options: Vec<LimitOption> = current
+        .others()
+        .into_iter()
+        .map(|backend| LimitOption {
+            backend: backend_option(backend),
+            at_limit_until: agents.limit_resets_at(backend).map(|until| until as f64),
+        })
+        .collect();
+    options.sort_by_key(|option| option.at_limit_until.is_some());
+    options
 }
 
 /// What "Use …" does, in the banner.
@@ -295,9 +321,35 @@ mod tests {
             panic!("the limit banner");
         };
         assert_eq!(backend, "Claude");
-        let labels: Vec<&str> = options.iter().map(|option| option.label.as_str()).collect();
+        let labels: Vec<&str> = options
+            .iter()
+            .map(|option| option.backend.label.as_str())
+            .collect();
         assert_eq!(labels, ["Codex", "AGY"]);
+        assert!(options.iter().all(|option| option.at_limit_until.is_none()));
         assert_eq!(panel.usage.unwrap().resets_at, Some(1_900_000_000.0));
+    }
+
+    #[test]
+    fn a_backend_also_at_its_limit_is_offered_last_with_its_reset_time() {
+        let mut fx = Fixture::new(&[]);
+        fx.workspace.command(LEAD_ID, AgentCommand::Start);
+        // Codex hit its limit earlier, in a session that has ended since.
+        fx.workspace
+            .agents
+            .backends
+            .limits
+            .insert(AgentBackend::Codex, 1_900_000_000);
+        let live = fx.workspace.agents.live.get_mut(LEAD_ID).unwrap();
+        live.limit_hit = true;
+        let panel = chat_panel(&fx.workspace);
+        let Some(LimitView::Reached { options, .. }) = panel.limit else {
+            panic!("the limit banner");
+        };
+        assert_eq!(options[0].backend.label, "AGY");
+        assert_eq!(options[0].at_limit_until, None);
+        assert_eq!(options[1].backend.label, "Codex");
+        assert_eq!(options[1].at_limit_until, Some(1_900_000_000.0));
     }
 
     #[test]

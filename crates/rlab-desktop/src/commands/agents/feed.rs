@@ -113,7 +113,7 @@ pub fn substep_feed(workspace: &Workspace, task: &str, all: bool) -> Result<Subs
         can_interrupt: running && live.is_some_and(|live| live.busy_since.is_some()),
         toggle: workspace.substep_toggle(task).map(ToggleView::from),
         can_reopen: workspace.can_reopen(task),
-        limit: live.and_then(limit_view),
+        limit: live.and_then(|live| limit_view(live, &workspace.agents)),
         check: (status == Status::Check).then(|| CheckControls {
             error: workspace.checks.last_error.get(task).cloned(),
             running: workspace.checks.is_running(task),

@@ -5,6 +5,7 @@ mod backend_switch;
 pub mod backends;
 pub mod held;
 mod lead;
+mod limits;
 pub mod live;
 pub mod questions;
 mod session_commands;
@@ -363,7 +364,8 @@ impl Agents {
         }
         changed |= self.run_lead_actions(ctx);
         self.start_fresh_conversations(ctx);
-        let mut error = self.settle_backends(ctx);
+        let mut error = self.remember_limits(ctx.root);
+        error = self.settle_backends(ctx).or(error);
         error = self.resume_snoozed(ctx).or(error);
         for live in self.live.values_mut() {
             live.flush_outbox();

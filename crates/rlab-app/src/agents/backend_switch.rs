@@ -27,12 +27,6 @@ impl Agents {
     }
 
     /// Whether agents on `backend` are stopped by its usage limit right now.
-    pub fn backend_at_limit(&self, backend: AgentBackend) -> bool {
-        self.live.values().any(|live| {
-            live.backend() == backend && (live.limit_hit || live.snooze_until.is_some())
-        })
-    }
-
     /// Move `card_id`'s live session to `target` (its setting is already saved): only
     /// the config when it is not running, now when it is between turns, else once the
     /// current turn ends.
