@@ -69,6 +69,9 @@ pub struct Workspace {
     saved_sessions: std::collections::HashSet<String>,
     /// The workflow's ETA, kept current on the tick.
     pub eta: EtaState,
+    /// Agents with a saved conversation on any backend: they have worked before, so a
+    /// stopped one is paused, not "not started". Read on reload, never while drawing.
+    pub worked_on: std::collections::HashSet<String>,
     /// When rlab last looked for done substeps that were never committed.
     commits_checked_at: Option<std::time::Instant>,
     waker: Waker,
@@ -92,6 +95,7 @@ impl Workspace {
             saved_sessions: Default::default(),
             eta: EtaState::default(),
             commits_checked_at: None,
+            worked_on: Default::default(),
             waker,
         };
         workspace.reload();
@@ -126,6 +130,10 @@ impl Workspace {
                 let (progress, problems) = card_progress(&project);
                 self.progress = progress;
                 let mut problems = problems;
+                match rlab_core::agent::registry::load(&self.root) {
+                    Ok(sessions) => self.worked_on = worked_on(&sessions),
+                    Err(err) => problems.push(format!("Cannot read saved conversations: {err}")),
+                }
                 let workflow = match plan::load_manifest(&self.root) {
                     Ok(workflow) => workflow,
                     Err(err) => {
@@ -376,4 +384,15 @@ fn card_progress(project: &Project) -> (HashMap<String, Progress>, Vec<String>) 
         );
     }
     (progress, problems)
+}
+
+/// The agent ids in the saved-conversations file, whichever backend they are under
+/// (Codex and AGY keys carry a `codex/` or `agy/` prefix).
+fn worked_on(
+    sessions: &std::collections::BTreeMap<String, String>,
+) -> std::collections::HashSet<String> {
+    sessions
+        .keys()
+        .map(|key| key.rsplit('/').next().unwrap_or(key).to_string())
+        .collect()
 }

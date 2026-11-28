@@ -40,7 +40,7 @@ fn hint(state: &AgentState, who: &str) -> String {
         AgentState::NotStarted if who == "The lead" => {
             "Ask anything about the work, or tell it what to change.".into()
         }
-        AgentState::NotStarted => "Start it below.".into(),
+        AgentState::NotStarted => "Its agent has not started yet. Start it, or it starts on its own once its prerequisites pass.".into(),
     }
 }
 

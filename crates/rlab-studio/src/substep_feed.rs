@@ -224,10 +224,10 @@ impl Studio {
         let theme = cx.theme();
         let error = self.workspace.checks.last_error.get(task).cloned();
         let running = self.workspace.checks.is_running(task);
+        // The status card above already says whether it is being checked or waiting.
         let message = match (&error, running) {
-            (_, true) => "The independent checker is reviewing this substep.".to_string(),
             (Some(error), false) => format!("The checker could not run: {error}"),
-            (None, false) => "Waiting for the independent checker.".to_string(),
+            _ => String::new(),
         };
         let color = if error.is_some() && !running {
             theme.danger
