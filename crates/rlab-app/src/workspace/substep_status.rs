@@ -1,0 +1,144 @@
+//! What a substep is doing, as one state a screen can show. Its agent's own state ("not
+//! started", "stopped") says nothing about a substep that is done, being checked or
+//! blocked, nor about an agent that waits on its run or stopped before finishing.
+
+use rlab_core::project::card::Card;
+use rlab_core::types::{Gate, GateState, Status};
+
+use super::Workspace;
+use super::nudge::{MAX_NUDGES, at_work};
+use crate::agents::state::AgentState;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SubstepStatus {
+    /// Nothing about the substep says more than its agent's state.
+    Agent(AgentState),
+    /// Done; `checked` is false when the researcher skipped its check.
+    Done {
+        checked: bool,
+    },
+    BeingChecked,
+    WaitingForCheck,
+    Blocked,
+    /// The card itself waits for a decision (not a question in the chat).
+    NeedsDecision,
+    Abandoned,
+    /// Its agent worked on it before and is not running now.
+    Paused,
+    /// Its agent ended its turn and waits for these runs.
+    WaitingForRuns(Vec<String>),
+    /// Its agent ended its turn without finishing, even after rlab asked it to carry on.
+    StoppedEarly,
+}
+
+/// Everything the status depends on, gathered by the workspace.
+pub struct SubstepFacts<'a> {
+    pub card: &'a Card,
+    pub state: AgentState,
+    pub running: bool,
+    pub check_running: bool,
+    pub worked_on: bool,
+    pub runs: Vec<String>,
+    pub nudges: u32,
+}
+
+pub fn substep_status(facts: SubstepFacts) -> SubstepStatus {
+    if !facts.running
+        && let Some(status) = settled_status(&facts)
+    {
+        return status;
+    }
+    if facts.state == AgentState::Idle && at_work(facts.card) {
+        if !facts.runs.is_empty() {
+            return SubstepStatus::WaitingForRuns(facts.runs);
+        }
+        if facts.nudges >= MAX_NUDGES {
+            return SubstepStatus::StoppedEarly;
+        }
+    }
+    SubstepStatus::Agent(facts.state)
+}
+
+/// The status of a substep with no running agent, when the substep says more.
+fn settled_status(facts: &SubstepFacts) -> Option<SubstepStatus> {
+    let status = match facts.card.meta.status {
+        Status::Done => {
+            let skipped = facts.card.meta.gates.get(&Gate::G4) == Some(&GateState::Skipped);
+            SubstepStatus::Done { checked: !skipped }
+        }
+        Status::Check if facts.check_running => SubstepStatus::BeingChecked,
+        Status::Check => SubstepStatus::WaitingForCheck,
+        Status::Blocked => SubstepStatus::Blocked,
+        Status::NeedsYou => SubstepStatus::NeedsDecision,
+        Status::Abandoned => SubstepStatus::Abandoned,
+        _ if facts.state == AgentState::NotStarted && facts.worked_on => SubstepStatus::Paused,
+        _ => return None,
+    };
+    Some(status)
+}
+
+/// The one start/stop control a substep offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Toggle {
+    /// Take it out of the queue.
+    Cancel,
+    Stop,
+    Start,
+}
+
+impl Workspace {
+    fn card_of(&self, task: &str) -> Option<&Card> {
+        self.project.as_ref()?.card(task)
+    }
+
+    pub fn substep_status(&self, task: &str) -> SubstepStatus {
+        let state = self.agents.state(task);
+        let Some(card) = self.card_of(task) else {
+            return SubstepStatus::Agent(state);
+        };
+        let runs = self.monitor.as_ref().map_or_else(Vec::new, |monitor| {
+            monitor
+                .running_runs(task)
+                .into_iter()
+                .map(str::to_string)
+                .collect()
+        });
+        substep_status(SubstepFacts {
+            card,
+            state,
+            running: self.agent_running(task),
+            check_running: self.checks.is_running(task),
+            worked_on: self.worked_on.contains(task),
+            runs,
+            nudges: self.agents.live.get(task).map_or(0, |live| live.nudges),
+        })
+    }
+
+    /// Done or with the checker, and no agent running: starting it, or a plain note,
+    /// would only wake an agent with nothing to do on this step.
+    pub fn substep_settled(&self, task: &str) -> bool {
+        let status = self.card_of(task).map(|card| card.meta.status);
+        !self.agent_running(task) && matches!(status, Some(Status::Done | Status::Check))
+    }
+
+    /// A done substep with no agent running can be reopened with notes.
+    pub fn can_reopen(&self, task: &str) -> bool {
+        let status = self.card_of(task).map(|card| card.meta.status);
+        !self.agent_running(task) && status == Some(Status::Done)
+    }
+
+    /// Cancel while queued, Stop while running, otherwise Start; nothing once settled.
+    pub fn substep_toggle(&self, task: &str) -> Option<Toggle> {
+        if self.substep_settled(task) {
+            return None;
+        }
+        let toggle = if self.agents.is_queued(task) {
+            Toggle::Cancel
+        } else if self.agent_running(task) {
+            Toggle::Stop
+        } else {
+            Toggle::Start
+        };
+        Some(toggle)
+    }
+}

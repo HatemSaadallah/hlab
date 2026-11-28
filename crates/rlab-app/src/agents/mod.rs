@@ -5,6 +5,7 @@ mod backend_switch;
 pub mod backends;
 pub mod lead;
 pub mod live;
+pub mod questions;
 mod session_commands;
 mod starting;
 pub mod state;

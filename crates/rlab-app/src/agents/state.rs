@@ -139,12 +139,38 @@ pub fn describe_tool(name: &str, summary: &str) -> String {
         "WebFetch" => "Reading a web page".to_string(),
         "Task" | "Agent" => "Working with a subagent".to_string(),
         "TodoWrite" => "Updating its task list".to_string(),
+        "BashOutput" => "Reading a command's output".to_string(),
+        "KillShell" | "KillBash" => "Stopping a command".to_string(),
+        "ExitPlanMode" => "Finishing its plan".to_string(),
         tool if tool == ASK_TOOL => "Asking you a question".to_string(),
-        tool if tool.ends_with("propose_flow") => "Submitting the workflow".to_string(),
-        tool if tool.ends_with("complete_step") => "Completing the step".to_string(),
-        tool if tool.ends_with("report_blocked") => "Reporting a blocker".to_string(),
-        other => format!("Using {}", other.rsplit("__").next().unwrap_or(other)),
+        tool => {
+            let short = tool.rsplit("__").next().unwrap_or(tool);
+            describe_rlab_tool(short).map_or_else(
+                || format!("Using {}", short.replace('_', " ")),
+                str::to_string,
+            )
+        }
     }
+}
+
+/// rlab's own tools (whatever prefix a backend gives them), which the researcher should
+/// never see by their internal names.
+fn describe_rlab_tool(tool: &str) -> Option<&'static str> {
+    let phrase = match tool {
+        "propose_flow" => "Submitting the workflow",
+        "complete_step" => "Completing the step",
+        "report_blocked" => "Reporting a blocker",
+        "update_eta" => "Updating its time estimate",
+        "record_decision" => "Recording a decision",
+        "message_substep" => "Messaging another substep",
+        "start_substep" => "Starting a substep",
+        "stop_substep" => "Stopping a substep",
+        "substep_details" => "Reading a substep's details",
+        "workflow_status" => "Checking the workflow's progress",
+        "commit_and_push" => "Committing and pushing the work",
+        _ => return None,
+    };
+    Some(phrase)
 }
 
 /// Elapsed time as `45s`, `3m 05s` or `1h 02m`.
@@ -172,6 +198,23 @@ mod tests {
     #[test]
     fn mcp_tools_drop_their_server_prefix() {
         assert_eq!(describe_tool("mcp__papers__lookup", ""), "Using lookup");
+        assert_eq!(
+            describe_tool("mcp__papers__search_arxiv", ""),
+            "Using search arxiv"
+        );
+    }
+
+    #[test]
+    fn rlab_tools_read_as_what_they_do() {
+        assert_eq!(
+            describe_tool("mcp__rlab__update_eta", "12 min left"),
+            "Updating its time estimate"
+        );
+        assert_eq!(
+            describe_tool("mcp__rlab__complete_step", "step work"),
+            "Completing the step"
+        );
+        assert!(!describe_tool("mcp__rlab__something_new", "").contains('_'));
     }
 
     #[test]
