@@ -178,6 +178,19 @@ sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-de
 per project), `codex` for the default checker, `uv` for Python projects, and the desktop
 portal (`xdg-desktop-portal`) for file dialogs.
 
+## Install on Fedora
+
+Download `rlab-<version>-1.x86_64.rpm` from the repository's **Releases** page and install
+it with dnf, which also installs the libraries rlab needs (Vulkan, X11) and recommends
+git, OpenSSH, rsync and Wayland support:
+
+```sh
+sudo dnf install ./rlab-<version>-1.x86_64.rpm
+```
+
+It works on other RPM-based distributions with the same libraries. To remove it:
+`sudo dnf remove rlab`.
+
 ## Install on macOS and Windows
 
 Download the latest build from the repository's **Releases** page:
@@ -191,8 +204,9 @@ Download the latest build from the repository's **Releases** page:
 
 ## Releases
 
-`.github/workflows/release.yml` builds Linux (`.tar.gz`), macOS (`.dmg`) and Windows
-(installer and `.zip`) and publishes them as a GitHub Release when a version tag is pushed:
+`.github/workflows/release.yml` builds Linux (`.tar.gz`), Fedora (`.rpm`, installed and
+started on a Fedora container before release), macOS (`.dmg`) and Windows (installer and
+`.zip`) and publishes them as a GitHub Release when a version tag is pushed:
 
 ```sh
 git tag v0.1.0 && git push origin v0.1.0
@@ -200,8 +214,8 @@ git tag v0.1.0 && git push origin v0.1.0
 
 Running the workflow by hand from the Actions tab builds the same files as downloadable
 artifacts without making a release. Locally, `scripts/package-linux.sh`,
-`scripts/package-macos.sh` and `scripts/package-windows.ps1` produce the same packages
-in `dist/`.
+`scripts/package-rpm.sh` (needs `rpmbuild`), `scripts/package-macos.sh` and
+`scripts/package-windows.ps1` produce the same packages in `dist/`.
 
 ## Build from source
 

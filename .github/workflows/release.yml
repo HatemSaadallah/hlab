@@ -1,4 +1,5 @@
-# Build rlab for Linux, macOS and Windows, and publish a GitHub Release.
+# Build rlab for Linux (tarball and Fedora RPM), macOS and Windows, and publish a GitHub
+# Release.
 #
 # Push a version tag (git tag v0.1.0 && git push origin v0.1.0) to build all three and
 # attach them to a new release. "Run workflow" on the Actions tab builds them as
@@ -29,18 +30,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libxkbcommon-dev \
             libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev \
-            libfreetype-dev libxcb1-dev libssl-dev libdbus-1-dev
+            libfreetype-dev libxcb1-dev libssl-dev libdbus-1-dev rpm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test
         run: cargo test --workspace --locked
       - name: Package
         run: ./scripts/package-linux.sh "$VERSION"
+      - name: Package for Fedora (RPM, from the same binaries)
+        run: RLAB_PREBUILT=1 ./scripts/package-rpm.sh "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: rlab-linux
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.rpm
           if-no-files-found: error
+
+  # Install the RPM on a real Fedora before it is published: dnf must resolve every
+  # library it needs, and the binaries must start.
+  fedora:
+    needs: [linux]
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rlab-linux
+          path: dist
+      - name: Install and run
+        run: |
+          dnf install -y dist/*.rpm
+          if ldd /usr/bin/rlab-studio /usr/bin/rlab | grep "not found"; then exit 1; fi
+          rlab --version
 
   macos:
     runs-on: macos-latest # Apple silicon
@@ -80,7 +102,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, macos, windows]
+    needs: [linux, fedora, macos, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
