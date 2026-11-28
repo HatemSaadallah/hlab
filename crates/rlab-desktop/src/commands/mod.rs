@@ -85,6 +85,29 @@ pub fn builder() -> Builder<tauri::Wry> {
             history::open_decision_log,
 
             // git: add this area's commands below this line.
+            git::git_overview,
+            git::git_diff,
+            git::git_init,
+            git::git_stage,
+            git::git_unstage,
+            git::git_discard,
+            git::git_commit,
+            git::git_ask_lead_to_commit,
+            git::git_sync,
+            git::git_pull,
+            git::git_push,
+            git::git_fetch,
+            git::git_change_remote,
+            git::git_connect,
+            git::git_remove_remote,
+            git::git_repositories,
+            git::git_check_repo_name,
+            git::git_publish,
+            git::git_save_automation,
+            git::git_account,
+            git::git_start_sign_in,
+            git::git_cancel_sign_in,
+            git::git_sign_out,
 
             // compute: add this area's commands below this line.
 

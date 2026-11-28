@@ -38,7 +38,13 @@ fn stage_commit_and_log_round_trip() {
     stage(root, "a.txt").unwrap();
     commit(root, "Add a").unwrap();
     assert!(status(root).unwrap().changes.is_empty());
-    assert_eq!(log(root, 5).unwrap()[0].subject, "Add a");
+    let commits = log(root, 5).unwrap();
+    assert_eq!(commits[0].subject, "Add a");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    assert!((now - commits[0].time).abs() < 120, "{}", commits[0].time);
     assert!(!init_if_needed(root).unwrap());
 }
 

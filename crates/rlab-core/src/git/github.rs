@@ -128,6 +128,25 @@ pub fn finish(mut sign_in: SignIn) -> Result<Account> {
     account()
 }
 
+impl SignIn {
+    /// Whether gh is done, without waiting: `None` while it still waits for the
+    /// researcher to enter the code, so a window can poll and offer to cancel meanwhile.
+    pub fn try_finish(&mut self) -> Result<Option<Account>> {
+        match self.child.try_wait().map_err(Error::io("gh"))? {
+            None => Ok(None),
+            Some(status) if status.success() => account().map(Some),
+            Some(_) => Err(Error::Config("GitHub sign-in did not complete".to_string())),
+        }
+    }
+
+    /// Stop waiting: end gh's sign-in so it does not linger in the background.
+    pub fn cancel(mut self) {
+        // It may have exited already; then there is nothing to stop.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
 pub fn sign_out(login: &str) -> Result<()> {
     let output =
         gh(&["auth", "logout", "--hostname", HOST, "--user", login]).map_err(Error::io("gh"))?;
@@ -225,6 +244,38 @@ mod tests {
             one_time_code("Open this URL to continue: https://github.com/login/device"),
             None
         );
+    }
+
+    fn sign_in_running(program: &str, args: &[&str]) -> SignIn {
+        let child = Command::new(program).args(args).spawn().unwrap();
+        SignIn {
+            code: "AB12-CD34".into(),
+            child,
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_sign_in_still_waiting_is_not_finished_and_can_be_cancelled() {
+        let mut sign_in = sign_in_running("sleep", &["30"]);
+        assert_eq!(sign_in.try_finish().unwrap(), None);
+        let started = std::time::Instant::now();
+        sign_in.cancel();
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_sign_in_that_gh_gave_up_on_says_so() {
+        let mut sign_in = sign_in_running("false", &[]);
+        let outcome = loop {
+            match sign_in.try_finish() {
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(10)),
+                other => break other,
+            }
+        };
+        let error = outcome.unwrap_err().to_string();
+        assert!(error.contains("did not complete"), "{error}");
     }
 
     #[test]
