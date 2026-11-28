@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Command, FlaskConical, Moon, Plus, Settings, Sun } from "@lucide/svelte";
+  import { Command, Moon, Plus, Settings, Sun } from "@lucide/svelte";
   import ActivityButton from "$lib/chat/ActivityButton.svelte";
   import { createUi } from "$lib/create/state.svelte";
   import type { Overview } from "$lib/ipc/bindings";
+  import RlabLogo from "$lib/ui/RlabLogo.svelte";
   import { theme, toggleTheme } from "./theme.svelte";
   import { openSettings, ui } from "./ui.svelte";
 
@@ -11,7 +12,7 @@
 
 <header class="flex items-center gap-3 border-b border-line bg-surface px-3" data-tauri-drag-region>
   <div class="flex items-center gap-2">
-    <div class="grid size-6 place-items-center rounded-md bg-accent/15 text-accent"><FlaskConical size={14} /></div>
+    <RlabLogo class="size-6 shrink-0" />
     <span class="text-[13px] font-semibold tracking-tight">rlab</span>
   </div>
   <span class="text-faint">/</span>
