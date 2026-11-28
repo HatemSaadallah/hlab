@@ -241,6 +241,18 @@ changes; distinguish confirmed requirements from assumptions.
   it started (not ignored, not under `.rlab/`) are recorded as that substep's produced
   files, so they are committed with it and shown to the checker. Commands of two agents
   running at once both get a shared file; it is committed with whichever finishes first.
+- **A Compute tab for every place work can run (2026-11-28; designed in Figma first,
+  approved).** It lists the targets in `~/.config/rlab/targets.toml` (any number of Slurm
+  clusters and SSH servers, added, edited and removed there; a `label` names an account,
+  e.g. "Hatem"), this computer, Kaggle and Hugging Face. A Slurm account shows, from one
+  read-only ssh call: free GPU slices by type, CPUs and memory per node on its partition,
+  the queue and why jobs wait, its QoS limits against what it uses, fair-share, its jobs
+  (rlab's linked to their substep, others marked outside rlab; cancel asked twice),
+  recent jobs, the disk behind home and its rlab folder, and a file browser with log
+  previews. Accounts on the same machine are read together and shown side by side. Kaggle
+  comes from its CLI (its weekly GPU hours are only on its website, so the tab links
+  there); Hugging Face from its API with the saved token passed to curl on stdin. Per-user
+  disk quotas are not read yet. Every read runs in the background.
 - **The Git tab works like VS Code's Source Control (2026-11-28; designed in Figma
   first, approved).** A connected project shows its repository (with a link to its GitHub
   page), the branch, a Sync button (pull, then push) and a ⋯ menu (pull, push, fetch,

@@ -8,6 +8,7 @@ mod agent;
 mod appearance;
 mod chat;
 mod collapse;
+mod compute_view;
 mod create;
 mod decision_log_view;
 mod footer_popover;
@@ -65,6 +66,7 @@ struct Studio {
     resume: resume_banner::ResumeBanner,
     step_note: substep_feed::StepNote,
     panels: collapse::Panels,
+    compute: compute_view::ComputePanel,
     /// The top bar's list of running agents and checks is open.
     activity_menu_open: bool,
     status_bar: status_bar::StatusBar,
@@ -160,6 +162,7 @@ impl Studio {
             resume: resume_banner::ResumeBanner::default(),
             step_note: substep_feed::StepNote::new(window, cx),
             panels: collapse::Panels::default(),
+            compute: compute_view::ComputePanel::default(),
             activity_menu_open: false,
             status_bar: status_bar::StatusBar::new(window, cx),
             menu_bar: menus::install(cx),

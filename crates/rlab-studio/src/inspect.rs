@@ -26,6 +26,7 @@ enum Tab {
     Runs,
     Review,
     Git,
+    Compute,
     DecisionLog,
 }
 
@@ -135,6 +136,7 @@ impl Studio {
             (Tab::Runs, "Runs"),
             (Tab::Review, "Review"),
             (Tab::Git, "Git"),
+            (Tab::Compute, "Compute"),
             (Tab::DecisionLog, "Decision log"),
         ] {
             let button = Button::new(title).label(title);
@@ -168,6 +170,9 @@ impl Studio {
         if self.inspector.tab == Tab::Git {
             return panel.child(content.child(self.git_tab(cx)));
         }
+        if self.inspector.tab == Tab::Compute {
+            return panel.child(content.child(self.compute_tab(cx)));
+        }
         if self.inspector.tab == Tab::DecisionLog {
             return panel.child(content.child(self.decision_log_tab(cx)));
         }
@@ -183,7 +188,7 @@ impl Studio {
                     content = content.children(snapshot.rows.clone());
                 }
             }
-            Tab::Playbook | Tab::Git | Tab::DecisionLog => unreachable!(),
+            Tab::Playbook | Tab::Git | Tab::Compute | Tab::DecisionLog => unreachable!(),
         }
         panel.child(content)
     }
