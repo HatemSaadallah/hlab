@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod checker;
+pub mod compute;
 pub mod data;
 pub mod deck;
 pub mod error;

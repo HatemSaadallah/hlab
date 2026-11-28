@@ -10,6 +10,7 @@
 //! env_setup = "source ~/.bashrc"
 //!
 //! [targets.cluster]
+//! label = "Hatem"             # optional: how the studio names it
 //! kind = "slurm"
 //! host = "hpc-login"
 //! workdir = "/work/me/rlab"
@@ -36,6 +37,9 @@ pub const LOCAL: &str = "local";
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Default)]
 pub struct Target {
+    /// A short name for the researcher, e.g. whose account this is ("Hatem").
+    #[serde(default)]
+    pub label: Option<String>,
     #[serde(default)]
     pub kind: TargetKind,
     #[serde(default)]
