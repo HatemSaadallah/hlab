@@ -174,6 +174,18 @@ sudo apt install build-essential pkg-config libssl-dev libdbus-1-dev libwayland-
 per project), `codex` for the default checker, `uv` for Python projects, and the desktop
 portal (`xdg-desktop-portal`) for file dialogs.
 
+## Install on Debian and Ubuntu
+
+Download `rlab_<version>_amd64.deb` from the repository's **Releases** page and install it
+with apt, which also installs the libraries rlab needs (WebKitGTK 4.1, GTK 3, libsoup 3)
+and recommends git, OpenSSH and rsync. It needs Debian 12, Ubuntu 22.04 or newer:
+
+```sh
+sudo apt install ./rlab_<version>_amd64.deb
+```
+
+To remove it: `sudo apt remove rlab`.
+
 ## Install on Fedora
 
 Download `rlab-<version>-1.x86_64.rpm` from the repository's **Releases** page and install
@@ -186,6 +198,18 @@ sudo dnf install ./rlab-<version>-1.x86_64.rpm
 
 It works on other RPM-based distributions with the same libraries. To remove it:
 `sudo dnf remove rlab`.
+
+## Install on Arch Linux
+
+Download `rlab-<version>-1-x86_64.pkg.tar.zst` from the repository's **Releases** page and
+install it with pacman, which also installs WebKitGTK and the other libraries it needs
+(git, OpenSSH, rsync and the tray library are optional):
+
+```sh
+sudo pacman -U ./rlab-<version>-1-x86_64.pkg.tar.zst
+```
+
+To remove it: `sudo pacman -R rlab`.
 
 ## Install on macOS and Windows
 
@@ -200,9 +224,11 @@ Download the latest build from the repository's **Releases** page:
 
 ## Releases
 
-`.github/workflows/release.yml` builds Linux (`.tar.gz`), Fedora (`.rpm`, installed and
-started on a Fedora container before release), macOS (`.dmg`) and Windows (installer and
-`.zip`) and publishes them as a GitHub Release when a version tag is pushed:
+`.github/workflows/release.yml` builds Linux (`.tar.gz`), Debian and Ubuntu (`.deb`),
+Fedora (`.rpm`), Arch Linux (`.pkg.tar.zst`), macOS (`.dmg`) and Windows (installer and
+`.zip`). Each Linux package is installed and started on its own distribution (a Debian,
+Fedora and Arch container) before anything is published. The workflow publishes them as a
+GitHub Release when a version tag is pushed:
 
 ```sh
 git tag v0.1.0 && git push origin v0.1.0
@@ -210,7 +236,8 @@ git tag v0.1.0 && git push origin v0.1.0
 
 Running the workflow by hand from the Actions tab builds the same files as downloadable
 artifacts without making a release. Locally, `scripts/package-linux.sh`,
-`scripts/package-rpm.sh` (needs `rpmbuild`), `scripts/package-macos.sh` and
+`scripts/package-deb.sh` (needs `dpkg-dev`), `scripts/package-rpm.sh` (needs `rpmbuild`),
+`scripts/package-arch.sh` (on Arch, from the tarball), `scripts/package-macos.sh` and
 `scripts/package-windows.ps1` produce the same packages in `dist/`.
 
 ## Build from source

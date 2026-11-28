@@ -22,14 +22,7 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 stage="$work/stage"
-install -Dm755 target/release/rlab "$stage/usr/bin/rlab"
-install -Dm755 target/release/rlab-desktop "$stage/usr/bin/rlab-desktop"
-install -Dm644 packaging/linux/rlab.desktop "$stage/usr/share/applications/rlab.desktop"
-install -Dm644 assets/brand/rlab.svg "$stage/usr/share/icons/hicolor/scalable/apps/rlab.svg"
-for size in 16 22 32 48 64 128 256 512; do
-    install -Dm644 "assets/brand/rlab-$size.png" "$stage/usr/share/icons/hicolor/${size}x${size}/apps/rlab.png"
-done
-install -Dm644 LICENSE "$stage/usr/share/licenses/rlab/LICENSE"
+"$repo/scripts/stage-linux-root.sh" "$stage"
 
 rpmbuild -bb \
     --define "_topdir $work/rpmbuild" \

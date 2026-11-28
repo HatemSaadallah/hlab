@@ -1,5 +1,6 @@
-# Build rlab for Linux (tarball and Fedora RPM), macOS and Windows, and publish a GitHub
-# Release.
+# Build rlab for Linux (a tarball, a Debian/Ubuntu .deb, a Fedora .rpm and an Arch Linux
+# package), macOS and Windows, and publish a GitHub Release. Each Linux package is installed
+# and started on its own distribution before anything is published.
 #
 # Push a version tag (git tag v0.1.0 && git push origin v0.1.0) to build all three and
 # attach them to a new release. "Run workflow" on the Actions tab builds them as
@@ -20,6 +21,7 @@ env:
 
 jobs:
   linux:
+    name: Linux build (tarball, Debian .deb, Fedora .rpm)
     runs-on: ubuntu-22.04 # an older glibc, so the binaries run on more distributions
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +32,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libssl-dev \
             libdbus-1-dev libwayland-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
-            librsvg2-dev libayatana-appindicator3-dev rpm
+            librsvg2-dev libayatana-appindicator3-dev rpm dpkg-dev
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -49,19 +51,43 @@ jobs:
           cargo test --workspace --locked
       - name: Package
         run: ./scripts/package-linux.sh "$VERSION"
-      - name: Package for Fedora (RPM, from the same binaries)
+      - name: Package for Debian and Ubuntu (.deb, from the same binaries)
+        run: RLAB_PREBUILT=1 ./scripts/package-deb.sh "$VERSION"
+      - name: Package for Fedora (.rpm, from the same binaries)
         run: RLAB_PREBUILT=1 ./scripts/package-rpm.sh "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: rlab-linux
           path: |
             dist/*.tar.gz
+            dist/*.deb
             dist/*.rpm
           if-no-files-found: error
+
+  # Install the .deb on a real Debian before it is published: apt must resolve every
+  # library it needs, and the binaries must start.
+  debian:
+    name: Debian (.deb install test)
+    needs: [linux]
+    runs-on: ubuntu-latest
+    container: debian:stable
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rlab-linux
+          path: dist
+      - name: Install and run
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
+          if ldd /usr/bin/rlab-desktop /usr/bin/rlab | grep "not found"; then exit 1; fi
+          rlab --version
+          rlab-desktop --version
 
   # Install the RPM on a real Fedora before it is published: dnf must resolve every
   # library it needs, and the binaries must start.
   fedora:
+    name: Fedora (.rpm install test)
     needs: [linux]
     runs-on: ubuntu-latest
     container: fedora:latest
@@ -76,6 +102,37 @@ jobs:
           if ldd /usr/bin/rlab-desktop /usr/bin/rlab | grep "not found"; then exit 1; fi
           rlab --version
           rlab-desktop --version
+
+  # Build the Arch Linux package from the release tarball with makepkg, then install it
+  # with pacman (which must resolve every dependency) and start the binaries.
+  arch:
+    name: Arch Linux (.pkg.tar.zst build and install test)
+    needs: [linux]
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rlab-linux
+          path: dist
+      - name: Build the package
+        run: |
+          pacman -Syu --noconfirm --needed base-devel
+          useradd -m builder
+          chown -R builder .
+          su builder -c "./scripts/package-arch.sh dist/rlab-*-linux-x86_64.tar.gz"
+      - name: Install and run
+        run: |
+          pacman -U --noconfirm dist/rlab-*.pkg.tar.zst
+          if ldd /usr/bin/rlab-desktop /usr/bin/rlab | grep "not found"; then exit 1; fi
+          rlab --version
+          rlab-desktop --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rlab-arch
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
 
   macos:
     runs-on: macos-latest # Apple silicon
@@ -125,7 +182,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [linux, fedora, macos, windows]
+    needs: [linux, debian, fedora, arch, macos, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

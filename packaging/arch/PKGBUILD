@@ -1,0 +1,29 @@
+# Arch Linux package for rlab, built by scripts/package-arch.sh from the release tarball
+# (scripts/package-linux.sh): nothing is compiled here.
+pkgname=rlab
+# Set by scripts/package-arch.sh; Arch versions cannot contain "-".
+pkgver=${RLAB_PKGVER:-0.0.0}
+pkgrel=1
+pkgdesc="Run coding agents on AI research: plan, run, check and present"
+arch=('x86_64')
+url="https://github.com/HatemSaadallah/rlab"
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'libsoup3' 'glib2' 'cairo' 'gdk-pixbuf2' 'openssl' 'dbus' 'gcc-libs' 'glibc')
+optdepends=(
+    'libayatana-appindicator: tray icon'
+    'git: committing and syncing the research project'
+    'openssh: remote servers and Slurm clusters'
+    'rsync: copying runs to and from remote targets'
+)
+options=('!strip' '!debug')
+source=("${RLAB_TARBALL:?set by scripts/package-arch.sh}")
+sha256sums=('SKIP')
+
+package() {
+    local unpacked
+    unpacked="$(find "$srcdir" -maxdepth 1 -type d -name 'rlab-*-linux-*' | head -1)"
+    install -Dm755 "$unpacked/bin/rlab" "$pkgdir/usr/bin/rlab"
+    install -Dm755 "$unpacked/bin/rlab-desktop" "$pkgdir/usr/bin/rlab-desktop"
+    cp -r "$unpacked/share" "$pkgdir/usr/"
+    install -Dm644 "$unpacked/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

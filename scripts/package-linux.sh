@@ -10,15 +10,20 @@ name="rlab-$version-linux-$(uname -m)"
 stage="$repo/dist/$name"
 
 cd "$repo"
-if [[ ! -d crates/rlab-desktop/ui/node_modules ]]; then
-    npm --prefix crates/rlab-desktop/ui ci
+# With RLAB_PREBUILT=1, package the existing binaries in RLAB_BIN_DIR (default
+# target/release) instead of building.
+if [[ "${RLAB_PREBUILT:-}" != 1 ]]; then
+    if [[ ! -d crates/rlab-desktop/ui/node_modules ]]; then
+        npm --prefix crates/rlab-desktop/ui ci
+    fi
+    npm --prefix crates/rlab-desktop/ui run build
+    CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-desktop --features rlab-desktop/custom-protocol
 fi
-npm --prefix crates/rlab-desktop/ui run build
-CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-desktop --features rlab-desktop/custom-protocol
+bin="${RLAB_BIN_DIR:-$repo/target/release}"
 
 rm -rf "$stage"
-install -Dm755 target/release/rlab "$stage/bin/rlab"
-install -Dm755 target/release/rlab-desktop "$stage/bin/rlab-desktop"
+install -Dm755 "$bin/rlab" "$stage/bin/rlab"
+install -Dm755 "$bin/rlab-desktop" "$stage/bin/rlab-desktop"
 install -Dm644 packaging/linux/rlab.desktop "$stage/share/applications/rlab.desktop"
 install -Dm644 assets/brand/rlab.svg "$stage/share/icons/hicolor/scalable/apps/rlab.svg"
 for size in 16 22 32 48 64 128 256 512; do
