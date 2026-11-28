@@ -1,0 +1,207 @@
+<script lang="ts">
+  // The workflow as a canvas: tiles over an SVG layer of arrows. Drag the background to
+  // pan, drag a tile to move it (saved when dropped), click a tile to open its substep,
+  // Ctrl+wheel to zoom.
+  import { untrack } from "svelte";
+  import type { GraphTile as Tile, WorkflowGraph } from "$lib/ipc/bindings";
+  import { theme } from "$lib/shell/theme.svelte";
+  import { canvasSize, dragTo, edgePath, isDrag, tilePositions, type Point } from "./graph";
+  import GraphTile from "./GraphTile.svelte";
+  import { majorColor } from "./substep";
+
+  type Props = {
+    graph: WorkflowGraph;
+    zoom: number;
+    onzoom: (zoom: number) => void;
+    onselect: (tile: Tile) => void;
+    onmove: (substepId: string, at: Point) => void;
+  };
+  let { graph, zoom, onzoom, onselect, onmove }: Props = $props();
+  const uid = $props.id();
+
+  type Drag = { id: string; startX: number; startY: number; from: Point; moving: boolean };
+  type Pan = { startX: number; startY: number; left: number; top: number; moving: boolean };
+
+  let viewport = $state<HTMLDivElement>();
+  let moved = $state<Record<string, Point>>({});
+  let drag = $state<Drag | null>(null);
+  let pan = $state<Pan | null>(null);
+  let hovered = $state<string | null>(null);
+  let suppressClick = false;
+
+  const positions = $derived(tilePositions(graph.tiles, moved));
+  const tileSize = $derived({ width: graph.tileWidth, height: graph.tileHeight, padding: graph.padding });
+  const size = $derived(canvasSize(graph, Object.values(positions), tileSize));
+  const selectedId = $derived(graph.tiles.find((tile) => tile.selected)?.substepId);
+
+  // Fresh positions from Rust replace local ones, except for a tile still in hand.
+  $effect(() => {
+    void graph;
+    untrack(() => {
+      const held = drag?.moving ? drag.id : undefined;
+      moved = held && moved[held] ? { [held]: moved[held] } : {};
+    });
+  });
+
+  // Bring the selected substep into view when the selection changes, once the canvas
+  // has its size.
+  $effect(() => {
+    const id = selectedId;
+    if (!id || !viewport) return;
+    const frame = requestAnimationFrame(() => untrack(() => reveal(id)));
+    return () => cancelAnimationFrame(frame);
+  });
+
+  function reveal(id: string) {
+    const at = positions[id];
+    const view = viewport;
+    if (!at || !view) return;
+    const left = at.x * zoom;
+    const top = at.y * zoom;
+    const width = graph.tileWidth * zoom;
+    const height = graph.tileHeight * zoom;
+    const inside =
+      left >= view.scrollLeft &&
+      left + width <= view.scrollLeft + view.clientWidth &&
+      top >= view.scrollTop &&
+      top + height <= view.scrollTop + view.clientHeight;
+    if (inside) return;
+    view.scrollTo({ left: left + width / 2 - view.clientWidth / 2, top: top + height / 2 - view.clientHeight / 2, behavior: "smooth" });
+  }
+
+  // Ctrl+wheel zooms; it needs a listener that may cancel the page's own zoom.
+  $effect(() => {
+    const element = viewport;
+    if (!element) return;
+    const onwheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      onzoom(zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
+    };
+    element.addEventListener("wheel", onwheel, { passive: false });
+    return () => element.removeEventListener("wheel", onwheel);
+  });
+
+  function startPan(event: PointerEvent) {
+    if (event.button !== 0 || !viewport) return;
+    suppressClick = false;
+    pan = { startX: event.clientX, startY: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, moving: false };
+  }
+
+  function startDrag(event: PointerEvent, tile: Tile) {
+    event.stopPropagation();
+    if (event.button !== 0) return;
+    suppressClick = false;
+    pan = null;
+    drag = { id: tile.substepId, startX: event.clientX, startY: event.clientY, from: positions[tile.substepId] ?? { x: tile.x, y: tile.y }, moving: false };
+  }
+
+  function onpointermove(event: PointerEvent) {
+    const held = drag ?? pan;
+    if (!held) return;
+    const dx = event.clientX - held.startX;
+    const dy = event.clientY - held.startY;
+    if (!held.moving && isDrag(dx, dy)) held.moving = true;
+    if (!held.moving) return;
+    if (drag) {
+      moved[drag.id] = dragTo(drag.from, dx, dy, zoom, graph.padding);
+    } else if (pan && viewport) {
+      viewport.scrollLeft = pan.left - dx;
+      viewport.scrollTop = pan.top - dy;
+    }
+  }
+
+  function onpointerup() {
+    const dropped = drag?.moving ? moved[drag.id] : undefined;
+    if (drag && dropped) {
+      suppressClick = true;
+      onmove(drag.id, dropped);
+    }
+    drag = null;
+    pan = null;
+  }
+
+  function click(tile: Tile) {
+    if (suppressClick) {
+      suppressClick = false;
+      return;
+    }
+    onselect(tile);
+  }
+
+  function edgeLook(edge: { from: string; to: string; live: boolean }): string {
+    if (hovered && (edge.from === hovered || edge.to === hovered)) return "stroke-text/70";
+    return edge.live ? "stroke-accent/80" : "stroke-line-strong";
+  }
+</script>
+
+<svelte:window {onpointermove} {onpointerup} onpointercancel={onpointerup} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  bind:this={viewport}
+  class="max-h-[460px] overflow-auto rounded-panel border border-line bg-bg {pan?.moving || drag?.moving ? 'cursor-grabbing' : 'cursor-grab'}"
+  onpointerdown={startPan}
+>
+  <div class="relative" style:width="{size.width * zoom}px" style:height="{size.height * zoom}px">
+    <div
+      class="dots absolute top-0 left-0 origin-top-left"
+      style:width="{size.width}px"
+      style:height="{size.height}px"
+      style:transform="scale({zoom})"
+    >
+      <svg class="pointer-events-none absolute inset-0" width={size.width} height={size.height} aria-hidden="true">
+        <defs>
+          <marker id="{uid}-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 9 5 L 0 9 z" class="fill-line-strong" />
+          </marker>
+          <marker id="{uid}-arrow-live" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 9 5 L 0 9 z" class="fill-accent" />
+          </marker>
+        </defs>
+        {#each graph.edges as edge (`${edge.from}>${edge.to}`)}
+          {@const from = positions[edge.from]}
+          {@const to = positions[edge.to]}
+          {#if from && to}
+            {@const path = edgePath(from, to, graph.tileWidth, graph.tileHeight)}
+            <path d={path} fill="none" stroke-width="1.6" class="transition-[stroke] duration-200 {edgeLook(edge)}" marker-end="url(#{uid}-{edge.live ? 'arrow-live' : 'arrow'})" />
+            {#if edge.live}
+              <path d={path} fill="none" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 12" class="flow stroke-accent" />
+            {/if}
+          {/if}
+        {/each}
+      </svg>
+      {#each graph.tiles as tile (tile.substepId)}
+        <GraphTile
+          {tile}
+          at={positions[tile.substepId] ?? { x: tile.x, y: tile.y }}
+          width={graph.tileWidth}
+          height={graph.tileHeight}
+          color={majorColor(tile.major, theme.current)}
+          dragging={drag?.moving === true && drag.id === tile.substepId}
+          onpointerdown={(event) => startDrag(event, tile)}
+          onclick={() => click(tile)}
+          onhover={(on) => (hovered = on ? tile.substepId : hovered === tile.substepId ? null : hovered)}
+        />
+      {/each}
+    </div>
+  </div>
+</div>
+
+<style>
+  .dots {
+    background-image: radial-gradient(circle, var(--rl-line) 1px, transparent 1.4px);
+    background-size: 22px 22px;
+  }
+
+  /* Dots travel along live arrows towards the work they lead to. */
+  .flow {
+    animation: flow 1.1s linear infinite;
+  }
+
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -14;
+    }
+  }
+</style>

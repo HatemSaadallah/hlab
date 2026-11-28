@@ -144,8 +144,8 @@ export type GraphTile = {
 	title: string,
 	/**  Its major step's plan order, which picks the stripe colour. */
 	major: number,
-	x: number | null,
-	y: number | null,
+	x: number,
+	y: number,
 	/**  `None` while the workflow is only proposed. */
 	status: SubstepState | null,
 	statusLabel: string | null,
@@ -234,12 +234,12 @@ export type SubstepHeader = {
 export type SubstepState = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | "blocked" | "abandoned";
 
 export type WorkflowGraph = {
-	width: number | null,
-	height: number | null,
-	tileWidth: number | null,
-	tileHeight: number | null,
+	width: number,
+	height: number,
+	tileWidth: number,
+	tileHeight: number,
 	/**  The smallest x and y a dragged tile may take. */
-	padding: number | null,
+	padding: number,
 	tiles: GraphTile[],
 	edges: GraphEdge[],
 	/**  Major steps in plan order, for the legend. */

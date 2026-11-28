@@ -1,0 +1,45 @@
+<script lang="ts">
+  // One substep on the board: its state symbol, title, what its agent is doing, and the
+  // backend when it is not the project's default.
+  import type { BoardSubstep } from "$lib/ipc/bindings";
+  import Spinner from "$lib/ui/Spinner.svelte";
+  import { toneText } from "$lib/ui/tone";
+  import { substepLook } from "./substep";
+
+  type Props = { row: BoardSubstep; selected: boolean; onselect: (cardId: string) => void };
+  let { row, selected, onselect }: Props = $props();
+  const look = $derived(substepLook[row.status]);
+</script>
+
+<button
+  type="button"
+  data-card={row.cardId}
+  aria-current={selected ? "true" : undefined}
+  class="group relative flex w-full items-start gap-2.5 rounded-lg py-2 pr-2.5 pl-3 text-left transition-colors duration-150 {selected
+    ? 'bg-surface-3'
+    : 'hover:bg-surface-2'}"
+  onclick={() => onselect(row.cardId)}
+>
+  {#if selected}<span class="absolute inset-y-2 left-0 w-0.5 rounded-full bg-accent"></span>{/if}
+  <span class="mt-[3px] grid size-3.5 shrink-0 place-items-center {toneText[look.tone]}">
+    {#if look.working}<Spinner size={12} />{:else}<look.icon size={14} strokeWidth={2.25} />{/if}
+  </span>
+  <span class="min-w-0 flex-1">
+    <span class="flex items-center gap-2">
+      <span class="min-w-0 flex-1 truncate text-[13px] font-medium {row.status === 'abandoned' ? 'text-muted line-through' : ''}" title={row.title}>
+        {row.title}
+      </span>
+      {#if row.backend}
+        <span class="shrink-0 rounded border border-line-strong px-1.5 text-[10.5px] leading-4 font-medium text-muted" title="Runs on {row.backend}">
+          {row.backend}
+        </span>
+      {/if}
+    </span>
+    <span class="mt-0.5 flex min-w-0 items-center gap-1 text-[11.5px]">
+      <span class="shrink-0 {toneText[look.tone]}">{row.statusLabel}</span>
+      {#if row.activity}
+        <span class="truncate text-muted" title={row.activity}>· {row.activity}</span>
+      {/if}
+    </span>
+  </span>
+</button>

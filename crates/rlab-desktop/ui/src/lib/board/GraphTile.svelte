@@ -1,0 +1,68 @@
+<script lang="ts">
+  // One substep on the graph: its major step's colour stripe, title and status.
+  import type { GraphTile } from "$lib/ipc/bindings";
+  import type { Point } from "./graph";
+  import StatePill from "./StatePill.svelte";
+  import { substepLook, toneBorder } from "./substep";
+
+  type Props = {
+    tile: GraphTile;
+    at: Point;
+    width: number;
+    height: number;
+    color: string;
+    dragging: boolean;
+    onpointerdown: (event: PointerEvent) => void;
+    onclick: () => void;
+    onhover: (hovered: boolean) => void;
+  };
+  let { tile, at, width, height, color, dragging, onpointerdown, onclick, onhover }: Props = $props();
+
+  const look = $derived(tile.status ? substepLook[tile.status] : undefined);
+  const border = $derived(tile.selected ? "border-accent" : look ? toneBorder[look.tone] : "border-line-strong");
+  const motion = $derived(
+    dragging
+      ? "z-20 scale-[1.03] cursor-grabbing shadow-xl"
+      : "cursor-grab transition-[left,top,transform,box-shadow,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:shadow-lg",
+  );
+</script>
+
+<button
+  type="button"
+  data-substep={tile.substepId}
+  aria-label={tile.statusLabel ? `${tile.title}: ${tile.statusLabel}` : tile.title}
+  aria-current={tile.selected ? "true" : undefined}
+  title={tile.title}
+  class="absolute flex overflow-hidden rounded-xl border bg-surface text-left shadow-panel {border} {motion} {tile.selected
+    ? 'ring-[3px] ring-accent/25'
+    : ''} {look?.working ? 'working' : ''}"
+  style:left="{at.x}px"
+  style:top="{at.y}px"
+  style:width="{width}px"
+  style:height="{height}px"
+  {onpointerdown}
+  {onclick}
+  onpointerenter={() => onhover(true)}
+  onpointerleave={() => onhover(false)}
+>
+  <span class="w-1.5 shrink-0" style:background={color}></span>
+  <span class="flex min-w-0 flex-1 flex-col justify-between gap-1 px-3 py-2.5">
+    <span class="line-clamp-2 text-[12.5px] leading-snug font-semibold">{tile.title}</span>
+    {#if tile.status && tile.statusLabel}
+      <span class="flex"><StatePill status={tile.status} label={tile.statusLabel} small /></span>
+    {/if}
+  </span>
+</button>
+
+<style>
+  /* A working tile breathes softly, so live work is easy to find in a large graph. */
+  .working {
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    50% {
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--rl-agent) 22%, transparent);
+    }
+  }
+</style>

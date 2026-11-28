@@ -1,16 +1,192 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("the card list groups cards, most urgent first, and selects with the keyboard", async ({ page }) => {
-  await page.goto("/");
-  const list = page.getByRole("listbox", { name: "Cards" });
-  await expect(list.getByRole("option").first()).toContainText("Layer-wise linear probe analysis");
-  await list.getByRole("option", { name: /Full ConvNet reproduction/ }).click();
-  await expect(list.getByRole("option", { selected: true })).toContainText("Full ConvNet reproduction");
-  await page.screenshot({ path: "e2e/screenshots/shell-dark.png" });
+const shot = (name: string) => `e2e/screenshots/board-${name}.png`;
+const board = (page: Page) => page.getByRole("navigation", { name: "Workflow steps" });
+const graph = (page: Page) => page.getByRole("region", { name: "Workflow graph" });
+
+test.beforeEach(async ({ page }) => {
+  // Folds and zoom are remembered; every test starts from a fresh window.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("started")) {
+      localStorage.removeItem("rlab.board.folds");
+      sessionStorage.setItem("started", "1");
+    }
+  });
 });
 
-test("search narrows the list and says when nothing matches", async ({ page }) => {
+test("the board shows the workflow's major steps with each substep's live status", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("Find a card").fill("zzz");
-  await expect(page.getByText("No cards match")).toBeVisible();
+  const list = board(page);
+  await expect(list.getByRole("heading", { name: /Reproduce Latent Predictive Learning/ })).toBeVisible();
+  await expect(list.getByRole("button", { name: /Set up/ })).toHaveAttribute("aria-expanded", "true");
+  const smoke = list.getByRole("button", { name: /Smoke run and VRAM/ });
+  await expect(smoke).toContainText("Working");
+  await expect(smoke).toContainText("Running pytest tests/test_lpl.py");
+  await expect(smoke).toHaveAttribute("aria-current", "true");
+  await expect(list.getByRole("button", { name: /Full ConvNet reproduction/ })).toContainText("Codex");
+  await expect(list).not.toContainText("Planned");
+  await expect(list.getByText("2 of 7 done")).toBeVisible();
+  await page.screenshot({ path: shot("workflow") });
+
+  await list.getByRole("button", { name: "More" }).click();
+  await expect(list).toContainText("what the decorrelation term contributes.");
+  await list.getByRole("button", { name: "Less" }).click();
+});
+
+test("picking a substep opens it in the playbook, and arrow keys move through the board", async ({ page }) => {
+  await page.goto("/");
+  const list = board(page);
+  await list.getByRole("button", { name: /Full ConvNet reproduction/ }).click();
+  await expect(list.getByRole("button", { name: /Full ConvNet reproduction/ })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { level: 2, name: "Full ConvNet reproduction" })).toBeVisible();
+  await expect(page.getByText("Starts once these pass their checks")).toBeVisible();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(list.locator("[aria-current=true]")).toContainText("Layer-wise linear probe analysis");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(list.locator("[aria-current=true]")).toContainText("Ablate the decorrelation term");
+  await expect(page.getByRole("heading", { level: 2, name: "Ablate the decorrelation term" })).toBeVisible();
+});
+
+test("search and the status filter narrow the board, and say when nothing matches", async ({ page }) => {
+  await page.goto("/");
+  const list = board(page);
+  await page.getByRole("textbox", { name: "Find a step" }).fill("probe");
+  await expect(list.getByRole("button", { name: /Layer-wise linear probe/ })).toBeVisible();
+  await expect(list.getByRole("button", { name: /Smoke run/ })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Find a step" }).fill("");
+
+  await page.getByRole("radio", { name: /Needs you/ }).click();
+  await expect(list.getByRole("button", { name: /Layer-wise linear probe/ })).toBeVisible();
+  await expect(list.getByRole("button", { name: /Baseline ResNet/ })).toHaveCount(0);
+  await page.screenshot({ path: shot("filtered") });
+  await page.getByRole("radio", { name: /Needs you/ }).click();
+
+  await page.getByRole("textbox", { name: "Find a step" }).fill("zzz");
+  await expect(page.getByText("Nothing matches")).toBeVisible();
+  await page.screenshot({ path: shot("no-match") });
+  await page.getByRole("button", { name: "Show everything" }).click();
+  await expect(list.getByRole("button", { name: /Smoke run/ })).toBeVisible();
+});
+
+test("a folded major step stays folded after a restart", async ({ page }) => {
+  await page.goto("/");
+  const list = board(page);
+  await list.getByRole("button", { name: /Set up/ }).click();
+  await expect(list.getByRole("button", { name: /STL-10 data pipeline/ })).toHaveCount(0);
+  await page.reload();
+  await expect(list.getByRole("button", { name: /Set up/ })).toHaveAttribute("aria-expanded", "false");
+  await expect(list.getByRole("button", { name: /Smoke run/ })).toBeVisible();
+});
+
+test("clicking a graph tile selects its substep", async ({ page }) => {
+  await page.goto("/");
+  const tiles = graph(page);
+  await expect(tiles.getByRole("button", { name: /Smoke run and VRAM.*Working/ })).toHaveAttribute("aria-current", "true");
+  await tiles.getByRole("button", { name: /Layer-wise linear probe analysis/ }).click();
+  await expect(board(page).getByRole("button", { name: /Layer-wise linear probe/ })).toHaveAttribute("aria-current", "true");
+  await expect(tiles.getByRole("button", { name: /Layer-wise linear probe analysis/ })).toHaveAttribute("aria-current", "true");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: shot("playbook") });
+  await tiles.screenshot({ path: shot("graph") });
+});
+
+test("a dragged tile stays where it was dropped until Reset layout", async ({ page }) => {
+  await page.goto("/");
+  const tile = graph(page).getByRole("button", { name: /LPL ConvNet implementation/ });
+  const before = await tile.boundingBox();
+  if (!before) throw new Error("the tile is not on screen");
+  await page.mouse.move(before.x + 40, before.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 90, before.y + 140, { steps: 8 });
+  await page.mouse.up();
+  const reset = graph(page).getByRole("button", { name: "Reset layout" });
+  await expect(reset).toBeVisible();
+  const after = await tile.boundingBox();
+  expect(after && Math.round(after.y - before.y)).toBe(120);
+  // The drag did not count as a click on the tile.
+  await expect(board(page).getByRole("button", { name: /Smoke run/ })).toHaveAttribute("aria-current", "true");
+  await graph(page).screenshot({ path: shot("graph-moved") });
+
+  await reset.click();
+  await expect(reset).toHaveCount(0);
+});
+
+test("the graph zooms and folds away", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await expect(graph(page)).toContainText("83%");
+  await page.getByRole("button", { name: "Fit the graph to the width" }).click();
+  await graph(page).getByRole("button", { name: "Workflow graph" }).click();
+  await expect(graph(page).getByRole("button", { name: /Smoke run/ })).toHaveCount(0);
+});
+
+test("a playbook step unfolds to show its events", async ({ page }) => {
+  await page.goto("/");
+  const step = page.getByRole("button", { name: /Do the work/ });
+  await expect(step).toContainText("Current step");
+  await step.click();
+  await expect(step).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Events of r0010-smoke-run-and-vram-time / work")).toBeVisible();
+  await page.getByRole("button", { name: /Do the work/ }).scrollIntoViewIfNeeded();
+  await page.getByRole("heading", { name: "Playbook steps" }).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: shot("step-open") });
+  await step.click();
+  await expect(step).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the workflow column hides and comes back", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Hide the workflow" }).click();
+  await expect(board(page)).toHaveCount(0);
+  await page.screenshot({ path: shot("hidden") });
+  await page.getByRole("button", { name: "Show the workflow" }).click();
+  await expect(board(page)).toBeVisible();
+});
+
+test("without a workflow the board offers to plan one, and lists earlier work", async ({ page }) => {
+  await page.goto("/?board=no-workflow");
+  await expect(page.getByText("No workflow yet")).toBeVisible();
+  await expect(board(page).getByRole("button", { name: /Baseline ResNet-18.*Prior task/ })).toBeVisible();
+  await expect(page.getByText("Pick a step to see its playbook")).toBeVisible();
+  await page.screenshot({ path: shot("no-workflow") });
+});
+
+test("a planner shows as Planning and opens its plan review", async ({ page }) => {
+  await page.goto("/?board=planner");
+  await expect(board(page).getByRole("button", { name: /Scale LPL to ImageNet-100.*Planning/ })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByText("Plan review for r0015-plan-imagenet")).toBeVisible();
+  await page.screenshot({ path: shot("planner") });
+});
+
+test("a task outside the workflow shows its playbook steps", async ({ page }) => {
+  await page.goto("/?board=task");
+  await expect(page.getByRole("heading", { level: 1, name: "Baseline ResNet-18 on STL-10" })).toBeVisible();
+  await expect(page.getByText("3 of 3 done")).toBeVisible();
+  await page.screenshot({ path: shot("task") });
+});
+
+test("loading, error and no-project states", async ({ page }) => {
+  await page.goto("/?board=slow");
+  await expect(page.getByLabel("Loading the workflow")).toBeVisible();
+  await expect(page.getByLabel("Loading the playbook")).toBeVisible();
+  await page.screenshot({ path: shot("loading") });
+
+  await page.goto("/?board=error");
+  await expect(page.getByText("The workflow could not be read.")).toBeVisible();
+  await expect(page.getByText("The playbook could not be read.")).toBeVisible();
+  await page.screenshot({ path: shot("error") });
+
+  await page.goto("/?board=no-project");
+  await expect(page.getByText("No research project open").first()).toBeVisible();
+  await page.screenshot({ path: shot("no-project") });
+});
+
+test("light theme", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("rlab.theme", "light"));
+  await page.goto("/");
+  await expect(board(page).getByRole("button", { name: /Smoke run/ })).toBeVisible();
+  await page.screenshot({ path: shot("workflow-light") });
 });
