@@ -44,7 +44,7 @@ struct Here {
 
 async fn here(engine: &Engine) -> Result<Here, String> {
     let (root, cards) = engine
-        .call(|workspace| {
+        .read(|workspace| {
             let cards = workspace.project.as_ref().map_or_else(Vec::new, |project| {
                 project
                     .cards

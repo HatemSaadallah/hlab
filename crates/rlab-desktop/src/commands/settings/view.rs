@@ -189,7 +189,7 @@ impl From<Usage> for ClaudeUsage {
 #[specta::specta]
 pub async fn settings_usage(engine: State<'_, Engine>) -> Result<Option<ClaudeUsage>, String> {
     engine
-        .call(|workspace| {
+        .read(|workspace| {
             let usage = workspace.agents.live.values().find_map(|live| live.usage);
             usage.map(ClaudeUsage::from)
         })

@@ -54,7 +54,7 @@ impl Places {
 /// The places for the workspace's current project; a quick read on the engine.
 pub async fn places(engine: &Engine) -> Result<Places, String> {
     let (project, card) = engine
-        .call(|workspace| {
+        .read(|workspace| {
             let is_project = rlab_app::projects::is_project(&workspace.root);
             let project = is_project.then(|| workspace.root.clone());
             (project, workspace.selection.card.clone())

@@ -58,7 +58,7 @@ pub async fn timeline(
     filter: TimelineFilter,
 ) -> Result<TimelineView, String> {
     let snapshot = engine
-        .call(|workspace| selected(workspace).map(|card| timeline::snapshot(workspace, &card)))
+        .read(|workspace| selected(workspace).map(|card| timeline::snapshot(workspace, &card)))
         .await?;
     match snapshot {
         None => Ok(timeline::no_card(filter)),
@@ -78,7 +78,7 @@ pub async fn step_events(
     step_id: String,
 ) -> Result<StepEventsView, String> {
     let snapshot = engine
-        .call(move |workspace| timeline::snapshot(workspace, &card_id))
+        .read(move |workspace| timeline::snapshot(workspace, &card_id))
         .await??;
     off_engine(move || Ok(timeline::step_events_of(&snapshot, &step_id))).await
 }
@@ -88,7 +88,7 @@ pub async fn step_events(
 #[specta::specta]
 pub async fn card_runs(engine: State<'_, Engine>) -> Result<RunsView, String> {
     let (root, card) = engine
-        .call(|workspace| {
+        .read(|workspace| {
             let card = selected(workspace).map(|id| {
                 let title = card_title(workspace, &id);
                 (id, title)
@@ -110,7 +110,7 @@ pub async fn run_charts(
     card_id: String,
     run: String,
 ) -> Result<RunCharts, String> {
-    let root = engine.call(|workspace| workspace.root.clone()).await?;
+    let root = engine.read(|workspace| workspace.root.clone()).await?;
     off_engine(move || runs::charts_of(&root, &card_id, &run)).await
 }
 
@@ -123,7 +123,7 @@ pub async fn open_run_folder(
     card_id: String,
     run: String,
 ) -> Result<(), String> {
-    let root = engine.call(|workspace| workspace.root.clone()).await?;
+    let root = engine.read(|workspace| workspace.root.clone()).await?;
     let folder = off_engine(move || runs::run_folder(&root, &card_id, &run)).await?;
     app.opener()
         .open_path(folder.display().to_string(), None::<&str>)
@@ -135,7 +135,7 @@ pub async fn open_run_folder(
 #[specta::specta]
 pub async fn card_review(engine: State<'_, Engine>) -> Result<ReviewView, String> {
     let (root, state) = engine
-        .call(|workspace| {
+        .read(|workspace| {
             let state = selected(workspace).map(|card| review::review_state(workspace, &card));
             (workspace.root.clone(), state)
         })
@@ -175,7 +175,7 @@ pub async fn decision_log(
     query: String,
 ) -> Result<DecisionLogView, String> {
     let (root, titles) = engine
-        .call(|workspace| {
+        .read(|workspace| {
             let titles: HashMap<String, String> = workspace
                 .project
                 .iter()
@@ -195,7 +195,7 @@ pub async fn open_decision_log(
     app: tauri::AppHandle,
     engine: State<'_, Engine>,
 ) -> Result<(), String> {
-    let root = engine.call(|workspace| workspace.root.clone()).await?;
+    let root = engine.read(|workspace| workspace.root.clone()).await?;
     let path = rlab_core::project::decisions::path(&root);
     if !path.exists() {
         return Err("The project has no decision log yet".to_string());

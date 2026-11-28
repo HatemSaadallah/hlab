@@ -55,7 +55,7 @@ pub async fn substep_feed(
     all: bool,
 ) -> Result<SubstepFeed, String> {
     engine
-        .call(move |workspace| feed::substep_feed(workspace, &card_id, all))
+        .read(move |workspace| feed::substep_feed(workspace, &card_id, all))
         .await?
 }
 
@@ -63,16 +63,14 @@ pub async fn substep_feed(
 #[tauri::command]
 #[specta::specta]
 pub async fn chat_panel(engine: State<'_, Engine>) -> Result<ChatPanel, String> {
-    engine.call(|workspace| panel::chat_panel(workspace)).await
+    engine.read(panel::chat_panel).await
 }
 
 /// What the top bar says is going on, and the list behind it.
 #[tauri::command]
 #[specta::specta]
 pub async fn activity_summary(engine: State<'_, Engine>) -> Result<ActivitySummary, String> {
-    engine
-        .call(|workspace| activity::activity_summary(workspace))
-        .await
+    engine.read(activity::activity_summary).await
 }
 
 /// Questions agents wait on, by card.
@@ -81,9 +79,7 @@ pub async fn activity_summary(engine: State<'_, Engine>) -> Result<ActivitySumma
 pub async fn waiting_questions(
     engine: State<'_, Engine>,
 ) -> Result<Vec<WaitingQuestionView>, String> {
-    engine
-        .call(|workspace| activity::waiting_questions(workspace))
-        .await
+    engine.read(activity::waiting_questions).await
 }
 
 /// A note to a substep's agent. Returns whether anything was sent.

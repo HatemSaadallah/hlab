@@ -118,7 +118,7 @@ pub async fn plan_review(
     planner_id: String,
 ) -> Result<PlanReview, String> {
     engine
-        .call(move |workspace| review_of(workspace, &planner_id))
+        .read(move |workspace| review_of(workspace, &planner_id))
         .await?
 }
 

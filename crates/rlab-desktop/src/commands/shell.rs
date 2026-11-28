@@ -142,7 +142,7 @@ fn overview_of(workspace: &Workspace) -> Overview {
 #[tauri::command]
 #[specta::specta]
 pub async fn overview(engine: State<'_, Engine>) -> Result<Overview, String> {
-    engine.call(|workspace| overview_of(workspace)).await
+    engine.read(overview_of).await
 }
 
 #[tauri::command]

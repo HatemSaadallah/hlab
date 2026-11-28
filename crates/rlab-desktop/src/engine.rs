@@ -19,8 +19,12 @@ use serde::{Deserialize, Serialize};
 use tauri_specta::Event;
 
 type Job = Box<dyn FnOnce(&mut Workspace) + Send>;
+type ReadJob = Box<dyn FnOnce(&Workspace) + Send>;
 
 enum Message {
+    /// Read workspace state without announcing a change to the screens.
+    Read(ReadJob),
+    /// Mutate workspace state (or explicitly announce a change) and notify the screens.
     Job(Job),
     /// Agent output arrived.
     Wake,
@@ -65,11 +69,26 @@ impl Engine {
                 let mut revision = 0u32;
                 loop {
                     let changed = match inbox.recv_timeout(TICK) {
+                        Ok(Message::Read(job)) => {
+                            job(&workspace);
+                            false
+                        }
                         Ok(Message::Job(job)) => {
                             job(&mut workspace);
                             true
                         }
                         Ok(Message::Wake) => {
+                            // Coalesce bursts of Wake notifications into one tick.
+                            while let Ok(msg) = inbox.try_recv() {
+                                match msg {
+                                    Message::Wake => {}
+                                    Message::Read(job) => job(&workspace),
+                                    Message::Job(job) => job(&mut workspace),
+                                    Message::Open(root) => {
+                                        workspace = Workspace::open(&root, waker.clone());
+                                    }
+                                }
+                            }
                             workspace.tick();
                             true
                         }
@@ -94,7 +113,22 @@ impl Engine {
         Engine { messages }
     }
 
-    /// Run `job` on the workspace and return what it returns.
+    /// Read from the workspace without announcing a change to the screens.
+    pub async fn read<R: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Workspace) -> R + Send + 'static,
+    ) -> Result<R, String> {
+        let (answer, reply) = tokio::sync::oneshot::channel();
+        let job: ReadJob = Box::new(move |workspace| {
+            let _ = answer.send(job(workspace));
+        });
+        self.messages
+            .send(Message::Read(job))
+            .map_err(|_| STOPPED.to_string())?;
+        reply.await.map_err(|_| STOPPED.to_string())
+    }
+
+    /// Run `job` on the workspace, return its result, and announce a change.
     pub async fn call<R: Send + 'static>(
         &self,
         job: impl FnOnce(&mut Workspace) -> R + Send + 'static,
@@ -136,6 +170,14 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
+        let root = runtime
+            .block_on(engine.read(|workspace| workspace.root.clone()))
+            .unwrap();
+        assert_eq!(root, dir.path());
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "reads must not emit Changed and cause a refresh loop"
+        );
         let root = runtime
             .block_on(engine.call(|workspace| workspace.root.clone()))
             .unwrap();

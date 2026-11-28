@@ -47,7 +47,7 @@ pub struct CreateStatus {
 #[tauri::command]
 #[specta::specta]
 pub async fn create_status(engine: State<'_, Engine>) -> Result<CreateStatus, String> {
-    engine.call(|workspace| status_of(workspace)).await
+    engine.read(status_of).await
 }
 
 fn status_of(workspace: &Workspace) -> CreateStatus {

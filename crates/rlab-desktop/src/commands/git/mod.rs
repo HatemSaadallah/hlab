@@ -35,7 +35,7 @@ what changed and why. Leave out anything that looks unfinished, and do not push 
 const REPOS_LISTED: usize = 30;
 
 async fn project_root(engine: &Engine) -> Result<PathBuf, String> {
-    engine.call(|workspace| workspace.root.clone()).await
+    engine.read(|workspace| workspace.root.clone()).await
 }
 
 async fn off_engine<T: Send + 'static>(

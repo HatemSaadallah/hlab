@@ -25,7 +25,7 @@ pub async fn board(engine: State<'_, Engine>) -> Result<list::BoardView, String>
     // defaults so it still shows the workflow.
     let agent_settings = settings::load(&root).unwrap_or_default();
     engine
-        .call(move |workspace| list::board_of(workspace, &agent_settings))
+        .read(move |workspace| list::board_of(workspace, &agent_settings))
         .await
 }
 
@@ -35,7 +35,7 @@ pub async fn board(engine: State<'_, Engine>) -> Result<list::BoardView, String>
 #[specta::specta]
 pub async fn playbook(engine: State<'_, Engine>) -> Result<playbook::PlaybookView, String> {
     let (root, parts) = engine
-        .call(|workspace| (workspace.root.clone(), playbook::playbook_of(workspace)))
+        .read(|workspace| (workspace.root.clone(), playbook::playbook_of(workspace)))
         .await?;
     let positions = load_positions(&root);
     Ok(parts.finish(&positions))
@@ -75,5 +75,5 @@ pub async fn reset_graph_layout(engine: State<'_, Engine>) -> Result<(), String>
 }
 
 async fn root_of(engine: &Engine) -> Result<PathBuf, String> {
-    engine.call(|workspace| workspace.root.clone()).await
+    engine.read(|workspace| workspace.root.clone()).await
 }

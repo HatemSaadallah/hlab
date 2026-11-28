@@ -35,9 +35,7 @@ use menus::{CheckerMenu, LeadMenu, WorkMenu};
 
 /// The workspace's facts and the settings, read without holding up the engine.
 async fn read(engine: &Engine) -> Result<(WorkspaceFacts, Arc<SettingsSnapshot>), String> {
-    let facts = engine
-        .call(|workspace| WorkspaceFacts::of(workspace))
-        .await?;
+    let facts = engine.read(WorkspaceFacts::of).await?;
     let root: PathBuf = facts.root.clone();
     let snapshot = tauri::async_runtime::spawn_blocking(move || cache::current(&root))
         .await
