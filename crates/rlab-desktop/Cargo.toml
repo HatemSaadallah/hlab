@@ -17,7 +17,7 @@ tauri-build = { version = "~2.7", features = [] }
 rlab-core = { path = "../rlab-core" }
 rlab-app = { path = "../rlab-app" }
 # 2.12, not 2.13: 2.13 moved to gtk-rs 0.19 and the 2.x plugins still use 0.18.
-tauri = { version = "~2.12", features = [] }
+tauri = { version = "~2.12", features = ["tray-icon"] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 specta-typescript = "0.0.15"

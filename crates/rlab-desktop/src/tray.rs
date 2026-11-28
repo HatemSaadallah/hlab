@@ -1,0 +1,118 @@
+//! The tray icon (Show rlab, Quit) and what the window's close button does. With a tray,
+//! closing hides the window there and rlab keeps its agents running; without one,
+//! closing quits, because a hidden window would have no way back.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{App, AppHandle, Manager, Runtime, Window, WindowEvent};
+
+/// The rlab logo as raw 32×32 RGBA, rendered by `scripts/render-icons.sh`.
+const ICON_RGBA: &[u8] = include_bytes!("../../../assets/brand/rlab-32.rgba");
+const ICON_SIZE: u32 = 32;
+const SHOW: &str = "show-rlab";
+const QUIT: &str = "quit-rlab";
+const MAIN_WINDOW: &str = "main";
+
+/// Whether a tray icon is showing, so closing the window should hide it there.
+static IN_TRAY: AtomicBool = AtomicBool::new(false);
+
+/// Add the tray icon when the desktop shows one.
+pub fn install(app: &App) {
+    if !host_available() {
+        eprintln!("rlab runs without a tray icon: this desktop shows no tray icons");
+        return;
+    }
+    // The Linux tray loads libayatana-appindicator3 at run time and panics when it is
+    // missing; that only means no tray.
+    match catch_unwind(AssertUnwindSafe(|| create(app))) {
+        Ok(Ok(())) => IN_TRAY.store(true, Ordering::Relaxed),
+        Ok(Err(err)) => eprintln!("rlab runs without a tray icon: {err}"),
+        Err(_) => eprintln!("rlab runs without a tray icon: the tray library could not be loaded"),
+    }
+}
+
+fn create(app: &App) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, SHOW, "Show rlab", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    TrayIconBuilder::with_id("rlab")
+        .icon(Image::new(ICON_RGBA, ICON_SIZE, ICON_SIZE))
+        .tooltip("rlab")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            SHOW => show_window(app),
+            QUIT => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_window(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn show_window<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    let shown = window
+        .show()
+        .and_then(|()| window.unminimize())
+        .and_then(|()| window.set_focus());
+    if let Err(err) = shown {
+        eprintln!("rlab: could not show the window from the tray: {err}");
+    }
+}
+
+/// With a tray, the close button hides the window instead of quitting.
+pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    let WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    if !IN_TRAY.load(Ordering::Relaxed) {
+        return;
+    }
+    api.prevent_close();
+    if let Err(err) = window.hide() {
+        eprintln!("rlab: could not hide the window: {err}");
+    }
+}
+
+/// Whether the desktop shows tray icons. On Linux that needs a StatusNotifier host;
+/// stock GNOME has none until the AppIndicator extension is enabled, and creating the
+/// icon there succeeds without anything appearing.
+#[cfg(target_os = "linux")]
+fn host_available() -> bool {
+    let reply = std::process::Command::new("gdbus")
+        .args([
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.NameHasOwner",
+            "org.kde.StatusNotifierWatcher",
+        ])
+        .output();
+    reply.is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("true"))
+}
+
+/// macOS and Windows always show tray icons.
+#[cfg(not(target_os = "linux"))]
+fn host_available() -> bool {
+    true
+}
