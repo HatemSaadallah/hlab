@@ -51,7 +51,10 @@ impl ReadInfo {
         };
         match load {
             None => (info(ReadState::NotRead, None, None), None),
-            Some(Load::Reading) => (info(ReadState::Reading, None, None), None),
+            Some(Load::Reading { last: None }) => (info(ReadState::Reading, None, None), None),
+            Some(Load::Reading {
+                last: Some((value, at)),
+            }) => (info(ReadState::Reading, Some(*at), None), Some(value)),
             Some(Load::Ready { value, at }) => {
                 (info(ReadState::Ready, Some(*at), None), Some(value))
             }
@@ -259,7 +262,7 @@ pub fn target_status(name: &str, target: &Target, reads: &Reads) -> (String, Ton
     }
     match reads.target(name, target) {
         None => ("Not read yet".into(), Tone::Neutral),
-        Some(Load::Reading) => ("Reading…".into(), Tone::Busy),
+        Some(Load::Reading { .. }) => ("Reading…".into(), Tone::Busy),
         Some(Load::NeedsVpn { .. }) => ("Connect the VPN".into(), Tone::Warn),
         Some(Load::Failed { .. }) => ("Could not connect".into(), Tone::Bad),
         Some(Load::Ready {
@@ -287,7 +290,7 @@ pub fn local_status(load: Option<&Load<rlab_core::compute::local::Snapshot>>) ->
             (text, if low { Tone::Warn } else { Tone::Good })
         }
         Some(Load::Failed { .. }) => ("Could not read".into(), Tone::Bad),
-        Some(Load::Reading) => ("Reading…".into(), Tone::Busy),
+        Some(Load::Reading { .. }) => ("Reading…".into(), Tone::Busy),
         Some(Load::NeedsVpn { .. }) | None => ("Not read yet".into(), Tone::Neutral),
     }
 }
@@ -297,7 +300,7 @@ fn hub_status<T>(load: Option<&Load<T>>, signed_in: impl Fn(&T) -> bool) -> (Str
         Some(Load::Ready { value, .. }) if signed_in(value) => ("Connected".into(), Tone::Good),
         Some(Load::Ready { .. }) => ("Not signed in".into(), Tone::Warn),
         Some(Load::Failed { .. }) => ("Could not read".into(), Tone::Bad),
-        Some(Load::Reading) => ("Reading…".into(), Tone::Busy),
+        Some(Load::Reading { .. }) => ("Reading…".into(), Tone::Busy),
         Some(Load::NeedsVpn { .. }) | None => ("Not read yet".into(), Tone::Neutral),
     }
 }

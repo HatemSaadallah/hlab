@@ -19,7 +19,10 @@ use super::words::{now, say};
 /// One background read.
 #[derive(Debug, Clone)]
 pub enum Load<T> {
-    Reading,
+    /// Being read; the last reading, if any, stays on screen meanwhile.
+    Reading {
+        last: Option<(T, f64)>,
+    },
     Ready {
         value: T,
         at: f64,
@@ -46,7 +49,17 @@ impl<T> Load<T> {
     }
 
     pub fn is_reading(&self) -> bool {
-        matches!(self, Load::Reading)
+        matches!(self, Load::Reading { .. })
+    }
+
+    /// Reading again, keeping `previous`'s value to show until the new one lands.
+    fn again(previous: Option<Load<T>>) -> Load<T> {
+        let last = match previous {
+            Some(Load::Ready { value, at }) => Some((value, at)),
+            Some(Load::Reading { last }) => last,
+            Some(Load::Failed { .. } | Load::NeedsVpn { .. }) | None => None,
+        };
+        Load::Reading { last }
     }
 }
 
@@ -150,9 +163,14 @@ impl Reads {
         }
         match job {
             ReadJob::Target { name, target } => {
+                let previous = self
+                    .targets
+                    .remove(name)
+                    .filter(|entry| entry.read_with == **target)
+                    .map(|entry| entry.load);
                 let entry = TargetEntry {
                     read_with: target.as_ref().clone(),
-                    load: Load::Reading,
+                    load: Load::again(previous),
                 };
                 self.targets.insert(name.clone(), entry);
                 if let Some(vpn) = &target.vpn {
@@ -160,9 +178,11 @@ impl Reads {
                 }
             }
             ReadJob::Vpn { name, vpn } => self.set_vpn(name, vpn, VpnLoad::Checking),
-            ReadJob::Local { .. } => self.local = Some(Load::Reading),
-            ReadJob::Kaggle => self.kaggle = Some(Load::Reading),
-            ReadJob::HuggingFace => self.hugging_face = Some(Load::Reading),
+            ReadJob::Local { .. } => self.local = Some(Load::again(self.local.take())),
+            ReadJob::Kaggle => self.kaggle = Some(Load::again(self.kaggle.take())),
+            ReadJob::HuggingFace => {
+                self.hugging_face = Some(Load::again(self.hugging_face.take()));
+            }
         }
         true
     }

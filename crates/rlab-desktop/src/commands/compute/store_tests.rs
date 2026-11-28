@@ -132,3 +132,15 @@ fn this_computer_is_read_for_real() {
     };
     assert!(value.disk_total_kb > 0);
 }
+
+#[test]
+fn reading_again_keeps_the_last_reading_on_screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut reads = Reads::default();
+    let job = ReadJob::Local {
+        root: dir.path().to_path_buf(),
+    };
+    reads.finish(job.clone().run());
+    assert!(reads.begin(&job));
+    assert!(matches!(reads.local, Some(Load::Reading { last: Some(_) })));
+}
