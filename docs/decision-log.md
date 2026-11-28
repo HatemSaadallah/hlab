@@ -241,6 +241,18 @@ changes; distinguish confirmed requirements from assumptions.
   it started (not ignored, not under `.rlab/`) are recorded as that substep's produced
   files, so they are committed with it and shown to the checker. Commands of two agents
   running at once both get a shared file; it is committed with whichever finishes first.
+- **The Git tab works like VS Code's Source Control (2026-11-28; designed in Figma
+  first, approved).** A connected project shows its repository (with a link to its GitHub
+  page), the branch, a Sync button (pull, then push) and a ⋯ menu (pull, push, fetch,
+  change or remove the remote, copy its URL, open on GitHub), with a warning when commits
+  are not on the remote. A project that is not on GitHub yet offers Publish (private or
+  public, through `gh repo create`) or Connect an existing repository (the researcher's
+  repositories from `gh repo list`, or any URL). Changes list the researcher's work
+  apart from rlab's records, with stage, unstage and discard (asked twice); Commit
+  commits what is staged, or everything when nothing is. "Write the message with the
+  lead" hands the commit to the project chat. The GitHub account shows who is signed in
+  through `gh`, with sign-in in the browser (rlab shows the one-time code), switch and
+  sign out; rlab never sees the token.
 - **The top bar's status opens a list (2026-11-28).** Clicking the working, check and
   queue counts lists each agent with what it is doing; a row jumps to its substep.
 - **Questions answer on double-click (2026-11-28).** One click on an option highlights

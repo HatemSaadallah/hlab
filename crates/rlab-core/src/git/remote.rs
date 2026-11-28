@@ -74,6 +74,22 @@ pub fn create_github_repo(root: &Path, name: &str, public: bool) -> Result<Strin
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
+pub fn pull(root: &Path) -> Result<String> {
+    git(root, &["pull", "--ff-only"])
+}
+
+pub fn fetch(root: &Path) -> Result<String> {
+    git(root, &["fetch", "--prune"])
+}
+
+/// Like VS Code's Sync: bring in what is new on the remote, then send what is new here.
+pub fn sync(root: &Path) -> Result<String> {
+    if super::status(root)?.upstream.is_some() {
+        pull(root)?;
+    }
+    push(root)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
