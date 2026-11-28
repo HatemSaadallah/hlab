@@ -15,6 +15,42 @@ export const commands = {
 	openProject: (root: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_project", { root }, options)),
 	/**  Clear the error shown across the top of the window. */
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
+	/**  Everything the dialog edits, as it is on disk now. */
+	settingsLoad: (options?: InvokeOptions) => typedError<SettingsView, string>(__TAURI_INVOKE("settings_load", undefined, options)),
+	/**  The usage limits any running Claude session has reported, if one has. */
+	settingsUsage: (options?: InvokeOptions) => typedError<ClaudeUsage | null, string>(__TAURI_INVOKE("settings_usage", undefined, options)),
+	/**  What is wrong with the form, field by field, for showing as the researcher types. */
+	settingsCheckAgent: (form: AgentForm, options?: InvokeOptions) => typedError<AgentProblems, string>(__TAURI_INVOKE("settings_check_agent", { form }, options)),
+	settingsSaveAgent: (form: AgentForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_agent", { form }, options)),
+	settingsSetChecksEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_set_checks_enabled", { enabled }, options)),
+	/**  Saving announces a change, so the footer shows the new checker at once. */
+	settingsSaveChecker: (form: CheckerForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_checker", { form }, options)),
+	settingsCheckMcp: (text: string, options?: InvokeOptions) => typedError<McpCheck, string>(__TAURI_INVOKE("settings_check_mcp", { text }, options)),
+	settingsSaveMcp: (text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_mcp", { text }, options)),
+	settingsCheckToml: (text: string, options?: InvokeOptions) => typedError<TomlProblem | null, string>(__TAURI_INVOKE("settings_check_toml", { text }, options)),
+	settingsCheckProjectName: (name: string, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("settings_check_project_name", { name }, options)),
+	settingsSaveProjectName: (name: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_project_name", { name }, options)),
+	settingsSaveProjectConfig: (text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_project_config", { text }, options)),
+	settingsCheckTargets: (text: string, options?: InvokeOptions) => typedError<TomlProblem | null, string>(__TAURI_INVOKE("settings_check_targets", { text }, options)),
+	/**  Saving announces a change, so the Compute tab reads the targets again. */
+	settingsSaveTargets: (scope: TargetsScope, text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_targets", { scope, text }, options)),
+	/**  Every backend's account, the three CLIs run side by side. */
+	settingsAccounts: (options?: InvokeOptions) => typedError<AccountRow[], string>(__TAURI_INVOKE("settings_accounts", undefined, options)),
+	settingsRefreshAccount: (backend: RunsOn, options?: InvokeOptions) => typedError<AccountUpdate, string>(__TAURI_INVOKE("settings_refresh_account", { backend }, options)),
+	/**  Start the CLI's browser sign-in; the researcher refreshes when it is done. */
+	settingsLogIn: (backend: RunsOn, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_log_in", { backend }, options)),
+	settingsLogOut: (backend: RunsOn, options?: InvokeOptions) => typedError<AccountUpdate, string>(__TAURI_INVOKE("settings_log_out", { backend }, options)),
+	appearanceLoad: (options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_load", undefined, options)),
+	appearanceSetPreset: (preset: PresetId, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_set_preset", { preset }, options)),
+	appearanceCheckColor: (text: string, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("appearance_check_color", { text }, options)),
+	appearanceSetColors: (colors: ColorSet, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_set_colors", { colors }, options)),
+	/**  Go back to the current preset's own colours. */
+	appearanceResetColors: (options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_reset_colors", undefined, options)),
+	/**  Move a setting `steps` steps up, or down when negative. */
+	appearanceAdjust: (setting: AppearanceSetting, steps: number, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_adjust", { setting, steps }, options)),
+	appearanceReset: (setting: AppearanceSetting, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_reset", { setting }, options)),
+	/**  The window's light/dark switch was used: pick a preset of that kind if needed. */
+	appearanceFollowTheme: (light: boolean, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_follow_theme", { light }, options)),
 };
 
 /** Events */
@@ -23,6 +59,99 @@ export const events = {
 };
 
 /* Types */
+export type AccountRow = {
+	backend: RunsOn,
+	name: string,
+	state: AccountState,
+	/**  The email, "Signed in", "Not signed in" or why it is unavailable. */
+	headline: string,
+	/**  Organisation, plan or version, when known. */
+	detail: string | null,
+	/**  AGY signs in through its own CLI; rlab only reads its status. */
+	canSignIn: boolean,
+};
+
+export type AccountState = "signed-in" | "signed-out" | "unavailable";
+
+/**  A row after an action, with what to tell the researcher. */
+export type AccountUpdate = {
+	row: AccountRow,
+	message: string,
+};
+
+/**  The tab's choices, which do not depend on the project. */
+export type AgentChoices = {
+	backends: SettingsChoice<RunsOn>[],
+	claudeModels: SettingsChoice<string>[],
+	efforts: SettingsChoice<EffortLevel>[],
+	permissions: SettingsChoice<PermissionLevel>[],
+	maxSessions: number,
+};
+
+/**  What the Agent tab edits, as the researcher typed it. */
+export type AgentForm = {
+	runsOn: RunsOn,
+	/**  A Claude Code alias (`opus`) or a full model ID. */
+	model: string,
+	/**  Blank uses the ChatGPT account's default. */
+	codexModel: string,
+	/**  Blank uses Antigravity's default. */
+	agyModel: string,
+	effort: EffortLevel,
+	permissionMode: PermissionLevel,
+	maxSessions: number,
+	useApiKey: boolean,
+	apiKeyCommand: string,
+};
+
+/**  What is wrong with a form, field by field; every field `None` means it can be saved. */
+export type AgentProblems = {
+	model: string | null,
+	apiKeyCommand: string | null,
+};
+
+export type AgentView = {
+	form: AgentForm,
+	/**
+	 *  Why saving is refused: the agent settings could not be read, and saving defaults
+	 *  over them would wipe them.
+	 */
+	locked: string | null,
+	choices: AgentChoices,
+	prefsPath: string | null,
+};
+
+export type AppearanceSetting = "text-size" | "scale" | "spacing" | "radius";
+
+export type AppearanceSettingView = {
+	id: AppearanceSetting,
+	label: string,
+	hint: string,
+	value: number,
+	min: number,
+	max: number,
+	default: number,
+	/**  "16 px", "110%". */
+	display: string,
+};
+
+export type AppearanceView = {
+	preset: PresetId,
+	presets: PresetView[],
+	colors: ColorSet,
+	/**  Whether the current preset's colours are custom. */
+	custom: boolean,
+	light: boolean,
+	settings: AppearanceSettingView[],
+	/**  CSS variables to set on the document. */
+	vars: CssVar[],
+	/**  Window zoom from the text size and UI scale; 1 is 100%. */
+	zoom: number | null,
+	/**  Whether the researcher has saved preferences yet. */
+	saved: boolean,
+	problem: string | null,
+};
+
 export type CardProgress = {
 	done: number,
 	total: number,
@@ -48,6 +177,72 @@ export type Changed = {
 	revision: number,
 };
 
+/**  What the checker form edits. */
+export type CheckerForm = {
+	program: CheckerProgram,
+	/**  Blank uses the program's default. */
+	model: string,
+};
+
+/**  The program that checks a substep's work. */
+export type CheckerProgram = "codex" | "claude" | "agy" | "command";
+
+export type CheckerView = {
+	checks: ChecksState,
+	/**  The checker that the form edits: the first one the project selects. */
+	name: string,
+	form: CheckerForm,
+	programs: SettingsChoice<CheckerProgram>[],
+	/**  Why the settings could not be read, in the researcher's words. */
+	problem: string | null,
+};
+
+export type ChecksState = "on" | "off" | 
+/**  The checker settings cannot be read; the switch is disabled. */
+"unreadable";
+
+/**  Claude plan usage as the latest session reported it. Fractions are 0 to 1. */
+export type ClaudeUsage = {
+	state: LimitState,
+	fiveHour: number | null,
+	sevenDay: number | null,
+	/**  Unix seconds; `None` when not reported. */
+	resetsAt: number | null,
+};
+
+/**  Four colours as `#RRGGBB`, the way the researcher edits them. */
+export type ColorSet = {
+	background: string,
+	surface: string,
+	text: string,
+	accent: string,
+};
+
+export type CssVar = {
+	name: string,
+	value: string,
+};
+
+export type EffortLevel = "default" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type LimitState = "allowed" | "warning" | "rejected";
+
+/**  The result of checking what the researcher typed. */
+export type McpCheck = {
+	problem: string | null,
+	/**  The session configuration with the typed servers, when they are valid. */
+	preview: string | null,
+};
+
+export type McpView = {
+	/**  The saved servers as pretty JSON, for the editor. */
+	text: string,
+	/**  What a session on the selected card gets, as pretty JSON. */
+	preview: string,
+	/**  The card the preview is for, if one is selected. */
+	card: string | null,
+};
+
 export type Overview = {
 	root: string,
 	/**  The project folder's name. */
@@ -58,7 +253,72 @@ export type Overview = {
 	selectedCard: string | null,
 };
 
+export type PermissionLevel = "accept-edits" | "ask" | "plan" | "bypass-permissions";
+
+export type PresetId = "graphite" | "nord" | "light" | "contrast";
+
+export type PresetView = {
+	id: PresetId,
+	name: string,
+	light: boolean,
+	/**  The colours it shows now, custom ones included. */
+	swatch: ColorSet,
+	custom: boolean,
+};
+
+export type ProjectView = {
+	root: string,
+	/**  The name rlab shows; the folder's own name when none is set. */
+	name: string,
+	folderName: string,
+	config: SettingsFile,
+};
+
+/**  Which coding agent does the work. */
+export type RunsOn = "claude" | "codex" | "agy";
+
+/**  One option of a choice: its value, what the button says, and a line explaining it. */
+export type SettingsChoice<T> = {
+	value: T,
+	label: string,
+	hint: string,
+};
+
+/**  One editable file: where it is and what it holds now (empty when it does not exist). */
+export type SettingsFile = {
+	path: string,
+	text: string,
+	exists: boolean,
+};
+
+export type SettingsView = {
+	/**  `None` when the open folder is not a research project. */
+	project: ProjectView | null,
+	agent: AgentView,
+	checker: CheckerView | null,
+	mcp: McpView,
+	targets: TargetsView,
+	/**  Files that could not be read, in the researcher's words. */
+	problems: string[],
+};
+
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
+
+export type TargetsScope = "project" | "personal";
+
+export type TargetsView = {
+	/**  `None` without a project. */
+	project: SettingsFile | null,
+	/**  `None` without HOME or XDG_CONFIG_HOME. */
+	personal: SettingsFile | null,
+};
+
+/**  Where a parse failed, for showing next to the editor. */
+export type TomlProblem = {
+	message: string,
+	/**  1-based line of the mistake, when the parser knows it. */
+	line: number | null,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
