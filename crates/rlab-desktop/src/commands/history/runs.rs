@@ -1,0 +1,222 @@
+//! The Runs tab: each run of a card as a card of its own, with its measurements.
+//! Everything here reads files, so it runs on a blocking task, never the engine thread.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::SystemTime;
+
+use rlab_core::runs::metrics::{self, Row};
+use rlab_core::runs::record::{self, RunRecord};
+use rlab_core::runs::targets::{self, Target};
+use rlab_core::types::{RunKind, RunState};
+use serde::Serialize;
+
+use super::metrics::{MetricChart, MetricGroup, charts, groups, last_epoch};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum RunStatus {
+    Running,
+    Succeeded,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RunCard {
+    pub run: String,
+    /// "Full run", "Smoke run".
+    pub kind: String,
+    pub target: String,
+    /// The researcher's own name for the connection ("Nour's HPC").
+    pub target_label: Option<String>,
+    /// "Slurm cluster", "This computer", …
+    pub target_kind: Option<String>,
+    pub status: RunStatus,
+    /// "Running", "Succeeded", "Failed (exit 2)".
+    pub status_label: String,
+    pub started: f64,
+    pub ended: Option<f64>,
+    pub job_id: Option<String>,
+    /// "5a56541 with uncommitted changes".
+    pub code_version: Option<String>,
+    pub gpu: Option<String>,
+    pub epoch: Option<f64>,
+    /// Relative to the project.
+    pub folder: String,
+    pub metrics: Vec<MetricGroup>,
+    /// Rows in metrics.jsonl.
+    pub metric_rows: u32,
+    /// Whether anything was logged more than once, so there is something to plot.
+    pub chartable: bool,
+    pub metrics_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RunsView {
+    /// `None` when no card is selected.
+    pub card_id: Option<String>,
+    pub card_title: String,
+    /// Newest first.
+    pub runs: Vec<RunCard>,
+    /// The connections file could not be read, so runs show the bare target names.
+    pub targets_error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RunCharts {
+    pub run: String,
+    pub charts: Vec<MetricChart>,
+}
+
+/// Parsed metrics files, kept while the file is unchanged: the tab refreshes every second
+/// while agents work, and a long run's file can be large.
+type Stamp = (SystemTime, u64);
+type ParsedFiles = HashMap<PathBuf, (Stamp, Arc<Vec<Row>>)>;
+static PARSED: LazyLock<Mutex<ParsedFiles>> = LazyLock::new(Default::default);
+
+fn metrics_path(root: &Path, run: &RunRecord) -> PathBuf {
+    run.dir(root).join("metrics.jsonl")
+}
+
+/// The run's metric rows; `Ok(None)` when it logged none.
+fn read_rows(path: &Path) -> Result<Option<Arc<Vec<Row>>>, String> {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return Ok(None);
+    };
+    let stamp = (
+        meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        meta.len(),
+    );
+    let mut parsed = PARSED.lock().map_err(|_| "the metrics cache is unusable")?;
+    if let Some((_, rows)) = parsed.get(path).filter(|(seen, _)| *seen == stamp) {
+        return Ok(Some(rows.clone()));
+    }
+    let rows = Arc::new(metrics::read(path).map_err(|err| err.to_string())?);
+    parsed.insert(path.to_path_buf(), (stamp, rows.clone()));
+    Ok(Some(rows))
+}
+
+fn kind_label(kind: RunKind) -> &'static str {
+    match kind {
+        RunKind::Smoke => "Smoke run",
+        RunKind::Full => "Full run",
+    }
+}
+
+fn status_of(state: RunState) -> (RunStatus, String) {
+    match state {
+        RunState::Running => (RunStatus::Running, "Running".to_string()),
+        RunState::Finished(0) => (RunStatus::Succeeded, "Succeeded".to_string()),
+        RunState::Finished(code) => (RunStatus::Failed, format!("Failed (exit {code})")),
+    }
+}
+
+/// When the exit code was written, i.e. when the run ended.
+fn ended_at(root: &Path, run: &RunRecord) -> Option<f64> {
+    let modified = std::fs::metadata(run.dir(root).join("exit_code"))
+        .ok()?
+        .modified()
+        .ok()?;
+    let since = modified.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+    Some(since.as_secs_f64())
+}
+
+fn code_version(environment: &serde_json::Value) -> Option<String> {
+    let rev = environment["git_rev"].as_str()?;
+    let short: String = rev.chars().take(7).collect();
+    Some(if environment["git_dirty"].as_bool() == Some(true) {
+        format!("{short} with uncommitted changes")
+    } else {
+        short
+    })
+}
+
+pub fn run_card(root: &Path, run: &RunRecord, targets: &BTreeMap<String, Target>) -> RunCard {
+    let (status, status_label) = status_of(run.local_state(root));
+    let target = targets.get(&run.target);
+    let folder = run.dir(root);
+    let (rows, metrics_error) = match read_rows(&metrics_path(root, run)) {
+        Ok(rows) => (rows, None),
+        Err(err) => (None, Some(err)),
+    };
+    let rows: &[Row] = rows.as_deref().map_or(&[], Vec::as_slice);
+    RunCard {
+        run: run.run.clone(),
+        kind: kind_label(run.kind).to_string(),
+        target: run.target.clone(),
+        target_label: target.and_then(|target| target.label.clone()),
+        target_kind: target.map(|target| target.kind.label().to_string()),
+        status,
+        status_label,
+        started: run.started_ms as f64 / 1000.0,
+        ended: ended_at(root, run),
+        job_id: run.job_id.clone(),
+        code_version: code_version(&run.environment),
+        gpu: run.environment["gpu"].as_str().map(str::to_string),
+        epoch: last_epoch(rows),
+        folder: folder
+            .strip_prefix(root)
+            .unwrap_or(&folder)
+            .display()
+            .to_string(),
+        metrics: groups(rows),
+        metric_rows: rows.len() as u32,
+        chartable: !charts(rows).is_empty(),
+        metrics_error,
+    }
+}
+
+pub fn runs_of(root: &Path, card_id: &str, card_title: &str) -> Result<RunsView, String> {
+    let records = record::list(root, card_id).map_err(|err| err.to_string())?;
+    let (targets, targets_error) = match targets::load_for(root) {
+        Ok(targets) => (targets, None),
+        Err(err) => (BTreeMap::new(), Some(err.to_string())),
+    };
+    let runs = records
+        .iter()
+        .rev()
+        .map(|run| run_card(root, run, &targets))
+        .collect();
+    Ok(RunsView {
+        card_id: Some(card_id.to_string()),
+        card_title: card_title.to_string(),
+        runs,
+        targets_error,
+    })
+}
+
+pub fn no_card() -> RunsView {
+    RunsView {
+        card_id: None,
+        card_title: String::new(),
+        runs: Vec::new(),
+        targets_error: None,
+    }
+}
+
+/// A run's folder, checked to belong to the card.
+pub fn run_folder(root: &Path, card_id: &str, run: &str) -> Result<PathBuf, String> {
+    record::list(root, card_id)
+        .map_err(|err| err.to_string())?
+        .into_iter()
+        .find(|record| record.run == run)
+        .map(|record| record.dir(root))
+        .ok_or_else(|| format!("Run {run} is not one of {card_id}'s runs"))
+}
+
+pub fn charts_of(root: &Path, card_id: &str, run: &str) -> Result<RunCharts, String> {
+    let folder = run_folder(root, card_id, run)?;
+    let rows = read_rows(&folder.join("metrics.jsonl"))?;
+    Ok(RunCharts {
+        run: run.to_string(),
+        charts: rows.map_or_else(Vec::new, |rows| charts(&rows)),
+    })
+}
+
+#[cfg(test)]
+#[path = "runs_tests.rs"]
+mod tests;

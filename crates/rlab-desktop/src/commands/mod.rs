@@ -74,6 +74,15 @@ pub fn builder() -> Builder<tauri::Wry> {
             agents::describe_attachments,
             agents::jump_to_agent,
             // history: add this area's commands below this line.
+            history::timeline,
+            history::step_events,
+            history::card_runs,
+            history::run_charts,
+            history::open_run_folder,
+            history::card_review,
+            history::start_review_check,
+            history::decision_log,
+            history::open_decision_log,
 
             // git: add this area's commands below this line.
 
