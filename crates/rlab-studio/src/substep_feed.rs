@@ -2,17 +2,27 @@
 //! status, what its agent did most recently, a note to it, and stop or start.
 
 use gpui_kit::component::button::*;
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::*;
 use gpui_kit::*;
-use rlab_app::agents::AgentCommand;
 use rlab_app::agents::live::LiveSession;
+use rlab_app::agents::{AgentCommand, FirstPrompt};
 use rlab_core::types::{AgentBackend, Status};
 
 use crate::Studio;
 
 mod reopen;
 mod status;
+
+/// Added to a message for an agent whose substep passed its check: its work stays as
+/// checked unless the researcher reopens it.
+const SETTLED_NOTE: &str = "(This substep is done and passed its independent check. \
+Answer the researcher without changing its files; if something should change, say so and \
+the researcher will reopen it.)";
+
+/// Added to a message for an agent whose substep is being checked.
+const CHECKING_NOTE: &str = "(This substep is with the independent checker. Answer the \
+researcher without changing its files until the check is done.)";
 
 /// Most recent activity items shown; the full history stays in the trace.
 const FEED_ITEMS: usize = 40;
@@ -26,10 +36,20 @@ pub struct StepNote {
 
 impl StepNote {
     pub fn new(window: &mut Window, cx: &mut Context<Studio>) -> Self {
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("Ask this agent something, or tell it what to do")
+        });
+        cx.subscribe_in(&input, window, |studio, _, event, window, cx| {
+            if let InputEvent::PressEnter { shift: false, .. } = event
+                && let Some(task) = studio.workspace.selection.card.clone()
+            {
+                studio.send_step_note(&task, window, cx);
+            }
+        })
+        .detach();
         StepNote {
-            input: cx.new(|cx| {
-                InputState::new(window, cx).placeholder("A note for this substep's agent")
-            }),
+            input,
             open: false,
             reopen: false,
         }
@@ -151,13 +171,6 @@ impl Studio {
                     cx.notify();
                 }))
         };
-        let note_button = Button::new("feed-note")
-            .label("Note to this step")
-            .on_click(cx.listener(|studio, _, _, cx| {
-                studio.step_note.open = !studio.step_note.open;
-                studio.step_note.reopen = false;
-                cx.notify();
-            }));
         let card_status = self.card_status(task);
         // Done or being checked, and no agent running: Start or a plain note would only
         // wake an agent with nothing to do on this step.
@@ -182,31 +195,73 @@ impl Studio {
                             .child(self.substep_status_card(task, &state, cx)),
                     )
                     .children(continue_button)
-                    .children((!settled).then_some(note_button))
                     .children((!settled).then_some(toggle))
                     .children(self.reopen_button(task, running, cx)),
             );
         if let Some(check) = self.check_controls(task, cx) {
             feed = feed.child(check);
         }
-        if self.step_note.open {
+        let reopening = self.step_note.open && self.step_note.reopen;
+        if reopening {
             feed = feed.child(self.note_box(task, cx));
         }
-        let Some(live) = live else {
-            return feed.child(
+        match live {
+            None => {
+                feed = feed.child(
+                    div()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("No activity yet."),
+                );
+            }
+            Some(live) => {
+                let start = live.chat.len().saturating_sub(FEED_ITEMS);
+                for (index, item) in live.chat.iter().enumerate().skip(start) {
+                    if let Some(element) = crate::chat::chat_item(task, index, item, cx) {
+                        feed = feed.child(element);
+                    }
+                }
+            }
+        }
+        // A message for an agent that has not started yet waits; say so, or it looks lost.
+        if let Some(FirstPrompt::Researcher(waiting)) = self
+            .workspace
+            .agents
+            .first_prompts
+            .get(task)
+            .filter(|_| !running)
+        {
+            let first = waiting.lines().next().unwrap_or_default();
+            feed = feed.child(
                 div()
                     .text_sm()
                     .text_color(cx.theme().muted_foreground)
-                    .child("No activity yet."),
+                    .child(format!("Sends when its agent starts: {first}")),
             );
-        };
-        let start = live.chat.len().saturating_sub(FEED_ITEMS);
-        for (index, item) in live.chat.iter().enumerate().skip(start) {
-            if let Some(element) = crate::chat::chat_item(task, index, item, cx) {
-                feed = feed.child(element);
-            }
+        }
+        // The reopen box uses the same input, so the chat box steps aside meanwhile.
+        if !reopening {
+            feed = feed.child(self.feed_composer(task, cx));
         }
         feed
+    }
+
+    /// Ask this substep's agent something or tell it what to do, right under its work.
+    fn feed_composer(&self, task: &str, cx: &mut Context<Self>) -> Div {
+        let task_id = task.to_string();
+        div()
+            .h_flex()
+            .gap_2()
+            .pt_2()
+            .child(div().flex_1().child(Input::new(&self.step_note.input)))
+            .child(
+                Button::new("feed-send")
+                    .primary()
+                    .label("Send")
+                    .on_click(cx.listener(move |studio, _, window, cx| {
+                        studio.send_step_note(&task_id, window, cx);
+                    })),
+            )
     }
 
     /// While a substep waits for its check: what the checker is doing, and the choice to
@@ -293,6 +348,11 @@ impl Studio {
             .live
             .get(task)
             .is_some_and(LiveSession::running);
+        let note = match self.card_status(task) {
+            Some(Status::Done) => format!("{note}\n\n{SETTLED_NOTE}"),
+            Some(Status::Check) => format!("{note}\n\n{CHECKING_NOTE}"),
+            _ => note,
+        };
         let command = if running {
             AgentCommand::Send(note)
         } else {
