@@ -1,0 +1,44 @@
+<script lang="ts">
+  // The window: top bar, [board | inspector | chat], status bar, and overlays. Each slot
+  // is one area's component (docs/desktop-port.md); this file only places them.
+  import Board from "$lib/board/Board.svelte";
+  import ChatPanel from "$lib/chat/ChatPanel.svelte";
+  import CreateOverlay from "$lib/create/CreateOverlay.svelte";
+  import ResumeBanner from "$lib/create/ResumeBanner.svelte";
+  import QuestionPopup from "$lib/feed/QuestionPopup.svelte";
+  import Inspector from "$lib/inspector/Inspector.svelte";
+  import { commands } from "$lib/ipc/bindings";
+  import { Live } from "$lib/ipc/live.svelte";
+  import SettingsDialog from "$lib/settings/SettingsDialog.svelte";
+  import ErrorBar from "$lib/shell/ErrorBar.svelte";
+  import TopBar from "$lib/shell/TopBar.svelte";
+  import { ui } from "$lib/shell/ui.svelte";
+  import StatusBar from "$lib/status/StatusBar.svelte";
+
+  const overview = new Live(() => commands.overview());
+</script>
+
+<div class="grid h-full grid-rows-[44px_auto_1fr_28px] bg-bg">
+  <TopBar overview={overview.data} />
+  <div>
+    <ResumeBanner />
+    <ErrorBar error={overview.data?.error} />
+  </div>
+  <div class="relative flex min-h-0">
+    {#if ui.create !== "closed"}
+      <CreateOverlay />
+    {:else}
+      {#if ui.boardOpen}
+        <aside class="w-[296px] shrink-0 border-r border-line bg-surface"><Board /></aside>
+      {/if}
+      <main class="min-w-0 flex-1"><Inspector /></main>
+      {#if ui.chatOpen}
+        <aside class="w-[min(440px,32%)] shrink-0 border-l border-line bg-surface"><ChatPanel /></aside>
+      {/if}
+    {/if}
+  </div>
+  <footer class="border-t border-line bg-surface"><StatusBar /></footer>
+</div>
+
+<QuestionPopup />
+<SettingsDialog />

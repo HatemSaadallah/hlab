@@ -1,0 +1,122 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Design tokens. Screens use the Tailwind names below (bg-surface, text-muted,
+   border-line, text-accent, bg-danger/15, …), never raw colours, so both themes work. */
+:root,
+[data-theme="dark"] {
+  --rl-bg: #0a0c10;
+  --rl-surface: #11141a;
+  --rl-surface-2: #171b23;
+  --rl-surface-3: #1f242e;
+  --rl-line: #252b36;
+  --rl-line-strong: #343c4b;
+  --rl-text: #e8ebf1;
+  --rl-muted: #8f98ab;
+  --rl-faint: #5f687a;
+  --rl-accent: #2dd4bf;
+  --rl-accent-fg: #03201c;
+  --rl-agent: #a78bfa;
+  --rl-success: #34d399;
+  --rl-warning: #fbbf24;
+  --rl-danger: #f87171;
+  --rl-info: #60a5fa;
+  --rl-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --rl-bg: #f6f7f9;
+  --rl-surface: #ffffff;
+  --rl-surface-2: #f1f3f6;
+  --rl-surface-3: #e7eaf0;
+  --rl-line: #e1e5eb;
+  --rl-line-strong: #c9d0da;
+  --rl-text: #111520;
+  --rl-muted: #576073;
+  --rl-faint: #8a93a3;
+  --rl-accent: #0d9488;
+  --rl-accent-fg: #ffffff;
+  --rl-agent: #7c3aed;
+  --rl-success: #059669;
+  --rl-warning: #b45309;
+  --rl-danger: #dc2626;
+  --rl-info: #2563eb;
+  --rl-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 8px 24px -12px rgb(16 24 40 / 0.18);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--rl-bg);
+  --color-surface: var(--rl-surface);
+  --color-surface-2: var(--rl-surface-2);
+  --color-surface-3: var(--rl-surface-3);
+  --color-line: var(--rl-line);
+  --color-line-strong: var(--rl-line-strong);
+  --color-text: var(--rl-text);
+  --color-muted: var(--rl-muted);
+  --color-faint: var(--rl-faint);
+  --color-accent: var(--rl-accent);
+  --color-accent-fg: var(--rl-accent-fg);
+  --color-agent: var(--rl-agent);
+  --color-success: var(--rl-success);
+  --color-warning: var(--rl-warning);
+  --color-danger: var(--rl-danger);
+  --color-info: var(--rl-info);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --shadow-panel: var(--rl-shadow);
+  --radius-panel: 12px;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--rl-bg);
+  color: var(--rl-text);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+  user-select: none;
+  overflow: hidden;
+}
+
+/* Text the researcher may want to copy stays selectable. */
+.selectable,
+pre,
+code,
+input,
+textarea {
+  user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--rl-accent) 35%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rl-line-strong) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--rl-accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

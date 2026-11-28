@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/rlab-core", "crates/rlab-cli", "crates/rlab-app", "crates/rlab-studio"]
+members = ["crates/rlab-core", "crates/rlab-cli", "crates/rlab-app", "crates/rlab-studio", "crates/rlab-desktop"]
 # The egui app and its terminal widget are kept only until their remaining views are
 # ported to the studio; they are no longer built.
 exclude = ["crates/egui_term", "crates/rlab-gui"]

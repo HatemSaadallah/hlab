@@ -1,0 +1,44 @@
+//! rlab's desktop app: a Tauri window over the same workspace the CLI and the agents use.
+//! The workspace lives on its own thread ([`engine`]); screens call typed commands
+//! ([`commands`]) and refresh when the engine says something changed.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod engine;
+mod startup;
+
+use tauri::Manager;
+
+fn main() {
+    if std::env::args().any(|arg| arg == "--version") {
+        println!("rlab-desktop {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    startup::extend_path();
+    let root = startup::project_root();
+    let builder = commands::builder();
+    // Development builds keep the screens' TypeScript bindings in step with the commands.
+    #[cfg(debug_assertions)]
+    if let Err(err) = commands::export_bindings(&builder, commands::BINDINGS_PATH) {
+        eprintln!("rlab: could not write the TypeScript bindings: {err}");
+    }
+    let invoke_handler = builder.invoke_handler();
+    let result = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(invoke_handler)
+        .setup(move |app| {
+            builder.mount_events(app);
+            let handle = app.handle().clone();
+            app.manage(engine::Engine::start(root, engine::emit_to(handle)));
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    if let Err(err) = result {
+        eprintln!("rlab: {err}");
+        std::process::exit(1);
+    }
+}
