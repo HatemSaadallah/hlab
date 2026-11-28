@@ -391,3 +391,46 @@ fn a_backend_limit_outlives_its_session_and_a_restart() {
     assert!(restarted.backend_at_limit(AgentBackend::Claude));
     assert!(!restarted.backend_at_limit(AgentBackend::Codex));
 }
+
+#[test]
+fn stop_stops_even_when_the_hold_cannot_be_saved() {
+    let mut fx = Fixture::new(&[("e1", "plan")], 2);
+    fx.start_between_turns("e1");
+    // A file where the state folder should be: the hold cannot be written.
+    let state = rlab_core::project::layout::state_dir(&fx.root());
+    let _ = std::fs::remove_dir_all(&state);
+    std::fs::write(&state, "not a folder").unwrap();
+    let error = fx.apply("e1", AgentCommand::Stop);
+    assert!(error.is_some_and(|text| text.contains("on hold")));
+    assert!(!fx.live("e1").running());
+}
+
+#[test]
+fn an_older_allowed_report_does_not_erase_a_remembered_limit() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    fx.start_between_turns("e1");
+    fx.agents
+        .backends
+        .limits
+        .insert(AgentBackend::Claude, far_future());
+    fx.live("e1").usage = Some(Usage {
+        status: LimitStatus::Allowed,
+        resets_at: 0,
+        five_hour: Some(0.2),
+        seven_day: None,
+    });
+    fx.pump();
+    assert!(fx.agents.backend_at_limit(AgentBackend::Claude));
+}
+
+#[test]
+fn a_limit_without_a_reset_time_is_not_pushed_back_each_tick() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 2);
+    fx.start_between_turns("e1");
+    fx.hit_limit("e1", 0);
+    fx.pump();
+    let first = fx.agents.backends.limits[&AgentBackend::Claude];
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    fx.pump();
+    assert_eq!(fx.agents.backends.limits[&AgentBackend::Claude], first);
+}

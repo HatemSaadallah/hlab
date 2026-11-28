@@ -5,7 +5,6 @@
 
 use std::path::Path;
 
-use rlab_core::agent::LimitStatus;
 use rlab_core::types::AgentBackend;
 
 use super::Agents;
@@ -50,26 +49,21 @@ impl Agents {
         Some(from_sessions.max(remembered))
     }
 
-    /// Record limits that live sessions reported, and forget those a session has seen
-    /// lifted. Returns an error to show when the record cannot be written.
+    /// Record limits that live sessions reported. A remembered limit ends only when its
+    /// reset time passes: a session's older "allowed" report must not erase a newer
+    /// limit, and a limit without a reset time is not pushed back on every tick.
     pub(super) fn remember_limits(&mut self, root: &Path) -> Option<String> {
         let now = unix_now();
         let mut limits = self.backends.limits.clone();
         limits.retain(|_, resets_at| *resets_at > now);
-        for live in self.live.values() {
+        for live in self.live.values().filter(|live| live.limit_hit) {
+            let reported = live.usage.as_ref().map_or(0, |usage| usage.resets_at);
             let backend = live.backend();
-            let usage = live.usage.as_ref();
-            if live.limit_hit {
-                let reported = usage.map_or(0, |usage| usage.resets_at);
-                let resets_at = if reported > now {
-                    reported
-                } else {
-                    now + UNKNOWN_RESET_SECS
-                };
-                let known = limits.entry(backend).or_insert(resets_at);
-                *known = (*known).max(resets_at);
-            } else if usage.is_some_and(|usage| usage.status == LimitStatus::Allowed) {
-                limits.remove(&backend);
+            if reported > now {
+                let known = limits.entry(backend).or_insert(reported);
+                *known = (*known).max(reported);
+            } else if reported == 0 {
+                limits.entry(backend).or_insert(now + UNKNOWN_RESET_SECS);
             }
         }
         if limits == self.backends.limits {

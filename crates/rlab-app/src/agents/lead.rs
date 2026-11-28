@@ -163,10 +163,13 @@ impl Agents {
                 ),
                 None => (format!("Started “{title}”."), format!("Started “{title}”")),
             },
-            LeadAction::Stop { .. } => {
-                self.apply(ctx, &task, AgentCommand::Stop);
-                (format!("Stopped “{title}”."), format!("Stopped “{title}”"))
-            }
+            LeadAction::Stop { .. } => match self.apply(ctx, &task, AgentCommand::Stop) {
+                Some(error) => (
+                    format!("Stopped “{title}”, but: {error}"),
+                    format!("Stopped “{title}” ({error})"),
+                ),
+                None => (format!("Stopped “{title}”."), format!("Stopped “{title}”")),
+            },
         };
         let entry = Entry {
             author: Author::Lead,

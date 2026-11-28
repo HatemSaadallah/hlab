@@ -205,14 +205,13 @@ impl Agents {
         card_id: &str,
         command: AgentCommand,
     ) -> Option<String> {
-        if let Some(error) = self.update_hold(ctx.root, card_id, &command) {
-            return Some(error);
-        }
+        // A hold that cannot be written is reported, but never keeps a stop from stopping.
+        let hold_error = self.update_hold(ctx.root, card_id, &command);
         if self.held.contains(card_id) && matches!(command, AgentCommand::StartAutomatic { .. }) {
             // rlab's own follow-ups (e.g. check findings) wait for an explicit start.
-            return None;
+            return hold_error;
         }
-        match command {
+        let outcome = match command {
             AgentCommand::Start => self.request_start(ctx, card_id),
             AgentCommand::StartWith(prompt) => {
                 let shown = ChatItem::User(prompt.clone());
@@ -243,7 +242,8 @@ impl Agents {
                 self.apply_to_session(ctx, card_id, other);
                 None
             }
-        }
+        };
+        outcome.or(hold_error)
     }
 
     /// Give a running agent `prompt` (once it is free), or start it with `prompt`.
