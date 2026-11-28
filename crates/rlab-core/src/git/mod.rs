@@ -61,6 +61,8 @@ pub struct Commit {
     pub subject: String,
     pub author: String,
     pub when: String,
+    /// When it was committed, in Unix seconds.
+    pub time: i64,
 }
 
 pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
@@ -283,7 +285,7 @@ pub fn log(root: &Path, count: usize) -> Result<Vec<Commit>> {
         &[
             "log",
             &format!("-{count}"),
-            "--format=%h%x1f%s%x1f%an%x1f%cr",
+            "--format=%h%x1f%s%x1f%an%x1f%cr%x1f%ct",
         ],
     ) {
         Ok(text) => text,
@@ -299,6 +301,7 @@ pub fn log(root: &Path, count: usize) -> Result<Vec<Commit>> {
                 subject: fields.next()?.to_string(),
                 author: fields.next()?.to_string(),
                 when: fields.next()?.to_string(),
+                time: fields.next()?.trim().parse().ok()?,
             })
         })
         .collect())
