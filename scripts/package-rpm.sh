@@ -16,7 +16,7 @@ if [[ "${RLAB_PREBUILT:-}" != 1 ]]; then
         npm --prefix crates/rlab-desktop/ui ci
     fi
     npm --prefix crates/rlab-desktop/ui run build
-    CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-desktop
+    CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-desktop --features rlab-desktop/custom-protocol
 fi
 
 work="$(mktemp -d)"

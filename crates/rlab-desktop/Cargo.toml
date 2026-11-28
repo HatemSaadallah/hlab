@@ -14,9 +14,9 @@ path = "src/main.rs"
 tauri-build = { version = "~2.7", features = [] }
 
 [features]
-# Embed ui/dist by default so `cargo build --release` produces a standalone binary.
-# `tauri dev` passes `--no-default-features` so the window loads Vite's devUrl instead.
-default = ["custom-protocol"]
+# Embeds ui/dist (build it first with `npm run build`). Release builds and the packaging
+# scripts turn it on; without it the window loads Vite's dev server, so `cargo test` and
+# clippy work on a fresh clone with no built UI.
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]

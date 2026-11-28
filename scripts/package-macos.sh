@@ -15,7 +15,7 @@ if [[ ! -d crates/rlab-desktop/ui/node_modules ]]; then
     npm --prefix crates/rlab-desktop/ui ci
 fi
 npm --prefix crates/rlab-desktop/ui run build
-cargo build --release --locked -p rlab-cli -p rlab-desktop
+cargo build --release --locked -p rlab-cli -p rlab-desktop --features rlab-desktop/custom-protocol
 
 rm -rf "$app" "$out/dmg"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"

@@ -16,7 +16,7 @@ if (-not (Test-Path "crates/rlab-desktop/ui/node_modules")) {
 npm --prefix crates/rlab-desktop/ui run build
 if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
 
-cargo build --release --locked -p rlab-cli -p rlab-desktop
+cargo build --release --locked -p rlab-cli -p rlab-desktop --features rlab-desktop/custom-protocol
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
 $dist = Join-Path $repo "dist"

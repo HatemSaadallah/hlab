@@ -36,7 +36,7 @@ assumptions before changing workflow behavior.
 ```sh
 npm --prefix crates/rlab-desktop/ui ci
 npm --prefix crates/rlab-desktop/ui run build
-CARGO_INCREMENTAL=0 cargo build --release
+CARGO_INCREMENTAL=0 cargo build --release --features rlab-desktop/custom-protocol
 ./target/release/rlab init ~/research/my-study      # uv Python package, research/ folders, rules
 ./target/release/rlab-desktop ~/research/my-study   # Tauri 2 + Svelte 5 desktop app
 # or: ./target/release/rlab-desktop examples/demo
@@ -218,7 +218,7 @@ artifacts without making a release. Locally, `scripts/package-linux.sh`,
 ```sh
 npm --prefix crates/rlab-desktop/ui ci
 npm --prefix crates/rlab-desktop/ui run build
-CARGO_INCREMENTAL=0 cargo build --release   # release binaries in target/release
+CARGO_INCREMENTAL=0 cargo build --release --features rlab-desktop/custom-protocol   # binaries in target/release
 CARGO_INCREMENTAL=0 cargo test --workspace
 ./scripts/render-icons.sh                   # after editing assets/brand/rlab.svg
 ```

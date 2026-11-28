@@ -37,7 +37,7 @@ if [[ ! -d crates/rlab-desktop/ui/node_modules ]]; then
     npm --prefix crates/rlab-desktop/ui ci
 fi
 npm --prefix crates/rlab-desktop/ui run build
-CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-desktop
+CARGO_INCREMENTAL=0 cargo build --release --locked -p rlab-cli -p rlab-desktop --features rlab-desktop/custom-protocol
 
 rm -f "$bin_dir/rlab-studio"
 install -Dm755 target/release/rlab "$bin_dir/rlab"
