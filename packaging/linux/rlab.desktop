@@ -8,5 +8,5 @@ Icon=rlab
 Terminal=false
 Categories=Development;
 Keywords=research;agents;experiments;machine learning;
-StartupWMClass=rlab
+StartupWMClass=rlab-desktop
 StartupNotify=true
