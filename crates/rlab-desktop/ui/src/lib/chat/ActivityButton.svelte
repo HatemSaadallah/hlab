@@ -1,6 +1,3 @@
 <script lang="ts">
-  // Area: chat. Replace this stub (see docs/desktop-port.md).
-  import Placeholder from "$lib/shell/Placeholder.svelte";
+  // Area: chat. Top-bar summary of working agents, checks and the queue; opens the list.
 </script>
-
-<Placeholder area="Activity" />
