@@ -2,6 +2,7 @@
 
 mod backend;
 mod eta;
+mod reopen;
 mod resume;
 mod tasks;
 

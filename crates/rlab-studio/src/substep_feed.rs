@@ -2,14 +2,16 @@
 //! status, what its agent did most recently, a note to it, and stop or start.
 
 use gpui_kit::component::button::*;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::*;
 use gpui_kit::*;
 use rlab_app::agents::AgentCommand;
 use rlab_app::agents::live::LiveSession;
-use rlab_core::types::AgentBackend;
+use rlab_core::types::{AgentBackend, Status};
 
 use crate::Studio;
+
+mod reopen;
 
 /// Most recent activity items shown; the full history stays in the trace.
 const FEED_ITEMS: usize = 40;
@@ -17,6 +19,8 @@ const FEED_ITEMS: usize = 40;
 pub struct StepNote {
     input: Entity<InputState>,
     open: bool,
+    /// The box reopens a done substep instead of sending a plain note.
+    reopen: bool,
 }
 
 impl StepNote {
@@ -26,6 +30,7 @@ impl StepNote {
                 InputState::new(window, cx).placeholder("A note for this substep's agent")
             }),
             open: false,
+            reopen: false,
         }
     }
 }
@@ -149,8 +154,13 @@ impl Studio {
             .label("Note to this step")
             .on_click(cx.listener(|studio, _, _, cx| {
                 studio.step_note.open = !studio.step_note.open;
+                studio.step_note.reopen = false;
                 cx.notify();
             }));
+        let card_status = self.card_status(task);
+        // Done or being checked, and no agent running: Start or a plain note would only
+        // wake an agent with nothing to do on this step.
+        let settled = !running && matches!(card_status, Some(Status::Done | Status::Check));
         let mut feed = div()
             .v_flex()
             .gap_2()
@@ -164,34 +174,22 @@ impl Studio {
                     .h_flex()
                     .gap_2()
                     .items_center()
-                    .child(div().flex_1().child(crate::activity::status_card(
-                        &state,
-                        "Its agent",
-                        cx,
-                    )))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(self.substep_status_card(task, &state, cx)),
+                    )
                     .children(continue_button)
-                    .child(note_button)
-                    .child(toggle),
+                    .children((!settled).then_some(note_button))
+                    .children((!settled).then_some(toggle))
+                    .children(self.reopen_button(task, running, cx)),
             );
         if let Some(check) = self.check_controls(task, cx) {
             feed = feed.child(check);
         }
         if self.step_note.open {
-            let task_id = task.to_string();
-            feed = feed.child(
-                div()
-                    .h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.step_note.input)))
-                    .child(
-                        Button::new("feed-note-send")
-                            .primary()
-                            .label("Send")
-                            .on_click(cx.listener(move |studio, _, window, cx| {
-                                studio.send_step_note(&task_id, window, cx);
-                            })),
-                    ),
-            );
+            feed = feed.child(self.note_box(task, cx));
         }
         let Some(live) = live else {
             return feed.child(
@@ -276,6 +274,16 @@ impl Studio {
     fn send_step_note(&mut self, task: &str, window: &mut Window, cx: &mut Context<Self>) {
         let note = self.step_note.input.read(cx).value().trim().to_string();
         if note.is_empty() {
+            return;
+        }
+        if self.step_note.reopen {
+            self.workspace.reopen_substep(task, &note);
+            self.step_note.reopen = false;
+            self.step_note.open = false;
+            self.step_note
+                .input
+                .update(cx, |input, cx| input.set_value("", window, cx));
+            cx.notify();
             return;
         }
         let running = self

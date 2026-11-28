@@ -206,6 +206,14 @@ changes; distinguish confirmed requirements from assumptions.
   `max_sessions`. Substeps with no estimate at all are left out and the ETA says "≥".
   It assumes the researcher answers waiting questions at once. Recomputed on the tick
   every 30 seconds or when files change, never while drawing.
+- **Done substeps can be reopened, and are checked again (2026-11-28).** A substep that
+  passed its check shows "Done" instead of "Stopped" and no Start button; a substep being
+  checked hides Start and the note, since its agent has nothing to do on that step.
+  "Reopen with notes…" moves it back to the step before the checker, resets the review
+  gate to pending and clears the bound hash, records the notes in its trace and the
+  decision log, and starts its agent in its own conversation with the notes. A reopened
+  substep never keeps its old pass. Substeps already built on the old result are named to
+  the agent and the researcher but not redone automatically.
 - **Questions answer on double-click (2026-11-28).** One click on an option highlights
   it; a double-click answers with it at once. The Answer button is unchanged.
 

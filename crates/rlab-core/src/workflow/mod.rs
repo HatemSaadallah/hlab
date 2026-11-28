@@ -5,6 +5,9 @@
 
 pub mod claims;
 pub mod code_gate;
+mod reopen;
+
+pub use reopen::{Reopened, reopen};
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -282,6 +282,76 @@ mod workflow_tasks {
         assert!(record.passed);
     }
 
+    /// Finish a task's work and have a checker that always passes accept it.
+    #[cfg(unix)]
+    fn finish_and_pass(root: &std::path::Path, task: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        assert!(complete_step(root, task, "work").unwrap().is_ok());
+        let script = root.join("check.sh");
+        if !script.exists() {
+            let verdict = r#"{"verdict":"pass","summary":"ok","findings":[]}"#;
+            super::write(
+                root,
+                "check.sh",
+                &format!("#!/bin/sh\ncat <<'JSON'\n{verdict}\nJSON\n"),
+            );
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let config = "[checkers.script]\nbackend = \"command\"\ncommand = [\"./check.sh\"]\n";
+            let settings = rlab_core::project::layout::config_path(root);
+            let existing = std::fs::read_to_string(&settings).unwrap_or_default();
+            std::fs::write(&settings, format!("{existing}\n{config}")).unwrap();
+        }
+        assert!(rlab_core::checker::run_check(root, task).unwrap().passed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_reopened_substep_goes_back_to_work_and_must_be_checked_again() {
+        use rlab_core::types::{Gate, GateState, Status};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let manifest = approved(root);
+        let data = manifest.tasks["data"].clone();
+        finish_and_pass(root, &data);
+        let reopened =
+            rlab_core::workflow::reopen(root, &data, "Use a 10% validation split").unwrap();
+        assert_eq!(reopened.step, "work");
+        assert!(reopened.built_on.is_empty());
+        let card = super::Card::load(
+            &rlab_core::project::layout::cards_dir(root).join(format!("{data}.md")),
+        )
+        .unwrap();
+        assert_eq!(card.meta.status, Status::Implement);
+        assert_eq!(card.meta.gates[&Gate::G4], GateState::Pending);
+        assert_eq!(card.meta.bound_hash, None);
+        let log = std::fs::read_to_string(root.join("research/decision-log.md")).unwrap();
+        assert!(
+            log.contains("Reopened it after it was done, to change: Use a 10% validation split")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reopening_names_the_substeps_already_built_on_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let manifest = approved(root);
+        finish_and_pass(root, &manifest.tasks["data"]);
+        finish_and_pass(root, &manifest.tasks["train"]);
+        let reopened =
+            rlab_core::workflow::reopen(root, &manifest.tasks["data"], "Re-split").unwrap();
+        assert_eq!(reopened.built_on, ["Do train"]);
+    }
+
+    #[test]
+    fn only_a_done_substep_can_be_reopened() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = approved(dir.path());
+        assert!(
+            rlab_core::workflow::reopen(dir.path(), &manifest.tasks["data"], "Change it").is_err()
+        );
+    }
+
     #[test]
     fn a_task_cannot_finish_before_its_prerequisites_pass() {
         let dir = tempfile::tempdir().unwrap();
