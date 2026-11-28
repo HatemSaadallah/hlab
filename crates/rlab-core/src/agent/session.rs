@@ -123,16 +123,7 @@ impl SessionConfig {
     }
 
     fn mcp_config(&self) -> Value {
-        let mut servers = self.mcp_servers.clone();
-        servers.insert(
-            "rlab".to_string(),
-            json!({
-                "command": self.rlab,
-                "args": ["mcp"],
-                "env": { "RLAB_PROJECT": self.project, "RLAB_CARD": self.card_id }
-            }),
-        );
-        json!({ "mcpServers": servers })
+        super::mcp::session_servers(&self.mcp_servers, &self.rlab, &self.project, &self.card_id)
     }
 }
 

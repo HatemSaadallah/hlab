@@ -5,7 +5,9 @@
 //! every frame, and draws what it holds. Background threads call the [`Waker`] the
 //! frontend supplied to ask for a redraw.
 
+pub mod accounts;
 pub mod agents;
+pub mod appearance;
 pub mod autocommit;
 mod check_actions;
 pub mod checks;

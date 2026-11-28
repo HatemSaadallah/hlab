@@ -142,6 +142,32 @@ pub fn builder() -> Builder<tauri::Wry> {
             status::end_fallback,
 
             // settings: add this area's commands below this line.
+            settings::view::settings_load,
+            settings::view::settings_usage,
+            settings::agent::settings_check_agent,
+            settings::agent::settings_save_agent,
+            settings::checker::settings_set_checks_enabled,
+            settings::checker::settings_save_checker,
+            settings::mcp::settings_check_mcp,
+            settings::mcp::settings_save_mcp,
+            settings::files::settings_check_toml,
+            settings::files::settings_check_project_name,
+            settings::files::settings_save_project_name,
+            settings::files::settings_save_project_config,
+            settings::files::settings_check_targets,
+            settings::files::settings_save_targets,
+            settings::accounts::settings_accounts,
+            settings::accounts::settings_refresh_account,
+            settings::accounts::settings_log_in,
+            settings::accounts::settings_log_out,
+            settings::appearance::appearance_load,
+            settings::appearance::appearance_set_preset,
+            settings::appearance::appearance_check_color,
+            settings::appearance::appearance_set_colors,
+            settings::appearance::appearance_reset_colors,
+            settings::appearance::appearance_adjust,
+            settings::appearance::appearance_reset,
+            settings::appearance::appearance_follow_theme,
         ])
         .events(collect_events![Changed])
         // Screens get `{ status: "ok", data } | { status: "error", error }`, and one

@@ -2,6 +2,7 @@
 //! `~/.config/rlab/agent.json`.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use serde::Deserialize;
 
@@ -47,19 +48,30 @@ pub fn prefs_path() -> Option<std::path::PathBuf> {
 
 pub fn load_prefs() -> AgentPrefs {
     prefs_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|path| load_prefs_from(&path))
+        .unwrap_or_default()
+}
+
+/// The preferences in `path`; a missing or unreadable file gives the defaults.
+pub fn load_prefs_from(path: &Path) -> AgentPrefs {
+    std::fs::read_to_string(path)
+        .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default()
 }
 
 pub fn save_prefs(prefs: &AgentPrefs) -> Result<()> {
     let path = prefs_path().ok_or_else(|| Error::Config("HOME is not set".to_string()))?;
+    save_prefs_to(&path, prefs)
+}
+
+pub fn save_prefs_to(path: &Path, prefs: &AgentPrefs) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(Error::io(&parent))?;
     }
     let text =
         serde_json::to_string_pretty(prefs).map_err(|source| Error::Trace { line: 0, source })?;
-    crate::util::fs::write_atomic(&path, text)
+    crate::util::fs::write_atomic(path, text)
 }
 
 #[cfg(test)]
@@ -79,5 +91,19 @@ mod tests {
         let encoded = serde_json::to_string(&prefs).unwrap();
         let decoded: AgentPrefs = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, prefs);
+    }
+
+    #[test]
+    fn prefs_saved_to_a_path_load_back_and_a_missing_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rlab/agent.json");
+        assert_eq!(load_prefs_from(&path), AgentPrefs::default());
+        let prefs = AgentPrefs {
+            use_api_key: true,
+            api_key_command: "pass show anthropic".into(),
+            ..AgentPrefs::default()
+        };
+        save_prefs_to(&path, &prefs).unwrap();
+        assert_eq!(load_prefs_from(&path), prefs);
     }
 }

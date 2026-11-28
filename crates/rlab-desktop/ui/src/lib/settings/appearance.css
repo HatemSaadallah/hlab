@@ -1,0 +1,36 @@
+/* The panel radius follows the Corner radius setting. `--radius-panel` is inlined by
+   app.css (`@theme inline`), so the utility is pointed at a variable here; unlayered, this
+   wins over Tailwind's utilities layer. */
+.rounded-panel {
+  border-radius: var(--rl-radius-panel, 12px);
+}
+
+/* Suppress per-control colour transitions during a theme switch so inputs and buttons
+   change in lockstep with their panels. */
+.appearance-switching *,
+.appearance-switching *::before,
+.appearance-switching *::after {
+  transition: none !important;
+}
+
+/* Dialogs fade and settle in; reduced motion is handled globally in app.css. */
+@keyframes settings-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes settings-pop-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48.5%) scale(0.985);
+  }
+}
+
+.settings-fade[data-state="open"] {
+  animation: settings-fade-in 140ms ease-out;
+}
+
+.settings-pop[data-state="open"] {
+  animation: settings-pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
