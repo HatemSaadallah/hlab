@@ -15,6 +15,22 @@ export const commands = {
 	openProject: (root: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_project", { root }, options)),
 	/**  Clear the error shown across the top of the window. */
 	dismissError: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_error", undefined, options)),
+	/**
+	 *  The workflow's major steps and substeps with their live status, then planners and
+	 *  earlier tasks.
+	 */
+	board: (options?: InvokeOptions) => typedError<BoardView, string>(__TAURI_INVOKE("board", undefined, options)),
+	/**
+	 *  The selected card's playbook: the workflow graph and its substep for a workflow task,
+	 *  and its steps.
+	 */
+	playbook: (options?: InvokeOptions) => typedError<PlaybookView, string>(__TAURI_INVOKE("playbook", undefined, options)),
+	/**  Unfold a playbook step's events, or fold the one already open. */
+	toggleStep: (stepId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("toggle_step", { stepId }, options)),
+	/**  Keep a graph tile where the researcher dropped it. */
+	moveGraphTile: (substepId: string, x: number | null, y: number | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("move_graph_tile", { substepId, x, y }, options)),
+	/**  Put every graph tile back where the automatic layout places it. */
+	resetGraphLayout: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("reset_graph_layout", undefined, options)),
 };
 
 /** Events */
@@ -23,11 +39,71 @@ export const events = {
 };
 
 /* Types */
+/**  The small live marker on a card that is not a workflow substep. */
+export type AgentMarker = "none" | "working" | "queued" | "needs-you" | "limit-reached" | 
+/**  The session is open and waits for the researcher's next message. */
+"idle";
+
+export type BoardCard = {
+	cardId: string,
+	title: string,
+	role: CardRole,
+	agent: AgentMarker,
+	activity: string | null,
+};
+
+/**  One major step and its substeps. */
+export type BoardGroup = {
+	id: string,
+	title: string,
+	/**  Plan order, which picks the major step's colour. */
+	index: number,
+	done: number,
+	substeps: BoardSubstep[],
+};
+
+export type BoardSubstep = {
+	substepId: string,
+	cardId: string,
+	title: string,
+	status: SubstepState,
+	statusLabel: string,
+	group: StatusGroup,
+	/**  What its agent is doing right now. */
+	activity: string | null,
+	/**  The backend it runs on, when that is not the project's default. */
+	backend: string | null,
+};
+
+export type BoardView = {
+	hasProject: boolean,
+	workflow: BoardWorkflow | null,
+	/**  Planners and tasks from before the workflow, below it. */
+	others: BoardCard[],
+	selectedCard: string | null,
+};
+
+export type BoardWorkflow = {
+	title: string,
+	summary: string,
+	/**  The summary cut short, when it is long enough to need "More". */
+	summaryPreview: string | null,
+	done: number,
+	total: number,
+	groups: BoardGroup[],
+};
+
 export type CardProgress = {
 	done: number,
 	total: number,
 	current: StepState,
 };
+
+export type CardRole = 
+/**  A planner drafting a workflow. */
+"planning" | 
+/**  A task from before the workflow. */
+"prior-task";
 
 export type CardRow = {
 	id: string,
@@ -48,6 +124,34 @@ export type Changed = {
 	revision: number,
 };
 
+/**  An arrow from a prerequisite to the substep that waits on it. */
+export type GraphEdge = {
+	from: string,
+	to: string,
+	/**  The substep it leads to can run now, or is running. */
+	live: boolean,
+};
+
+export type GraphMajor = {
+	index: number,
+	title: string,
+};
+
+export type GraphTile = {
+	substepId: string,
+	/**  The task card behind it, once the workflow is approved. */
+	cardId: string | null,
+	title: string,
+	/**  Its major step's plan order, which picks the stripe colour. */
+	major: number,
+	x: number | null,
+	y: number | null,
+	/**  `None` while the workflow is only proposed. */
+	status: SubstepState | null,
+	statusLabel: string | null,
+	selected: boolean,
+};
+
 export type Overview = {
 	root: string,
 	/**  The project folder's name. */
@@ -58,7 +162,91 @@ export type Overview = {
 	selectedCard: string | null,
 };
 
+/**  What the tab is showing. */
+export type PlaybookKind = 
+/**  No card is selected. */
+"nothing" | 
+/**  A planner drafting a workflow: the plan review. */
+"planner" | 
+/**  One substep of the approved workflow. */
+"workflow-task" | 
+/**  A task outside the workflow. */
+"task";
+
+export type PlaybookStep = {
+	stepId: string,
+	title: string,
+	kind: PlaybookStepKind,
+	state: StepState,
+	stateLabel: string,
+	eventCount: number,
+};
+
+export type PlaybookStepKind = "work" | "ask" | "run" | "gate" | "check";
+
+export type PlaybookView = {
+	hasProject: boolean,
+	kind: PlaybookKind,
+	cardId: string | null,
+	cardTitle: string,
+	workflow: PlaybookWorkflow | null,
+	steps: PlaybookStep[],
+	/**  The step whose events are unfolded. */
+	openStep: string | null,
+};
+
+export type PlaybookWorkflow = {
+	title: string,
+	graph: WorkflowGraph,
+	substep: SubstepHeader | null,
+};
+
+/**  The board's filter: which substeps the researcher is looking for. */
+export type StatusGroup = 
+/**  Waits on the researcher: a question, a paused turn, or a blocked step. */
+"attention" | 
+/**  An agent or the checker is on it, or it waits for a session slot. */
+"active" | 
+/**  Not started yet. */
+"upcoming" | "finished";
+
 export type StepState = "pending" | "active" | "done" | "failed" | "needs-you" | "stale";
+
+/**  The selected substep, above its feed. */
+export type SubstepHeader = {
+	substepId: string,
+	title: string,
+	summary: string,
+	majorTitle: string,
+	majorIndex: number,
+	status: SubstepState,
+	statusLabel: string,
+	/**  Titles of the substeps it depends on. */
+	after: string[],
+	/**  Titles of those that have not passed their checks yet. */
+	waitingOn: string[],
+};
+
+/**
+ *  Where a workflow substep stands. A substep's card keeps the status `plan` while its
+ *  agent works, so this, never the card status, is what the board shows.
+ */
+export type SubstepState = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | "blocked" | "abandoned";
+
+export type WorkflowGraph = {
+	width: number | null,
+	height: number | null,
+	tileWidth: number | null,
+	tileHeight: number | null,
+	/**  The smallest x and y a dragged tile may take. */
+	padding: number | null,
+	tiles: GraphTile[],
+	edges: GraphEdge[],
+	/**  Major steps in plan order, for the legend. */
+	majors: GraphMajor[],
+	/**  Whether any tile was moved by hand, so "Reset layout" has something to do. */
+	customLayout: boolean,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

@@ -33,6 +33,11 @@ pub fn builder() -> Builder<tauri::Wry> {
             shell::open_project,
             shell::dismiss_error,
             // board: add this area's commands below this line.
+            board::board,
+            board::playbook,
+            board::toggle_step,
+            board::move_graph_tile,
+            board::reset_graph_layout,
 
             // create: add this area's commands below this line.
 
