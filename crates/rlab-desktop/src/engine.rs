@@ -10,8 +10,8 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
 
 use rlab_app::Waker;
 use rlab_app::workspace::Workspace;
@@ -55,6 +55,80 @@ pub struct Engine {
 
 const TICK: Duration = Duration::from_secs(1);
 
+/// Screens fetch everything they show after each announcement, so a streaming agent
+/// (output many times a second) must not announce every piece: at most one announcement
+/// per `MIN_GAP`, and the last change is always announced.
+const MIN_GAP: Duration = Duration::from_millis(300);
+
+/// The workspace thread's loop: run messages, tick once a second, announce changes.
+fn run(mut workspace: Workspace, inbox: &Receiver<Message>, waker: &Waker, emit: &Emit) {
+    let mut revision = 0u32;
+    let mut last_tick = Instant::now();
+    let mut last_emit: Option<Instant> = None;
+    let mut owed = false;
+    loop {
+        let until_tick = TICK.saturating_sub(last_tick.elapsed());
+        let until_emit = match (owed, last_emit) {
+            (true, Some(at)) => MIN_GAP.saturating_sub(at.elapsed()),
+            (true, None) => Duration::ZERO,
+            (false, _) => until_tick,
+        };
+        let changed = match inbox.recv_timeout(until_tick.min(until_emit)) {
+            Ok(message) => handle(&mut workspace, message, inbox, waker),
+            Err(RecvTimeoutError::Timeout) => false,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        owed |= changed;
+        if last_tick.elapsed() >= TICK {
+            last_tick = Instant::now();
+            owed |= workspace.tick();
+        }
+        if owed && last_emit.is_none_or(|at| at.elapsed() >= MIN_GAP) {
+            revision = revision.wrapping_add(1);
+            emit(revision);
+            last_emit = Some(Instant::now());
+            owed = false;
+        }
+    }
+}
+
+/// Carry out one message (and, for agent output, everything already waiting); returns
+/// whether the screens should fetch again.
+fn handle(
+    workspace: &mut Workspace,
+    message: Message,
+    inbox: &Receiver<Message>,
+    waker: &Waker,
+) -> bool {
+    match message {
+        Message::Read(job) => {
+            job(workspace);
+            false
+        }
+        Message::Job(job) => {
+            job(workspace);
+            true
+        }
+        Message::Wake => {
+            // A burst of output becomes one tick.
+            while let Ok(next) = inbox.try_recv() {
+                match next {
+                    Message::Wake => {}
+                    other => {
+                        handle(workspace, other, inbox, waker);
+                    }
+                }
+            }
+            workspace.tick();
+            true
+        }
+        Message::Open(root) => {
+            *workspace = Workspace::open(&root, waker.clone());
+            true
+        }
+    }
+}
+
 impl Engine {
     pub fn start(root: PathBuf, emit: Emit) -> Engine {
         let (messages, inbox) = mpsc::channel::<Message>();
@@ -65,49 +139,8 @@ impl Engine {
         std::thread::Builder::new()
             .name("rlab-workspace".into())
             .spawn(move || {
-                let mut workspace = Workspace::open(&root, waker.clone());
-                let mut revision = 0u32;
-                loop {
-                    let changed = match inbox.recv_timeout(TICK) {
-                        Ok(Message::Read(job)) => {
-                            job(&workspace);
-                            false
-                        }
-                        Ok(Message::Job(job)) => {
-                            job(&mut workspace);
-                            true
-                        }
-                        Ok(Message::Wake) => {
-                            // Coalesce bursts of Wake notifications into one tick.
-                            while let Ok(msg) = inbox.try_recv() {
-                                match msg {
-                                    Message::Wake => {}
-                                    Message::Read(job) => job(&workspace),
-                                    Message::Job(job) => job(&mut workspace),
-                                    Message::Open(root) => {
-                                        workspace = Workspace::open(&root, waker.clone());
-                                    }
-                                }
-                            }
-                            workspace.tick();
-                            true
-                        }
-                        Ok(Message::Open(root)) => {
-                            workspace = Workspace::open(&root, waker.clone());
-                            true
-                        }
-                        Err(RecvTimeoutError::Timeout) => {
-                            let changed = workspace.tick();
-                            let (working, _) = workspace.agents.summary();
-                            changed || working > 0
-                        }
-                        Err(RecvTimeoutError::Disconnected) => break,
-                    };
-                    if changed {
-                        revision = revision.wrapping_add(1);
-                        emit(revision);
-                    }
-                }
+                let workspace = Workspace::open(&root, waker.clone());
+                run(workspace, &inbox, &waker, &emit);
             })
             .expect("the workspace thread starts");
         Engine { messages }
@@ -183,5 +216,28 @@ mod tests {
             .unwrap();
         assert_eq!(root, dir.path());
         assert!(seen.lock().unwrap().contains(&1));
+    }
+
+    #[test]
+    fn a_burst_of_changes_is_announced_a_few_times_and_never_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        let engine = Engine::start(
+            dir.path().to_path_buf(),
+            Arc::new(move |revision| record.lock().unwrap().push(revision)),
+        );
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        for _ in 0..20 {
+            runtime.block_on(engine.call(|_| ())).unwrap();
+        }
+        std::thread::sleep(MIN_GAP * 2);
+        let announced = seen.lock().unwrap().len();
+        assert!(
+            (2..=3).contains(&announced),
+            "20 changes in a burst were announced {announced} times"
+        );
     }
 }
