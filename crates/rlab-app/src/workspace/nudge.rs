@@ -9,6 +9,13 @@ use rlab_core::types::Status;
 use super::Workspace;
 use crate::agents::LEAD_ID;
 
+/// Whether a card is a substep its agent should be working on. Workflow substeps keep the
+/// `plan` status while their agent works (only the checker moves them on), and a substep
+/// sent back by its check is `implement`; planners are not substeps.
+pub fn at_work(card: &rlab_core::project::card::Card) -> bool {
+    matches!(card.meta.status, Status::Plan | Status::Implement) && !plan::is_planner(card)
+}
+
 /// How many times in a row rlab asks an agent to carry on before leaving it to the
 /// researcher: enough to get past a turn that ended early, not enough to spin.
 pub const MAX_NUDGES: u32 = 2;
@@ -52,10 +59,7 @@ impl Workspace {
         }
         let live = self.agents.live.get(id)?;
         let card = self.project.as_ref()?.card(id)?;
-        let stopped_early = card.meta.status == Status::Implement
-            && !plan::is_planner(card)
-            && live.is_idle()
-            && live.nudges < MAX_NUDGES;
+        let stopped_early = at_work(card) && live.is_idle() && live.nudges < MAX_NUDGES;
         let waits_on_run = self
             .monitor
             .as_ref()

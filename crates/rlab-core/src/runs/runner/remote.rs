@@ -79,12 +79,7 @@ impl SshRunner {
         let Some(remote) = &run.remote_dir else {
             return Ok(());
         };
-        let local = run.dir(root);
-        rsync(&[
-            "-az".to_string(),
-            format!("{}:{remote}/", self.host),
-            format!("{}/", local.display()),
-        ])
+        rsync(&fetch_args(&self.host, remote, &run.dir(root)))
     }
 }
 
@@ -195,6 +190,24 @@ pub fn ssh(host: &str, command: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Files rlab writes locally for a run and keeps as the truth: the remote copies are the
+/// ones pushed before the job was submitted, so they lack the Slurm job id. Fetching them
+/// back would overwrite the record and lose track of the job.
+const LOCAL_RECORDS: [&str; 2] = ["run.json", "job.sbatch"];
+
+/// `rsync` arguments that bring a run's remote folder back, leaving rlab's records alone.
+fn fetch_args(host: &str, remote: &str, local: &Path) -> Vec<String> {
+    let mut args = vec!["-az".to_string()];
+    args.extend(
+        LOCAL_RECORDS
+            .iter()
+            .map(|file| format!("--exclude=/{file}")),
+    );
+    args.push(format!("{host}:{remote}/"));
+    args.push(format!("{}/", local.display()));
+    args
+}
+
 fn rsync(args: &[String]) -> Result<()> {
     let status = Command::new("rsync")
         .args(args)
@@ -212,6 +225,30 @@ fn rsync(args: &[String]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::types::{RunKind, TargetKind};
+
+    #[test]
+    fn fetching_a_run_keeps_the_local_record_with_its_job_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let (remote, local) = (dir.path().join("remote"), dir.path().join("local"));
+        std::fs::create_dir_all(&remote).unwrap();
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::write(remote.join("run.json"), r#"{"job_id":null}"#).unwrap();
+        std::fs::write(remote.join("exit_code"), "0").unwrap();
+        std::fs::write(local.join("run.json"), r#"{"job_id":"797791"}"#).unwrap();
+        let mut args = fetch_args("host", &remote.display().to_string(), &local);
+        // Run the same rules on local folders: only the `host:` prefix differs.
+        let source = args.len() - 2;
+        args[source] = args[source].trim_start_matches("host:").to_string();
+        rsync(&args).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(local.join("exit_code")).unwrap(),
+            "0"
+        );
+        assert_eq!(
+            std::fs::read_to_string(local.join("run.json")).unwrap(),
+            r#"{"job_id":"797791"}"#
+        );
+    }
 
     #[test]
     fn slurm_batch_script_has_options_setup_and_the_run() {

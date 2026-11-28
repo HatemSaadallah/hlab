@@ -9,7 +9,7 @@ mod resume;
 mod tasks;
 
 pub use eta::EtaState;
-pub use nudge::MAX_NUDGES;
+pub use nudge::{MAX_NUDGES, at_work};
 pub use resume::ResumeOutcome;
 
 use std::collections::HashMap;

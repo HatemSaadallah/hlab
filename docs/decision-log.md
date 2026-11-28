@@ -241,6 +241,13 @@ changes; distinguish confirmed requirements from assumptions.
   it started (not ignored, not under `.rlab/`) are recorded as that substep's produced
   files, so they are committed with it and shown to the checker. Commands of two agents
   running at once both get a shared file; it is committed with whichever finishes first.
+- **Remote runs keep their job id; plan-status substeps count as at work (2026-11-28).**
+  Checking a remote run copied its whole remote folder back, including the `run.json`
+  uploaded before submission, which overwrote the local record's Slurm job id; rlab then
+  lost the job and its agent waited forever. Fetches now leave `run.json` and `job.sbatch`
+  alone. Workflow substeps keep the `plan` status while their agent works, so the
+  carry-on nudge and the "Waiting for run" status now apply to `plan` as well as
+  `implement` (planners excepted).
 - **A Compute tab for every place work can run (2026-11-28; designed in Figma first,
   approved).** It lists the targets in `~/.config/rlab/targets.toml` (any number of Slurm
   clusters and SSH servers, added, edited and removed there; a `label` names an account,

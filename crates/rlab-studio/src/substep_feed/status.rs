@@ -7,7 +7,7 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 use rlab_app::agents::live::LiveSession;
 use rlab_app::agents::state::AgentState;
-use rlab_app::workspace::MAX_NUDGES;
+use rlab_app::workspace::{MAX_NUDGES, at_work};
 use rlab_core::types::{Gate, GateState, Status};
 
 use crate::Studio;
@@ -33,7 +33,7 @@ impl Studio {
         if !running && let Some(card_view) = self.settled_card(task, card, state, &theme) {
             return card_view;
         }
-        let idle_at_work = *state == AgentState::Idle && card.meta.status == Status::Implement;
+        let idle_at_work = *state == AgentState::Idle && at_work(card);
         if !idle_at_work {
             return crate::activity::status_card(state, "Its agent", cx);
         }

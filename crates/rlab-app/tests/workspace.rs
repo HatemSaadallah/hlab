@@ -353,3 +353,11 @@ fn an_agent_whose_substep_is_being_checked_is_left_alone() {
     let (_folder, mut workspace) = workspace_with_idle_agent("check");
     assert_eq!(end_turn(&mut workspace), 0);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_workflow_substep_still_in_plan_status_is_also_asked_to_carry_on() {
+    // Workflow substeps keep `plan` while their agent works; only the checker moves them on.
+    let (_folder, mut workspace) = workspace_with_idle_agent("plan");
+    assert_eq!(end_turn(&mut workspace), 1);
+}
