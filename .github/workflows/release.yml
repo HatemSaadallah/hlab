@@ -1,10 +1,17 @@
-# Build rlab for Linux (a tarball, a Debian/Ubuntu .deb, a Fedora .rpm and an Arch Linux
-# package), macOS and Windows, and publish a GitHub Release. Each Linux package is installed
-# and started on its own distribution before anything is published.
+# Build rlab for Linux (a tarball, an AppImage, a Debian/Ubuntu .deb, a Fedora .rpm and an
+# Arch Linux package), macOS and Windows, and publish a GitHub Release with the update
+# manifest (latest.json) the desktop app checks. Each Linux package is installed and
+# started on its own distribution before anything is published.
 #
-# Push a version tag (git tag v0.1.0 && git push origin v0.1.0) to build all three and
-# attach them to a new release. "Run workflow" on the Actions tab builds them as
-# downloadable artifacts without making a release. Nothing runs on ordinary pushes.
+# Push a version tag (git tag v0.1.0 && git push origin v0.1.0) to build everything and
+# attach it to a new release. The tag must match the app's version, and CHANGELOG.md must
+# have a "## <version>" section: it becomes the release text and the in-app update notes.
+# "Run workflow" on the Actions tab builds the same files as downloadable artifacts
+# without making a release. Nothing runs on ordinary pushes.
+#
+# Updates are signed with the minisign key in the TAURI_SIGNING_PRIVATE_KEY and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets; the public half is in
+# crates/rlab-desktop/tauri.conf.json (plugins.updater.pubkey).
 name: Release
 
 on:
@@ -21,18 +28,21 @@ env:
 
 jobs:
   linux:
-    name: Linux build (tarball, Debian .deb, Fedora .rpm)
+    name: Linux build (tarball, AppImage, Debian .deb, Fedora .rpm)
     runs-on: ubuntu-22.04 # an older glibc, so the binaries run on more distributions
     steps:
       - uses: actions/checkout@v4
       - name: Version
         run: echo "VERSION=$(./scripts/release-version.sh)" >> "$GITHUB_ENV"
+      - name: Release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: ./scripts/release-notes.sh "$VERSION"
       - name: Build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libssl-dev \
             libdbus-1-dev libwayland-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
-            librsvg2-dev libayatana-appindicator3-dev rpm dpkg-dev
+            librsvg2-dev libayatana-appindicator3-dev rpm dpkg-dev file
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -55,11 +65,22 @@ jobs:
         run: RLAB_PREBUILT=1 ./scripts/package-deb.sh "$VERSION"
       - name: Package for Fedora (.rpm, from the same binaries)
         run: RLAB_PREBUILT=1 ./scripts/package-rpm.sh "$VERSION"
+      # Last: Tauri's bundler marks the rlab-desktop it bundles as an AppImage build.
+      - name: Package the AppImage (with its update signature)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./scripts/package-appimage.sh "$VERSION"
+      - name: Start the AppImage
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 "dist/rlab-$VERSION-linux-x86_64.AppImage" --version
       - uses: actions/upload-artifact@v4
         with:
           name: rlab-linux
           path: |
             dist/*.tar.gz
+            dist/*.AppImage
+            dist/*.AppImage.sig
             dist/*.deb
             dist/*.rpm
           if-no-files-found: error
@@ -147,12 +168,18 @@ jobs:
           cache-dependency-path: crates/rlab-desktop/ui/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Package
+      - name: Package (.app, .dmg and the signed update archive)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: ./scripts/package-macos.sh "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: rlab-macos
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*.app.tar.gz
+            dist/*.app.tar.gz.sig
           if-no-files-found: error
 
   windows:
@@ -169,14 +196,18 @@ jobs:
           cache-dependency-path: crates/rlab-desktop/ui/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Package
+      - name: Package (setup program with its update signature, and a portable zip)
         shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: ./scripts/package-windows.ps1 -Version $env:VERSION
       - uses: actions/upload-artifact@v4
         with:
           name: rlab-windows
           path: |
             dist/*.exe
+            dist/*.exe.sig
             dist/*.zip
           if-no-files-found: error
 
@@ -185,15 +216,44 @@ jobs:
     needs: [linux, debian, fedora, arch, macos, windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: echo "VERSION=$(./scripts/release-version.sh)" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # rlab updates these itself (tarball installs) or through the package manager, and
+      # checks each against the same key as Tauri's own update files.
+      - name: Sign the tarball and the Linux packages
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          cli_version="$(jq -r '.devDependencies["@tauri-apps/cli"]' crates/rlab-desktop/ui/package.json)"
+          for file in dist/*.tar.gz dist/*.deb dist/*.rpm dist/*.pkg.tar.zst; do
+            case "$file" in *.app.tar.gz) continue ;; esac
+            npx --yes "@tauri-apps/cli@$cli_version" signer sign --app-version "$VERSION" "$file"
+          done
+      - name: Release notes and update manifest
+        run: |
+          ./scripts/release-notes.sh "$VERSION" > notes.md
+          ./scripts/release-manifest.sh "$VERSION" dist notes.md \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" \
+            > dist/latest.json
+          jq '.platforms | keys' dist/latest.json
+      # Uploaded as a draft and published at the end, so latest.json never points at a
+      # release whose files are still uploading.
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "rlab ${GITHUB_REF_NAME#v}" \
-            --generate-notes
+            --title "rlab $VERSION" \
+            --notes-file notes.md \
+            --draft
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

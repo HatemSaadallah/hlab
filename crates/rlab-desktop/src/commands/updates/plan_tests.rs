@@ -169,3 +169,27 @@ fn restarting_waits_until_no_agent_works() {
         "Installs when the 2 working agents finish, or when you quit."
     );
 }
+
+/// The release workflow's manifest script publishes a download under every key an
+/// install looks for (macOS is built for Apple silicon only).
+#[test]
+fn the_release_manifest_script_publishes_every_key() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../scripts/release-manifest.sh"
+    );
+    let script = std::fs::read_to_string(path).unwrap();
+    for kind in ALL_KINDS {
+        let arch = if kind == InstallKind::MacApp {
+            "aarch64"
+        } else {
+            "x86_64"
+        };
+        if let Some(key) = kind.manifest_key(arch) {
+            assert!(
+                script.contains(&format!("\"{key}|")),
+                "{key} is not published"
+            );
+        }
+    }
+}

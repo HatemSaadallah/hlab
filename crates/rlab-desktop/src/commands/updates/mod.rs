@@ -189,4 +189,43 @@ mod tests {
             "the key itself did not decode: {error}"
         );
     }
+
+    /// `tauri build --config tauri.release.conf.json` merges the overlay into the app
+    /// config (JSON merge patch). Tauri must accept the result, and the files it names must
+    /// exist, or the release build fails only in CI.
+    #[test]
+    fn the_release_bundle_config_is_valid_for_tauri() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |name: &str| -> serde_json::Value {
+            serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap()
+        };
+        let mut config = read("tauri.conf.json");
+        merge_patch(&mut config, read("tauri.release.conf.json"));
+        let parsed: tauri::utils::config::Config = serde_json::from_value(config).unwrap();
+        assert_eq!(
+            parsed.bundle.external_bin,
+            Some(vec!["binaries/rlab".to_string()])
+        );
+        let nsis = parsed.bundle.windows.nsis.unwrap();
+        let hooks = dir.join(nsis.installer_hooks.unwrap());
+        assert!(hooks.is_file(), "{} is missing", hooks.display());
+    }
+
+    fn merge_patch(target: &mut serde_json::Value, patch: serde_json::Value) {
+        let serde_json::Value::Object(patch) = patch else {
+            *target = patch;
+            return;
+        };
+        if !target.is_object() {
+            *target = serde_json::json!({});
+        }
+        let object = target.as_object_mut().unwrap();
+        for (key, value) in patch {
+            if value.is_null() {
+                object.remove(&key);
+            } else {
+                merge_patch(object.entry(key).or_insert(serde_json::Value::Null), value);
+            }
+        }
+    }
 }

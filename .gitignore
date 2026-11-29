@@ -1,2 +1,4 @@
 target/
 /dist/
+# The rlab CLI copied next to the app by the packaging scripts for Tauri's bundler.
+/crates/rlab-desktop/binaries/
