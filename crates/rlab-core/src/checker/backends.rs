@@ -260,9 +260,17 @@ pub fn run(
     skills: &SessionSkills,
 ) -> Result<Verdict> {
     let answer = run_answer(name, config, root, card_id, files, skills)?;
-    serde_json::from_str(answer.trim()).map_err(|err| Error::Checker {
-        name: name.to_string(),
-        reason: format!("verdict is not valid JSON: {err}"),
+    serde_json::from_str(answer.trim()).map_err(|err| {
+        // Kept, so an answer Assay could not read can be looked at instead of guessed.
+        let kept = files.dir.join(format!("{name}.unreadable.txt"));
+        let _ = std::fs::write(&kept, &answer);
+        Error::Checker {
+            name: name.to_string(),
+            reason: format!(
+                "verdict is not valid JSON: {err} (the answer is in {})",
+                kept.display()
+            ),
+        }
     })
 }
 

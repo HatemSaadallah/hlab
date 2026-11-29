@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Finding {
+    /// A finding the checker did not grade counts as major: it is never dropped.
+    #[serde(default = "ungraded")]
     pub severity: Severity,
     pub file: String,
     #[serde(default)]
@@ -13,6 +15,10 @@ pub struct Finding {
     pub message: String,
     #[serde(default)]
     pub suggested_fix: String,
+}
+
+fn ungraded() -> Severity {
+    Severity::Major
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -147,5 +153,15 @@ mod tests {
     #[test]
     fn a_fail_call_fails() {
         assert!(!verdict("fail", &[]).passed());
+    }
+
+    #[test]
+    fn a_finding_without_a_severity_counts_as_major() {
+        let verdict: Verdict = serde_json::from_str(
+            r#"{"verdict":"pass","summary":"s","findings":[{"file":"run.sh","message":"m"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(verdict.findings[0].severity, Severity::Major);
+        assert!(!verdict.passed());
     }
 }
