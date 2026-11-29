@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Why there is nothing to show yet: the VPN is closed, the read failed, or it is under way.
+  // Why there is nothing to show yet: the VPN is closed, the read failed, it never started,
+  // or it is under way.
   import { LockKeyhole, PlugZap } from "@lucide/svelte";
   import type { ReadInfo } from "$lib/ipc/bindings";
   import Button from "$lib/ui/Button.svelte";
@@ -26,6 +27,14 @@
       <p class="text-[13.5px] font-medium">Could not read {what}</p>
       <p class="selectable mt-1 text-[12.5px] leading-relaxed break-words text-muted">{read.error}</p>
       <Button class="mt-3" size="sm" onclick={onretry}>Try again</Button>
+    </div>
+  </div>
+{:else if read.state === "not-read"}
+  <div class="flex items-start gap-3 rounded-panel border border-line bg-surface p-5">
+    <div class="min-w-0 flex-1">
+      <p class="text-[13.5px] font-medium">Not read yet</p>
+      <p class="mt-1 text-[12.5px] leading-relaxed text-muted">rlab has not read {what}{via ? ` ${via}` : ""} yet.</p>
+      <Button class="mt-3" size="sm" onclick={onretry}>Read now</Button>
     </div>
   </div>
 {:else}

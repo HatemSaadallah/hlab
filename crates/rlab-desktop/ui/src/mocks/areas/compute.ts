@@ -26,10 +26,16 @@ const all: FakeTarget[] = params.get("compute") === "empty" ? [] : targets();
 const reads = new Map<string, Read>();
 const vpn: { hpc: VpnState; up: boolean } = { hpc: "not-checked", up: false };
 let selected: string | null = null;
+let opened = false;
 
 /** What the page asked the clipboard and the browser to do, for the tests. */
 export const outside = { copied: [] as string[], opened: [] as string[] };
 (window as unknown as { computeOutside: typeof outside }).computeOutside = outside;
+
+/** What happens outside rlab, for the tests: the researcher connects the VPN in its own app. */
+(window as unknown as { computeWorld: { connectVpnElsewhere: () => void } }).computeWorld = {
+  connectVpnElsewhere: () => (vpn.up = true),
+};
 
 const now = () => Date.now() / 1000;
 const key = (name: string) => `target:${name}`;
@@ -211,8 +217,14 @@ function fail(message: string): never {
 }
 
 export const handlers: Record<string, Handler> = {
-  compute_overview: () => overview(),
+  compute_overview: () => {
+    // As in Rust: once the tab has opened, whatever shows gets read, e.g. the first item
+    // after a remove.
+    if (opened) open(current());
+    return overview();
+  },
   compute_select: ({ key: id }) => {
+    opened = true;
     if (typeof id === "string") selected = id;
     open(current());
     changed();
@@ -226,7 +238,11 @@ export const handlers: Record<string, Handler> = {
   compute_check_vpn: () => {
     vpn.hpc = "checking";
     changed();
-    later(() => (vpn.hpc = vpn.up ? "connected" : "disconnected"));
+    later(() => {
+      vpn.hpc = vpn.up ? "connected" : "disconnected";
+      // A VPN found up reads the target that waited for it.
+      if (vpn.up && reads.get(key("hpc"))?.state === "needs-vpn") readTarget(find("hpc")!);
+    });
     return null;
   },
   compute_connect_vpn: async () => {
