@@ -100,6 +100,11 @@ enum Command {
         #[command(subcommand)]
         action: MetricsAction,
     },
+    /// Claims for the write-up.
+    Claims {
+        #[command(subcommand)]
+        action: ClaimsAction,
+    },
     /// Data checks for data cards.
     Data {
         #[command(subcommand)]
@@ -179,6 +184,22 @@ pub enum MetricsAction {
         metric: String,
         #[arg(long, value_parser = actions::parse_agg, default_value = "last")]
         agg: rlab_core::runs::metrics::Agg,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum ClaimsAction {
+    /// Write every claim, checked again now, as LaTeX macros (`\assayclaim{card}{claim}`)
+    /// or JSON, so the write-up takes its numbers from checked claims.
+    Export {
+        /// `tex` or `json`.
+        #[arg(long, default_value = "tex")]
+        format: String,
+        /// Where to write it; standard output if left out.
+        #[arg(long)]
+        out: Option<PathBuf>,
         #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
         project: PathBuf,
     },
@@ -343,6 +364,14 @@ fn main() -> ExitCode {
             actions::report(research::cancel(&project, &card, &run))
         }
         Command::Metrics { action } => actions::report(actions::metrics(action)),
+        Command::Claims {
+            action:
+                ClaimsAction::Export {
+                    format,
+                    out,
+                    project,
+                },
+        } => actions::report(research::export_claims(&project, &format, out.as_deref())),
         Command::Data { action } => actions::report(match action {
             DataAction::Hash { files } => research::data_hash(&files),
             DataAction::SplitCheck { files } => research::split_check(&files),

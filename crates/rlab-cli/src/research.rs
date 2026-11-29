@@ -297,3 +297,28 @@ pub fn budget_set(root: &Path, card: &str, hours: f64) -> Outcome {
     rlab_core::runs::budget::set(root, card, hours).map_err(text)?;
     Ok(format!("{card}: budget set to {hours:.2} GPU-hours"))
 }
+
+/// Write the project's claims, checked again now, for the write-up.
+pub fn export_claims(root: &Path, format: &str, out: Option<&Path>) -> Outcome {
+    use rlab_core::workflow::claims_export;
+    let project = rlab_core::project::Project::load(root).map_err(text)?;
+    let claims = claims_export::collect(root, &project).map_err(text)?;
+    let content = match format {
+        "tex" => claims_export::tex(&claims),
+        "json" => claims_export::json(&claims),
+        other => return Err(format!("unknown format `{other}`: use tex or json")),
+    };
+    let failing = claims.iter().filter(|claim| !claim.holds).count();
+    let Some(path) = out else {
+        return Ok(content);
+    };
+    std::fs::write(path, &content)
+        .map_err(|err| format!("cannot write {}: {err}", path.display()))?;
+    let mut summary = format!("Wrote {} claims to {}.", claims.len(), path.display());
+    if failing > 0 {
+        summary.push_str(&format!(
+            " {failing} no longer hold and print ?? until fixed."
+        ));
+    }
+    Ok(summary)
+}

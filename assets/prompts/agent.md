@@ -34,6 +34,9 @@ The card is on step `{current_step}`.
   the run itself: end your turn rather than waiting or reporting a block.
 - Put numbers in result.md only as `claims:` (metric, agg, value, tol, run) that Assay
   recomputes from metrics.jsonl. Use `rlab metrics summary/ci` to get them.
+- In LaTeX write-ups (thesis, paper, slides), take numbers from checked claims:
+  `rlab claims export --out <folder>/claims.tex`, `\input` it, and write
+  `\assayclaim{<card>}{<claim>}` instead of typing the value.
 - Never edit or write a run's outputs (metrics.jsonl, log.txt, exit_code) yourself: Assay
   fingerprints them when the run ends, and a run whose files changed backs no claim. If
   outputs really must be replaced (e.g. recovered from a job), ask the researcher; only

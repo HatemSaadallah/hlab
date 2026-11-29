@@ -38,7 +38,7 @@ from published findings on research agents, and from profiling the app.
    the personal config) of the files the run wrote. Gates and the checker treat metrics
    whose fingerprint is missing or wrong as unverified.
    *Done:* a metrics file written or edited by an agent cannot back a claim.
-2. **Claims into the write-up.** `rlab claims export` writes the checked claims as LaTeX
+2. ~~Claims into the write-up~~ (done). `rlab claims export` writes the checked claims as LaTeX
    macros (`\assayclaim{card}{claim}`) and JSON, with the run, seed count and spread.
    *Done:* every number in the thesis text can come from a checked claim.
 3. **Reproducibility package.** `rlab package` bundles the commit, lock file, configs,

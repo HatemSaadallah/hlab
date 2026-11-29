@@ -5,6 +5,7 @@
 
 mod changed_files;
 pub mod claims;
+pub mod claims_export;
 pub mod code_gate;
 mod reopen;
 

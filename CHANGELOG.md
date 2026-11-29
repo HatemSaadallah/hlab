@@ -21,6 +21,10 @@ update notes are taken from the section for that version.
 - **Stall warnings.** A substep queued for a session slot for more than 10 minutes, or
   whose working agent has reported nothing for 20 minutes, says so on its status card,
   with what to do about it.
+- **Claims into the write-up.** `rlab claims export --out claims.tex` writes every claim,
+  checked again, as LaTeX macros: `\assayclaim{card}{claim}` prints the value (with the
+  decimals its tolerance warrants) and `\assayrun{card}{claim}` its run; a claim that no
+  longer holds prints "??". `--format json` gives the same as data.
 - **Run fingerprints.** When Assay first sees a run finished, it records a keyed hash of
   the files the run wrote. A claim citing a run whose metrics, log or exit code changed
   afterwards is refused, the Runs tab flags the run, and only the researcher can accept
