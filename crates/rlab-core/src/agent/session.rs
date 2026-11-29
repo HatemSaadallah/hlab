@@ -28,6 +28,7 @@ const RLAB_TOOLS: [&str; 10] = [
     "mcp__rlab__substep_details",
     "mcp__rlab__commit_and_push",
 ];
+use crate::skills::SessionSkills;
 use crate::types::{AgentBackend, Billing, Effort, Model, PermissionMode};
 
 use super::agy::AgySession;
@@ -54,6 +55,8 @@ pub struct SessionConfig {
     pub backend: Billing,
     pub mcp_servers: BTreeMap<String, Value>,
     pub system_prompt: String,
+    /// The skills this agent's role gets (see [`crate::skills`]).
+    pub skills: SessionSkills,
 }
 
 impl SessionConfig {
@@ -105,6 +108,7 @@ impl SessionConfig {
         if let Billing::Api { key_command } = &self.backend {
             settings["apiKeyHelper"] = json!(key_command);
         }
+        args.extend(self.skills.claude_args(&mut settings));
         args.extend(["--settings".to_string(), settings.to_string()]);
         args
     }

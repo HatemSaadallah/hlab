@@ -11,6 +11,7 @@ use super::agent::{AgentChoices, AgentForm, agent_choices};
 use super::checker::{CheckerView, checker_view};
 use super::files::{SettingsFile, settings_file};
 use super::mcp::{McpView, mcp_view};
+use super::skills::{SkillsView, skills_view};
 use super::{Places, prefs};
 use crate::commands::status::facts::workspace_claude_usage;
 use crate::engine::Engine;
@@ -54,6 +55,8 @@ pub struct SettingsView {
     pub project: Option<ProjectView>,
     pub agent: AgentView,
     pub checker: Option<CheckerView>,
+    /// `None` when the open folder is not a research project.
+    pub skills: Option<SkillsView>,
     pub mcp: McpView,
     pub targets: TargetsView,
     /// Files that could not be read, in the researcher's words.
@@ -131,11 +134,16 @@ pub fn settings_view(places: &Places) -> SettingsView {
     let agent = agent_view(places, &mut problems);
     let mcp = mcp_view(places, &mut Vec::new());
     let checker = places.project.as_deref().map(checker_view);
+    let skills = places
+        .project
+        .as_deref()
+        .map(|root| skills_view(root, &places.skill_homes));
     let targets = targets_view(places, &mut problems);
     SettingsView {
         project,
         agent,
         checker,
+        skills,
         mcp,
         targets,
         problems,

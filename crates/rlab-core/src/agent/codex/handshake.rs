@@ -1,5 +1,6 @@
-//! The handshake: `initialize` → `initialized` → `model/list` → `thread/start` or
-//! `thread/resume`, then the first queued prompt.
+//! The handshake: `initialize` → `initialized` → `skills/extraRoots/set` (when the
+//! role has skills) → `model/list` → `thread/start` or `thread/resume`, then the first
+//! queued prompt.
 
 use std::io;
 
@@ -22,10 +23,35 @@ impl CodexState {
     }
 
     pub(super) fn after_initialize(&mut self) -> Vec<AgentEvent> {
-        let sent = self
-            .write(requests::initialized_notification())
-            .and_then(|()| self.request(Outgoing::ModelList, requests::model_list_request));
+        if let Err(err) = self.write(requests::initialized_notification()) {
+            return self.handshake_failed(&err.to_string());
+        }
+        // The roots last as long as this app-server, which serves this session alone, so
+        // nothing is written to the researcher's Codex config.
+        let Some(root) = self.config.skills.skills_root() else {
+            return self.list_models();
+        };
+        let sent = self.request(Outgoing::SkillRoots, |id| {
+            requests::skill_roots_request(id, &[root])
+        });
         self.handshake_step(sent)
+    }
+
+    pub(super) fn list_models(&mut self) -> Vec<AgentEvent> {
+        let sent = self.request(Outgoing::ModelList, requests::model_list_request);
+        self.handshake_step(sent)
+    }
+
+    /// The session still starts, and the researcher is told it has no skills.
+    pub(super) fn skill_roots_failed(&mut self, reason: &str) -> Vec<AgentEvent> {
+        let mut events = vec![AgentEvent::Notice {
+            text: format!(
+                "Codex could not load this agent's skills ({reason}), so it works without them."
+            ),
+            error: true,
+        }];
+        events.extend(self.list_models());
+        events
     }
 
     /// Check the wanted model against what this account offers before starting.

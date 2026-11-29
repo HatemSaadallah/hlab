@@ -180,7 +180,9 @@ fn other(tool: &str, summary: &str) -> Item {
         "TodoWrite" => quiet("Updated its to-do list".into()),
         "Skill" => {
             let skill = json_field(summary, "skill").unwrap_or_else(|| summary.to_string());
-            quiet(format!("Used the {skill} skill"))
+            // Skills rlab gives a session come from its own plugin, as `rlab:<skill>`.
+            let name = skill.rsplit(':').next().unwrap_or(&skill);
+            quiet(format!("Used the {name} skill"))
         }
         "Grep" | "Glob" => Item::new(
             Class::Other,

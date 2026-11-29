@@ -1,5 +1,5 @@
-//! The Settings dialog (§22): agent, core checker, Claude MCP, project, compute targets
-//! and appearance, plus the accounts rows (§23) and the appearance file (§24).
+//! The Settings dialog (§22): agent, core checker, skills, Claude MCP, project, compute
+//! targets and appearance, plus the accounts rows (§23) and the appearance file (§24).
 //!
 //! The dialog loads one [`view::SettingsView`] when it opens and keeps the researcher's
 //! edits on the screen; each save writes one file and the screen loads the view again.
@@ -14,6 +14,7 @@ mod choices;
 pub mod files;
 pub mod mcp;
 mod prefs;
+pub mod skills;
 pub mod view;
 
 use std::path::PathBuf;
@@ -32,6 +33,8 @@ pub struct Places {
     /// `~/.config/rlab/targets.toml`.
     pub personal_targets: Option<PathBuf>,
     pub selected_card: Option<String>,
+    /// Where Claude Code and AGY keep installed skills.
+    pub skill_homes: rlab_core::skills::SkillHomes,
 }
 
 impl Places {
@@ -41,6 +44,7 @@ impl Places {
             prefs: rlab_core::project::settings::prefs_path(),
             personal_targets: rlab_core::runs::targets::targets_path(),
             selected_card,
+            skill_homes: rlab_core::skills::SkillHomes::from_env(),
         }
     }
 
@@ -103,6 +107,10 @@ pub mod testing {
                 prefs: Some(personal.join("agent.json")),
                 personal_targets: Some(personal.join("targets.toml")),
                 selected_card: Some("e0001-data".into()),
+                skill_homes: rlab_core::skills::SkillHomes {
+                    claude: Some(dir.path().join("home/.claude")),
+                    agy: Some(dir.path().join("home/.gemini/config")),
+                },
             };
             Fixture { dir, places }
         }

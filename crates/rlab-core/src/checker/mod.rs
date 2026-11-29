@@ -7,6 +7,7 @@
 
 pub mod backends;
 pub mod config;
+pub mod skill_flags;
 pub mod verdict;
 
 use std::collections::BTreeMap;
@@ -26,6 +27,15 @@ use verdict::{CheckRecord, CheckerResult};
 const REVIEW_GATE: Gate = Gate::G4;
 
 pub fn run_check(root: &Path, card_id: &str) -> Result<CheckRecord> {
+    run_check_with(root, card_id, &crate::skills::SkillHomes::from_env())
+}
+
+/// [`run_check`], finding the Checker role's skills under `homes`.
+pub fn run_check_with(
+    root: &Path,
+    card_id: &str,
+    homes: &crate::skills::SkillHomes,
+) -> Result<CheckRecord> {
     let project = Project::load(root)?;
     let card = project
         .card(card_id)
@@ -46,9 +56,10 @@ pub fn run_check(root: &Path, card_id: &str) -> Result<CheckRecord> {
         .join(card_id)
         .join(format!("{number:03}"));
     let files = backends::CheckFiles::write(&work_dir, &prompt)?;
+    let skills = skill_flags::checker_skills(root, &checks, homes)?;
     let mut results = Vec::new();
     for (name, config) in checks.selected()? {
-        let verdict = backends::run(&name, &config, root, card_id, &files)?;
+        let verdict = backends::run(&name, &config, root, card_id, &files, &skills)?;
         results.push(CheckerResult {
             checker: name,
             passed: verdict.passed(),

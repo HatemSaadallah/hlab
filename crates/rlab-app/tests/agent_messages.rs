@@ -51,6 +51,7 @@ fn fixture(cards: &[(&str, &str)]) -> Fixture {
         claude: agent.clone(),
         codex: agent.clone(),
         agy: agent,
+        skill_homes: Default::default(),
     };
     Fixture {
         _dir: dir,

@@ -138,6 +138,7 @@ fn config(
         backend: Billing::Subscription,
         mcp_servers: BTreeMap::new(),
         system_prompt: "contract".into(),
+        skills: Default::default(),
     }
 }
 

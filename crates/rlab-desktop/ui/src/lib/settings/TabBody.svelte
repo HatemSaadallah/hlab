@@ -11,6 +11,7 @@
   import CheckerTab from "./tabs/CheckerTab.svelte";
   import McpTab from "./tabs/McpTab.svelte";
   import ProjectTab from "./tabs/ProjectTab.svelte";
+  import SkillsTab from "./tabs/SkillsTab.svelte";
   import TargetsTab from "./tabs/TargetsTab.svelte";
 
   let { session, tab }: { session: SettingsSession | undefined; tab: SettingsTab } = $props();
@@ -45,6 +46,7 @@
   {/if}
   {#if tab === "agent"}<AgentTab {session} {view} />
   {:else if tab === "checker"}<CheckerTab {session} {view} />
+  {:else if tab === "skills"}<SkillsTab {session} {view} />
   {:else if tab === "mcp"}<McpTab {session} {view} />
   {:else if tab === "project"}<ProjectTab {session} {view} />
   {:else}<TargetsTab {session} {view} />{/if}

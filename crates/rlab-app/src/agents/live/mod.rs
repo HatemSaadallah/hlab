@@ -12,17 +12,19 @@ use rlab_core::project::card::Card;
 use rlab_core::project::plan;
 use rlab_core::project::playbook::Playbook;
 use rlab_core::project::trace::{self, TraceEvent, TraceKind};
-use rlab_core::types::{AgentBackend, PermissionMode};
+use rlab_core::types::{AgentBackend, PermissionMode, SkillRole};
 use serde_json::Value;
 
 mod choice;
 mod events;
 mod session_control;
+mod start;
 
 pub use choice::{
     AgentBinaries, SessionChoice, SwitchReason, handoff_message, handoff_message_with_trace,
 };
 pub use session_control::Deferred;
+use start::{Start, start_notices};
 
 pub const ASK_TOOL: &str = rlab_core::agent::session::ASK_USER_TOOL;
 pub const COMPLETE_TOOL: &str = "mcp__rlab__complete_step";
@@ -133,6 +135,11 @@ impl LiveSession {
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
         let planning = plan::is_planner(card);
+        let role = if planning {
+            SkillRole::Planner
+        } else {
+            SkillRole::Substeps
+        };
         let (permission, prompt) = if plan::revision::is_revision_planner(card) {
             // The planner reads where every substep stands when it starts, so a restart
             // sees work that finished in the meantime.
@@ -147,7 +154,13 @@ impl LiveSession {
         } else {
             (choice.permission_mode, prompt::render(card, playbook))
         };
-        Self::start_session(root, &card.meta.id, permission, prompt, choice, wake)
+        let start = Start {
+            agent_id: &card.meta.id,
+            role,
+            permission_mode: permission,
+            system_prompt: prompt,
+        };
+        Self::start_session(root, start, choice, wake)
     }
 
     /// Start the project lead's session.
@@ -156,19 +169,29 @@ impl LiveSession {
         choice: SessionChoice,
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
-        let permission = choice.permission_mode;
-        let id = rlab_core::agent::LEAD_ID;
-        Self::start_session(root, id, permission, prompt::render_lead(), choice, wake)
+        let start = Start {
+            agent_id: rlab_core::agent::LEAD_ID,
+            role: SkillRole::Lead,
+            permission_mode: choice.permission_mode,
+            system_prompt: prompt::render_lead(),
+        };
+        Self::start_session(root, start, choice, wake)
     }
 
     fn start_session(
         root: &Path,
-        agent_id: &str,
-        permission_mode: PermissionMode,
-        system_prompt: String,
+        start: Start,
         choice: SessionChoice,
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
+        let Start {
+            agent_id,
+            role,
+            permission_mode,
+            system_prompt,
+        } = start;
+        let skills = rlab_core::skills::prepare(root, role, &choice.binaries.skill_homes)
+            .map_err(|err| format!("Cannot give the agent its skills: {err}"))?;
         let (session_id, codex_thread_id, agy_session_id, resume) = match choice.agent_backend {
             AgentBackend::Claude => {
                 match registry::claude_session(root, agent_id).map_err(|err| err.to_string())? {
@@ -208,6 +231,7 @@ impl LiveSession {
             backend: choice.backend,
             mcp_servers: choice.mcp_servers,
             system_prompt,
+            skills,
         };
         let session = AgentSession::spawn(&config, wake)
             .map_err(|err| format!("cannot start {}: {err}", choice.agent_backend.as_str()))?;
@@ -217,14 +241,12 @@ impl LiveSession {
         } else {
             format!("Started a new {label} session for this card.")
         };
+        let chat = start_notices(note, &config.skills);
         Ok(LiveSession {
             card_id: agent_id.to_string(),
             config,
             session: Some(session),
-            chat: vec![ChatItem::Notice {
-                text: note,
-                error: false,
-            }],
+            chat,
             pending: VecDeque::new(),
             busy_since: None,
             running_model: None,

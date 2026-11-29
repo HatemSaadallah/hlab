@@ -1,10 +1,11 @@
 // Fake settings, accounts and appearance commands. A test can pick a scenario before the
 // page loads: `window.__settingsScenario = { noProject: true, locked: true, noUsage: true,
 // brokenPersonal: true }`.
-import type { AccountRow, AgentForm, CheckerForm, RunsOn, SettingsView, TomlProblem } from "$lib/ipc/bindings";
+import type { AccountRow, AgentForm, CheckerForm, RunsOn, SettingsView, SkillsForm, TomlProblem } from "$lib/ipc/bindings";
 import { changed } from "../changed";
 import type { Handler } from "../install";
 import { appearanceHandlers } from "./settings/appearance";
+import { installSuperpowers, saveSkills, skillsView } from "./settings/skills";
 
 type Scenario = { noProject?: boolean; locked?: boolean; noUsage?: boolean; brokenPersonal?: boolean };
 const scenario = (): Scenario => (globalThis as { __settingsScenario?: Scenario }).__settingsScenario ?? {};
@@ -85,6 +86,7 @@ function view(): SettingsView {
       programs: [choice("codex" as const, "Codex CLI", "A second opinion from a different model family."), choice("claude" as const, "Claude Code", "Claude Code reviews the work in a fresh session."), choice("agy" as const, "AGY CLI", "Antigravity CLI reviews the work."), choice("command" as const, "Custom command", "Your own script, set up in .rlab/rlab.toml.")],
       problem: null,
     },
+    skills: noProject ? null : skillsView(),
     mcp: { text: state.mcp, preview: preview(JSON.parse(state.mcp) as Record<string, unknown>), card: "r0010-smoke-run-and-vram-time", locked: personalProblem },
     targets: {
       project: noProject ? null : { path: `${root}/research/targets.toml`, text: state.projectTargets, exists: true },
@@ -171,6 +173,11 @@ export const handlers: Record<string, Handler> = {
       command: "Custom command",
     };
     return saved(`Saved ${labels[next.program]} as the core checker.`);
+  },
+  settings_save_skills: ({ form }) => saved(saveSkills(form as SkillsForm)),
+  settings_install_superpowers: async () => {
+    await wait(900);
+    return saved(installSuperpowers());
   },
   settings_check_mcp: ({ text }) => {
     const problem = mcpProblem(text as string);

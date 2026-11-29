@@ -257,7 +257,12 @@ mod tests {
     #[test]
     fn a_host_that_reads_as_an_ssh_option_is_refused() {
         let option = "[targets.hpc]\nkind = \"ssh\"\nhost = \"-oProxyCommand=touch /tmp/x\"\n";
-        assert!(parse_file(option).unwrap_err().to_string().contains("leading `-`"));
+        assert!(
+            parse_file(option)
+                .unwrap_err()
+                .to_string()
+                .contains("leading `-`")
+        );
         let spaced = "[targets.hpc]\nkind = \"ssh\"\nhost = \"me@box -oProxyCommand=x\"\n";
         assert!(parse_file(spaced).is_err());
         assert!(parse_file("[targets.hpc]\nkind = \"ssh\"\nhost = \"me@box-2.lab\"\n").is_ok());
