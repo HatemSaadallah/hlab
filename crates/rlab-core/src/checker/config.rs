@@ -4,6 +4,7 @@
 //! [check]
 //! checkers = ["codex"]      # which checkers review a card
 //! policy = "all"            # all | any | majority must pass
+//! plan_review = true        # a full run needs its plan reviewed first
 //!
 //! [checkers.codex]
 //! backend = "codex"         # codex | claude | command
@@ -97,6 +98,10 @@ pub struct CheckSettings {
     pub checkers: Vec<String>,
     #[serde(default)]
     pub policy: CheckPolicy,
+    /// Whether a full run needs a review of its plan first (see
+    /// [`super::plan_review`]).
+    #[serde(default)]
+    pub plan_review: bool,
 }
 
 fn checks_on() -> bool {
@@ -109,6 +114,7 @@ impl Default for CheckSettings {
             enabled: true,
             checkers: Vec::new(),
             policy: CheckPolicy::default(),
+            plan_review: false,
         }
     }
 }

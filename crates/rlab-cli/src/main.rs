@@ -6,6 +6,7 @@ mod hub;
 mod mcp;
 mod mcp_lead;
 mod research;
+mod review;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -29,6 +30,12 @@ enum Command {
     Check {
         card: String,
         #[arg(long, default_value = ".")]
+        project: PathBuf,
+    },
+    /// Have the checker review a card's plan before its full run (a few minutes).
+    ReviewPlan {
+        card: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
         project: PathBuf,
     },
     /// Set up a research project here: Python package, research/ folders, rules skill.
@@ -211,6 +218,32 @@ enum ClaimsAction {
         #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
         project: PathBuf,
     },
+    /// Sign a claim off for the write-up (the researcher only).
+    Sign {
+        card: String,
+        claim: String,
+        /// What you checked.
+        #[arg(long)]
+        note: Option<String>,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Take back a sign-off.
+    Withdraw {
+        card: String,
+        claim: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
+    /// Have another analyst compute a card's claims independently from its runs.
+    SecondOpinion {
+        card: String,
+        /// A checker from rlab.toml; the first configured one if left out.
+        #[arg(long)]
+        analyst: Option<String>,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -383,6 +416,34 @@ fn main() -> ExitCode {
                     project,
                 },
         } => actions::report(research::export_claims(&project, &format, out.as_deref())),
+        Command::Claims {
+            action:
+                ClaimsAction::Sign {
+                    card,
+                    claim,
+                    note,
+                    project,
+                },
+        } => actions::report(review::sign(&project, &card, &claim, note.as_deref())),
+        Command::Claims {
+            action:
+                ClaimsAction::Withdraw {
+                    card,
+                    claim,
+                    project,
+                },
+        } => actions::report(review::withdraw(&project, &card, &claim)),
+        Command::Claims {
+            action:
+                ClaimsAction::SecondOpinion {
+                    card,
+                    analyst,
+                    project,
+                },
+        } => actions::report(review::second_opinion(&project, &card, analyst.as_deref())),
+        Command::ReviewPlan { card, project } => {
+            actions::report(review::review_plan(&project, &card))
+        }
         Command::Data { action } => actions::report(match action {
             DataAction::Hash { files } => research::data_hash(&files),
             DataAction::SplitCheck { files } => research::split_check(&files),

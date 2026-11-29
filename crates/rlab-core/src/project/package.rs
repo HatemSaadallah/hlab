@@ -135,15 +135,21 @@ pub fn report(
                 .all(|run| !run.fingerprint.starts_with("CHANGED")),
         ),
         ("Hardware is recorded for the runs", !gpus.is_empty()),
+        (
+            "Every claim was signed off by the researcher",
+            claims.iter().all(|claim| claim.signed),
+        ),
     ];
     for (check, ok) in checks {
         let _ = writeln!(text, "- [{}] {check}", if ok { "x" } else { " " });
     }
 
-    text.push_str("\n## Claims\n\n| Card | Claim | Metric | Value | Run | State |\n|---|---|---|---|---|---|\n");
+    text.push_str("\n## Claims\n\n| Card | Claim | Metric | Value | Run | Tried | State |\n|---|---|---|---|---|---|---|\n");
     for claim in claims {
-        let state = if claim.holds {
-            "holds".to_string()
+        let state = if claim.holds && claim.signed {
+            "holds, signed off".to_string()
+        } else if claim.holds {
+            "holds, not signed off".to_string()
         } else {
             format!(
                 "does not hold: {}",
@@ -152,13 +158,14 @@ pub fn report(
         };
         let _ = writeln!(
             text,
-            "| {} | {} | {} ({}) | {} | {} | {state} |",
+            "| {} | {} | {} ({}) | {} | {} | {} | {state} |",
             claim.card,
             claim.claim,
             claim.metric,
             claim.agg,
             claims_export::formatted(claim.value, claim.tol),
-            claim.run.as_deref().unwrap_or("latest")
+            claim.run.as_deref().unwrap_or("latest"),
+            claim.tried.describe()
         );
     }
     text.push_str("\n## Runs\n\n| Card | Run | Ran on | Ended | Code | Fingerprint |\n|---|---|---|---|---|---|\n");
@@ -292,6 +299,8 @@ mod tests {
             run: Some("r1".to_string()),
             holds,
             problem: (!holds).then(|| "changed".to_string()),
+            tried: Default::default(),
+            signed: holds,
         }
     }
 
@@ -321,7 +330,7 @@ mod tests {
             "{good}"
         );
         assert!(
-            good.contains("| e0001 | best | acc (max) | 0.83 | r1 | holds |"),
+            good.contains("| e0001 | best | acc (max) | 0.83 | r1 | 0 configurations, 0 runs | holds, signed off |"),
             "{good}"
         );
         let bad = report(
@@ -331,6 +340,10 @@ mod tests {
             &[claim(false)],
             &[],
             false,
+        );
+        assert!(
+            bad.contains("- [ ] Every claim was signed off by the researcher"),
+            "{bad}"
         );
         assert!(
             bad.contains("- [ ] No run's outputs changed after it ended"),

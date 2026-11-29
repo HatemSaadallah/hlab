@@ -88,6 +88,9 @@ pub fn start_on(
     }
     let runner = runner_on(target_name, target)?;
     super::budget::check(root, card_id)?;
+    if kind == RunKind::Full {
+        crate::checker::plan_review::gate(root, card_id)?;
+    }
     let mut run = RunRecord {
         run: record::next_id(root, card_id)?,
         card: card_id.to_string(),

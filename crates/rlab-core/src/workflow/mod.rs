@@ -8,6 +8,7 @@ pub mod claims;
 pub mod claims_export;
 pub mod code_gate;
 mod reopen;
+pub mod signoff;
 
 pub use changed_files::record_changed_files;
 pub use reopen::{Reopened, reopen, rerun_out_of_date};

@@ -8,6 +8,7 @@ packs = ["my-rules", "python-strict", "ml-experiment-hygiene", "research-honesty
 [check]
 checkers = ["codex"]
 policy = "all"            # all | any | majority
+plan_review = true        # a full run needs its plan reviewed by the checker first
 
 [checkers.codex]
 backend = "codex"         # codex | claude | command

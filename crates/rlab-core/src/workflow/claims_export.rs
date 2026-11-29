@@ -2,17 +2,22 @@
 //! still holds, as LaTeX macros or JSON. A thesis or paper then takes each number from a
 //! checked claim instead of a copy that can drift from its run.
 //!
-//! In LaTeX, `\input{claims.tex}` once, then `\assayclaim{<card>}{<claim>}` prints the value
-//! and `\assayrun{<card>}{<claim>}` the run it comes from. A claim that no longer holds
-//! prints a bold "??" and a comment in the file says why.
+//! In LaTeX, `\input{claims.tex}` once, then `\assayclaim{<card>}{<claim>}` prints the value,
+//! `\assayrun{<card>}{<claim>}` the run it comes from and `\assaytried{<card>}{<claim>}` how
+//! many configurations and runs its card tried (the forking paths behind it). A claim that
+//! no longer holds prints a bold "??" and a comment in the file says why; one the researcher
+//! has not signed off goes through `\assayunsigned`, which marks it until redefined.
 
 use std::path::Path;
 
 use serde::Serialize;
 
 use super::claims::{self, Claim};
+use super::signoff;
 use crate::error::Result;
 use crate::project::Project;
+use crate::runs::record;
+use crate::types::{RunKind, RunState};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ExportedClaim {
@@ -28,23 +33,78 @@ pub struct ExportedClaim {
     pub holds: bool,
     /// Why it does not hold.
     pub problem: Option<String>,
+    /// What the card tried before this claim: every full run counts, failed ones too.
+    pub tried: Tried,
+    /// The researcher signed it off, as it stands now.
+    pub signed: bool,
 }
 
-/// Every claim in the project, checked again now.
+/// The forking paths behind a card's claims: distinct configurations and full runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Tried {
+    pub configs: usize,
+    pub runs: usize,
+    pub failed: usize,
+}
+
+impl Tried {
+    pub fn of(root: &Path, card_id: &str) -> Tried {
+        let runs: Vec<_> = record::list(root, card_id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|run| run.kind == RunKind::Full)
+            .collect();
+        let configs: std::collections::BTreeSet<_> =
+            runs.iter().map(|run| run.config_hash.clone()).collect();
+        let failed = runs
+            .iter()
+            .filter(|run| matches!(run.local_state(root), RunState::Finished(code) if code != 0))
+            .count();
+        Tried {
+            configs: configs.len(),
+            runs: runs.len(),
+            failed,
+        }
+    }
+
+    /// "3 configurations, 9 runs (2 failed)".
+    pub fn describe(&self) -> String {
+        let plural = |count: usize, word: &str| {
+            format!("{count} {word}{}", if count == 1 { "" } else { "s" })
+        };
+        let failed = if self.failed > 0 {
+            format!(" ({} failed)", self.failed)
+        } else {
+            String::new()
+        };
+        format!(
+            "{}, {}{failed}",
+            plural(self.configs, "configuration"),
+            plural(self.runs, "run")
+        )
+    }
+}
+
+/// Every claim in the project, checked again now, with its sign-off.
 pub fn collect(root: &Path, project: &Project) -> Result<Vec<ExportedClaim>> {
+    collect_with(root, project, &crate::runs::fingerprint::personal_key()?)
+}
+
+/// [`collect`], checking sign-offs against `key`.
+pub fn collect_with(root: &Path, project: &Project, key: &[u8]) -> Result<Vec<ExportedClaim>> {
+    let signoffs = signoff::load(root)?;
     let mut exported = Vec::new();
     for card in &project.cards {
         let Some(found) = claims::read_claims(root, &card.meta.id)? else {
             continue;
         };
+        let tried = Tried::of(root, &card.meta.id);
         for claim in found {
             let problem = claims::verify(root, &card.meta.id, &claim)?;
-            exported.push(exported_claim(
-                &card.meta.id,
-                &card.meta.title,
-                claim,
-                problem,
-            ));
+            let mut claim = exported_claim(&card.meta.id, &card.meta.title, claim, problem);
+            claim.tried = tried;
+            claim.signed = signoff::is_signed(&signoffs, &claim, key);
+            exported.push(claim);
         }
     }
     Ok(exported)
@@ -62,6 +122,8 @@ fn exported_claim(card: &str, title: &str, claim: Claim, problem: Option<String>
         holds: problem.is_none(),
         problem,
         claim: claim.id,
+        tried: Tried::default(),
+        signed: false,
     }
 }
 
@@ -108,10 +170,19 @@ pub fn tex(claims: &[ExportedClaim]) -> String {
                 )
             }
         ));
-        let value = if claim.holds {
-            formatted(claim.value, claim.tol)
-        } else {
-            "\\textbf{??}".to_string()
+        lines.push(format!(
+            "% Tried: {}; {}",
+            claim.tried.describe(),
+            if claim.signed {
+                "signed off"
+            } else {
+                "not signed off yet"
+            }
+        ));
+        let value = match (claim.holds, claim.signed) {
+            (false, _) => "\\textbf{??}".to_string(),
+            (true, true) => formatted(claim.value, claim.tol),
+            (true, false) => format!("\\assayunsigned{{{}}}", formatted(claim.value, claim.tol)),
         };
         lines.push(format!("\\@namedef{{assay@{key}}}{{{value}}}"));
         let run = claim
@@ -119,9 +190,19 @@ pub fn tex(claims: &[ExportedClaim]) -> String {
             .as_deref()
             .map_or_else(|| "latest run".to_string(), tex_safe);
         lines.push(format!("\\@namedef{{assay@run@{key}}}{{{run}}}"));
+        lines.push(format!(
+            "\\@namedef{{assay@tried@{key}}}{{{}}}",
+            claim.tried.describe()
+        ));
     }
     lines.push("\\newcommand{\\assayclaim}[2]{\\@ifundefined{assay@#1/#2}{\\textbf{??}}{\\@nameuse{assay@#1/#2}}}".to_string());
     lines.push("\\newcommand{\\assayrun}[2]{\\@ifundefined{assay@run@#1/#2}{\\textbf{??}}{\\@nameuse{assay@run@#1/#2}}}".to_string());
+    lines.push("\\newcommand{\\assaytried}[2]{\\@ifundefined{assay@tried@#1/#2}{\\textbf{??}}{\\@nameuse{assay@tried@#1/#2}}}".to_string());
+    lines.push(
+        "% A value the researcher has not signed off; redefine to change how it looks.".to_string(),
+    );
+    lines
+        .push("\\providecommand{\\assayunsigned}[1]{#1\\textsuperscript{\\,unsigned}}".to_string());
     lines.push("\\makeatother".to_string());
     lines.join("\n") + "\n"
 }
@@ -146,6 +227,12 @@ mod tests {
             run: Some("r5".to_string()),
             holds,
             problem: (!holds).then(|| "run r5's metrics.jsonl changed".to_string()),
+            tried: Tried {
+                configs: 3,
+                runs: 9,
+                failed: 2,
+            },
+            signed: true,
         }
     }
 
@@ -185,5 +272,34 @@ mod tests {
             text.contains("DOES NOT HOLD: run r5's metrics.jsonl changed"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn an_unsigned_claim_is_marked_in_the_write_up() {
+        let mut unsigned = claim(true);
+        unsigned.signed = false;
+        let text = tex(&[unsigned]);
+        assert!(
+            text.contains("\\@namedef{assay@r0011-toy/c1}{\\assayunsigned{0.912}}"),
+            "{text}"
+        );
+        assert!(text.contains("\\providecommand{\\assayunsigned}"), "{text}");
+    }
+
+    #[test]
+    fn the_forking_paths_behind_a_claim_are_printed() {
+        let text = tex(&[claim(true)]);
+        assert!(
+            text.contains(
+                "\\@namedef{assay@tried@r0011-toy/c1}{3 configurations, 9 runs (2 failed)}"
+            ),
+            "{text}"
+        );
+        let one = Tried {
+            configs: 1,
+            runs: 1,
+            failed: 0,
+        };
+        assert_eq!(one.describe(), "1 configuration, 1 run");
     }
 }

@@ -24,6 +24,16 @@ pub struct CheckFiles {
 
 impl CheckFiles {
     pub fn write(dir: &Path, prompt: &str) -> Result<CheckFiles> {
+        CheckFiles::write_with(dir, prompt, &schema())
+    }
+
+    /// The prompt and a schema other than the verdict's, for reviews that answer
+    /// something else (a second analysis).
+    pub fn write_with(
+        dir: &Path,
+        prompt: &str,
+        answer_schema: &serde_json::Value,
+    ) -> Result<CheckFiles> {
         crate::util::fs::create_dir_all(dir)?;
         let files = CheckFiles {
             dir: dir.to_path_buf(),
@@ -31,7 +41,7 @@ impl CheckFiles {
             schema: dir.join("verdict.schema.json"),
         };
         crate::util::fs::write_atomic(&files.prompt, prompt)?;
-        crate::util::fs::write_atomic(&files.schema, schema().to_string())?;
+        crate::util::fs::write_atomic(&files.schema, answer_schema.to_string())?;
         Ok(files)
     }
 }
@@ -249,6 +259,22 @@ pub fn run(
     files: &CheckFiles,
     skills: &SessionSkills,
 ) -> Result<Verdict> {
+    let answer = run_answer(name, config, root, card_id, files, skills)?;
+    serde_json::from_str(answer.trim()).map_err(|err| Error::Checker {
+        name: name.to_string(),
+        reason: format!("verdict is not valid JSON: {err}"),
+    })
+}
+
+/// Run one checker read-only to its answer, whatever schema `files` holds.
+pub fn run_answer(
+    name: &str,
+    config: &CheckerConfig,
+    root: &Path,
+    card_id: &str,
+    files: &CheckFiles,
+    skills: &SessionSkills,
+) -> Result<String> {
     let failed = |reason: String| Error::Checker {
         name: name.to_string(),
         reason,
@@ -266,9 +292,7 @@ pub fn run(
     let mut command = checker.command(&job).map_err(failed)?;
     let timeout = Duration::from_secs(config.timeout_min * 60);
     let stdout = run_with_timeout(&mut command, timeout).map_err(failed)?;
-    let answer = checker.answer(&job, stdout).map_err(failed)?;
-    serde_json::from_str(answer.trim())
-        .map_err(|err| failed(format!("verdict is not valid JSON: {err}")))
+    checker.answer(&job, stdout).map_err(failed)
 }
 
 /// Run to completion with stdin closed (Codex waits on stdin otherwise) and return

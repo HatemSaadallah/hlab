@@ -46,6 +46,26 @@ from published findings on research agents, and from profiling the app.
    reproducibility checklist (REFORMS / NeurIPS items the records can answer).
    *Done:* one archive answers "how was this number produced".
 
+## G. From the research on research agents
+
+Benchmarks (EXP-Bench, ResearchGym, PaperBench) find end-to-end autonomous research
+rarely succeeds; human-guided work does better, automated reviewers overrate quality and
+miss flawed experiments, agents can search thousands of analyses (p-hacking at scale),
+results depend on which model did the analysis, and long studies need inspectable,
+branchable records. Assay's answers:
+
+1. **Review the plan before the first full run.** The checker reads an experiment's
+   config, run script, hypothesis, budget, target and hardware (and the smoke run's
+   timing) before compute is spent; a full run needs a passing plan review for the
+   current config.
+2. **Forking-paths ledger and sign-off.** Each claim says how many distinct
+   configurations and runs its card tried; a claim reaches the write-up only after the
+   researcher signs it off.
+3. **Second analyst.** Another backend recomputes a card's claims from the same run
+   outputs; disagreements are shown, measuring how much a result depends on the model.
+4. **Hypothesis ledger.** One view from hypothesis to experiments, evidence, claims and
+   verdict (design in Figma first).
+
 ## C. Compute
 
 1. ~~Hugging Face Jobs as a target~~ (done; the cost question appears as the agent's question rather than a separate dialog) (designed in Figma): storage-bucket sync, jobs per

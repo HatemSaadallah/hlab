@@ -7,6 +7,8 @@
 
 pub mod backends;
 pub mod config;
+pub mod plan_review;
+pub mod second_analyst;
 pub mod skill_flags;
 pub mod verdict;
 
@@ -223,13 +225,27 @@ fn runs_listing(root: &Path, card_id: &str) -> String {
                 .config_hash
                 .as_deref()
                 .map_or("?", |hash| &hash[..12.min(hash.len())]);
+            let took = took_minutes(root, run)
+                .map(|minutes| format!(", took {minutes} min"))
+                .unwrap_or_default();
             format!(
-                "- {} {:?} on {}: {state}, config {config}",
+                "- {} {:?} on {}: {state}{took}, config {config}",
                 run.run, run.kind, run.target
             )
         })
         .collect();
     format!("Runs launched (all of them):\n{}", lines.join("\n"))
+}
+
+/// How long a finished run took, from its start to its exit code being written.
+fn took_minutes(root: &Path, run: &crate::runs::record::RunRecord) -> Option<u64> {
+    let ended = std::fs::metadata(run.dir(root).join("exit_code"))
+        .and_then(|meta| meta.modified())
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_millis() as u64;
+    Some(ended.saturating_sub(run.started_ms) / 60_000)
 }
 
 fn rubric_text(root: &Path, checks: &ProjectChecks) -> String {

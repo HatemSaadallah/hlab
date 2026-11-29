@@ -37,7 +37,7 @@ pub enum Verdict {
     Changed(Vec<String>),
 }
 
-fn hmac(key: &[u8], message: &[u8]) -> String {
+pub(crate) fn hmac(key: &[u8], message: &[u8]) -> String {
     const BLOCK: usize = 64;
     let mut block = [0u8; BLOCK];
     if key.len() > BLOCK {
@@ -175,7 +175,12 @@ pub fn reseal(root: &Path, run: &RunRecord) -> Result<()> {
 }
 
 pub fn verify(root: &Path, run: &RunRecord) -> Result<Verdict> {
-    verify_with(root, run, &key_in(&config_dir()?)?)
+    verify_with(root, run, &personal_key()?)
+}
+
+/// The researcher's key, kept in their personal config outside every project.
+pub(crate) fn personal_key() -> Result<Vec<u8>> {
+    key_in(&config_dir()?)
 }
 
 #[cfg(test)]

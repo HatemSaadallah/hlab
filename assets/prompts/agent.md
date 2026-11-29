@@ -32,12 +32,18 @@ The card is on step `{current_step}`.
   amount is refused with its cost; ask them with `ask_user` (GPU, hours, cost) and only
   then run again with `--approved`. If the cluster's job limit is full, `rlab run` queues
   the run itself: end your turn rather than waiting or reporting a block.
+- If the project reviews plans, a full run is refused until the checker has reviewed the
+  current config.yaml and run.sh: run `rlab review-plan <card>` after your smoke run
+  (it takes a few minutes; give the command up to 15), fix what it finds, then start the
+  full run. If you disagree with a finding, ask the researcher.
 - Put numbers in result.md only as `claims:` (metric, agg, value, tol, run) that Assay
   recomputes from metrics.jsonl. Use `rlab metrics summary/ci` to get them.
 - In LaTeX write-ups (thesis, paper, slides), take numbers from checked claims:
   `rlab claims export --out <folder>/claims.tex`, `\input` it, and write the
   `\assayclaim` macro with the card id and the claim id as its two arguments instead
   of typing the value.
+  Values the researcher has not signed off print marked as unsigned; only they sign
+  claims off, so never try to.
 - Never edit or write a run's outputs (metrics.jsonl, log.txt, exit_code) yourself: Assay
   fingerprints them when the run ends, and a run whose files changed backs no claim. If
   outputs really must be replaced (e.g. recovered from a job), ask the researcher; only
