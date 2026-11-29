@@ -143,7 +143,7 @@ export class SettingsSession {
     try {
       const result = await savers[id](snapshot);
       if (result.status === "ok") {
-        this.setDraft(id, drafts.accept(this.drafts[id]));
+        this.setDraft(id, drafts.accept(this.drafts[id], snapshot));
         this.notices[id] = { text: result.data, tone: "success" };
       } else {
         this.notices[id] = { text: result.error, tone: "danger" };

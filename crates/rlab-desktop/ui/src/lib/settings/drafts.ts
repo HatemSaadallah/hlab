@@ -34,9 +34,10 @@ export function rebase<T>(draft: DraftState<T>, fresh: T): DraftState<T> {
   return start(fresh);
 }
 
-/** The edits were written: they are now what the section last saw. */
-export function accept<T>(draft: DraftState<T>): DraftState<T> {
-  return { saved: copy(draft.value), value: draft.value, disk: copy(draft.value) };
+/** `sent` was written: it is now what the section last saw. What was typed while it was
+ *  being saved stays on screen and still counts as an unsaved edit. */
+export function accept<T>(draft: DraftState<T>, sent: T): DraftState<T> {
+  return { saved: copy(sent), value: draft.value, disk: copy(sent) };
 }
 
 /** Drop the edits and show what is on disk. */
