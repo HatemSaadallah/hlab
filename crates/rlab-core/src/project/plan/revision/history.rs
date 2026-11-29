@@ -1,9 +1,9 @@
 //! What approving a revision leaves behind: the old manifest and the change in
 //! `.rlab/workflow-history/`, rule file additions, and decision-log entries.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::diff::RevisionDiff;
 use super::draft::{self, RevisionDraft, RuleChange};
@@ -47,11 +47,7 @@ pub(super) fn archive(
 ) -> Result<()> {
     let dir = layout::workflow_history_dir(root);
     let old = dir.join(format!("{}-r{}.json", before.id, before.revision));
-    let change = dir.join(format!(
-        "{}-r{}-change.json",
-        before.id,
-        before.revision + 1
-    ));
+    let change = change_path(root, &before.id, before.revision + 1);
     transaction.create(&old, &pretty(before, &old)?)?;
     let record = ChangeFile {
         request: planner.body.trim(),
@@ -77,6 +73,32 @@ fn refuse_links(root: &Path, relative: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The change record as read back: only the approved change matters here.
+#[derive(Deserialize)]
+struct StoredChange {
+    change: draft::RevisionProposal,
+}
+
+/// The rule files revision `revision` of workflow `workflow_id` added to, as its change
+/// record in the history names them. Empty when there is no such record.
+pub fn rule_files(root: &Path, workflow_id: &str, revision: u32) -> Result<Vec<String>> {
+    let path = change_path(root, workflow_id, revision);
+    let Some(stored) = crate::util::fs::read_json::<StoredChange>(&path)? else {
+        return Ok(Vec::new());
+    };
+    Ok(stored
+        .change
+        .rules
+        .into_iter()
+        .map(|rule| rule.file)
+        .collect())
+}
+
+/// Where the change that made revision `revision` is kept.
+fn change_path(root: &Path, workflow_id: &str, revision: u32) -> PathBuf {
+    layout::workflow_history_dir(root).join(format!("{workflow_id}-r{revision}-change.json"))
 }
 
 fn pretty(value: &impl Serialize, path: &Path) -> Result<String> {

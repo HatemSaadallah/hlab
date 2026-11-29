@@ -214,3 +214,45 @@ fn approving_redoes_with_the_note_and_the_out_of_date_substep_reruns_after_it_pa
         "after a change to the workflow"
     ));
 }
+
+/// git's output; empty when it fails, as `git log` does before the first commit.
+fn git(root: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn an_approved_revision_is_committed_under_its_name_on_a_following_tick() {
+    let (_folder, mut workspace, _) = project();
+    let root = workspace.root.clone();
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["config", "user.email", "test@example.org"]);
+    git(&root, &["config", "user.name", "Test"]);
+    assert!(workspace.request_revision("Use notebooks"));
+    let planner = workspace.selection.card.clone().unwrap();
+    let draft = revision::propose_revision(&root, &planner, &redo_data()).unwrap();
+    let applied = revision::approve_revision(&root, &planner, &draft).unwrap();
+    workspace.revision_approved(&planner, &applied);
+    let started = std::time::Instant::now();
+    loop {
+        workspace.tick();
+        let subjects = git(&root, &["log", "--format=%s"]);
+        if subjects
+            .lines()
+            .any(|subject| subject == "Approve workflow revision 2")
+        {
+            break;
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "no commit for the revision: {subjects}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let tracked = git(&root, &["ls-files"]);
+    assert!(tracked.contains(".rlab/workflow.json"), "{tracked}");
+}

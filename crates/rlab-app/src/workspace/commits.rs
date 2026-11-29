@@ -1,5 +1,6 @@
-//! Automatic commits, off the workspace thread: substeps that passed their check, and a
-//! catch-up pass for done substeps that were never committed. Committing runs the
+//! Automatic commits, off the workspace thread: substeps that passed their check, rlab's
+//! records right after a workflow revision is approved, and a catch-up pass for done and
+//! dropped substeps that were never committed. Committing runs the
 //! project's git hooks and pushing goes over the network, either of which can take
 //! minutes, so the tick only hands the work to a thread of its own and collects what
 //! happened on a later tick. That thread waits for the app's one git slot, so it never
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use super::Workspace;
 use crate::Waker;
-use crate::autocommit::{self, Failure};
+use crate::autocommit::{self, Failure, Request};
 use crate::git_slot::{GIT, GitSlot, GitWork};
 
 /// How often to look for done substeps that were never committed (one `git status`).
@@ -29,6 +30,8 @@ pub struct CommitReport {
 pub struct Committer {
     /// Substeps whose check passed since the last pass started.
     passed: Vec<String>,
+    /// A workflow revision approved since the last pass started.
+    approved_revision: Option<u32>,
     running: Option<Receiver<CommitReport>>,
     caught_up_at: Option<Instant>,
 }
@@ -37,6 +40,12 @@ impl Committer {
     /// Commit `card` on the next pass: its check passed.
     pub fn check_passed(&mut self, card: &str) {
         self.passed.push(card.to_string());
+    }
+
+    /// Commit rlab's records in the name of `revision` on the next pass, and catch up
+    /// on the substeps it took out: the workflow was just changed.
+    pub fn revision_approved(&mut self, revision: u32) {
+        self.approved_revision = Some(revision);
     }
 
     /// The finished pass's report, if one finished since the last call.
@@ -66,20 +75,25 @@ impl Committer {
         if self.running.is_some() {
             return;
         }
-        let catch_up = self
+        let due = self
             .caught_up_at
             .is_none_or(|at| at.elapsed() >= CATCH_UP_EVERY);
+        let catch_up = due || self.approved_revision.is_some();
         if self.passed.is_empty() && !catch_up {
             return;
         }
         if catch_up {
             self.caught_up_at = Some(Instant::now());
         }
-        let passed = std::mem::take(&mut self.passed);
+        let request = Request {
+            passed: std::mem::take(&mut self.passed),
+            catch_up,
+            approved_revision: self.approved_revision.take(),
+        };
         let (sender, receiver) = mpsc::channel();
         let (root, waker) = (root.to_path_buf(), waker.clone());
         std::thread::spawn(move || {
-            let report = commit_pass(&root, &passed, catch_up, slot);
+            let report = commit_pass(&root, &request, slot);
             // The workspace may have closed meanwhile; then nobody waits for the report.
             let _ = sender.send(report);
             waker();
@@ -90,13 +104,8 @@ impl Committer {
 
 /// Work out what to commit without the slot (most passes find nothing), then commit
 /// holding it.
-fn commit_pass(
-    root: &Path,
-    passed: &[String],
-    catch_up: bool,
-    slot: &'static GitSlot,
-) -> CommitReport {
-    let plan = match autocommit::plan(root, passed, catch_up) {
+fn commit_pass(root: &Path, request: &Request, slot: &'static GitSlot) -> CommitReport {
+    let plan = match autocommit::plan(root, request) {
         Ok(plan) => plan,
         Err(err) => {
             return CommitReport {
@@ -223,7 +232,30 @@ mod tests {
         let report = wait_for_report(&mut committer);
         assert!(report.committed && report.failures.is_empty(), "{report:?}");
         let files = git(root, &["log", "--name-only", "--format="]);
-        assert!(files.contains("notes.md"), "{files}");
+        assert!(files.lines().any(|file| file == "notes.md"), "{files}");
+    }
+
+    #[test]
+    fn an_approved_revision_is_committed_at_once_under_its_name() {
+        static SLOT: GitSlot = GitSlot::new();
+        let (dir, _) = done_project();
+        let root = dir.path();
+        let mut committer = Committer::default();
+        let waker: Waker = Arc::new(|| {});
+        committer.start_if_due(root, &waker, &SLOT);
+        wait_for_report(&mut committer);
+        // The catch-up just ran, so only the approval makes this pass start.
+        committer.revision_approved(2);
+        committer.start_if_due(root, &waker, &SLOT);
+        let report = wait_for_report(&mut committer);
+        assert!(report.committed && report.failures.is_empty(), "{report:?}");
+        let subjects = git(root, &["log", "--format=%s"]);
+        assert!(
+            subjects
+                .lines()
+                .any(|subject| subject == "Approve workflow revision 2"),
+            "{subjects}"
+        );
     }
 
     #[test]
