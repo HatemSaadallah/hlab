@@ -6,6 +6,7 @@ mod commits;
 mod eta;
 pub mod messaging;
 mod nudge;
+mod planning;
 mod reopen;
 mod resume;
 pub mod substep_status;
@@ -24,6 +25,7 @@ use rlab_core::project::flow::{self, FlowNode, NodeState};
 use rlab_core::project::plan::{self, Draft, WorkflowManifest};
 use rlab_core::project::playbook::Playbook;
 use rlab_core::project::trace::TraceEvent;
+use rlab_core::types::Status;
 
 use crate::Waker;
 use crate::agents::{AgentCommand, AgentContext, Agents};
@@ -167,7 +169,8 @@ impl Workspace {
                         let (_, step) = workflow.proposal.substeps().next()?;
                         project.card(workflow.task_of(&step.id)?)
                     })
-                    .or_else(|| project.cards.first())
+                    // A discarded plan is history, not something to look at next.
+                    .or_else(|| project.cards.iter().find(|card| !is_discarded_plan(card)))
                     .map(|card| card.meta.id.clone());
                 self.project = Some(project);
                 self.workflow = workflow;
@@ -233,71 +236,6 @@ impl Workspace {
         };
         if let Some(error) = self.agents.apply(&ctx, card_id, command) {
             self.error = Some(error);
-        }
-    }
-
-    pub fn create_plan(&mut self, prompt: &str) -> bool {
-        match plan::start_planning(&self.root, prompt) {
-            Ok(card) => {
-                self.reload();
-                self.select_card(&card.meta.id);
-                self.command(&card.meta.id, AgentCommand::Start);
-                true
-            }
-            Err(err) => {
-                self.error = Some(err.to_string());
-                false
-            }
-        }
-    }
-
-    /// Approve the plan revision the researcher reviewed. The planner's agent is only
-    /// stopped once approval has succeeded, so a refused approval loses nothing.
-    pub fn approve_plan(&mut self, planner_id: &str, reviewed_revision: &str) {
-        match plan::approve(&self.root, planner_id, reviewed_revision) {
-            Ok(workflow) => {
-                self.agents.discard(planner_id);
-                self.reload();
-                let completed = std::collections::HashSet::new();
-                let first_task = workflow
-                    .ready_substeps(&completed)
-                    .next()
-                    .and_then(|step| workflow.task_of(&step.id))
-                    .map(str::to_string);
-                if let Some(task_id) = first_task {
-                    self.select_card(&task_id);
-                }
-                self.start_ready_workflow_tasks();
-            }
-            Err(err) => self.error = Some(err.to_string()),
-        }
-    }
-
-    /// Throw away the plan being drafted, so a new prompt can be planned.
-    pub fn discard_plan(&mut self, planner_id: &str) {
-        self.agents.discard(planner_id);
-        match plan::discard_planner(&self.root, planner_id) {
-            Ok(()) => {
-                self.selection = Selection::default();
-                self.reload();
-            }
-            Err(err) => self.error = Some(err.to_string()),
-        }
-    }
-
-    /// Stop the running workflow; substeps that have not passed are marked abandoned.
-    pub fn abandon_workflow(&mut self) {
-        let tasks: Vec<String> = self
-            .workflow
-            .iter()
-            .flat_map(|workflow| workflow.tasks.values().cloned())
-            .collect();
-        for task in &tasks {
-            self.agents.discard(task);
-        }
-        match plan::abandon_workflow(&self.root) {
-            Ok(_) => self.reload(),
-            Err(err) => self.error = Some(err.to_string()),
         }
     }
 
@@ -404,4 +342,9 @@ fn worked_on(
         .keys()
         .map(|key| key.rsplit('/').next().unwrap_or(key).to_string())
         .collect()
+}
+
+/// A planner whose plan the researcher threw away. Its card stays for the history.
+pub fn is_discarded_plan(card: &rlab_core::project::card::Card) -> bool {
+    plan::is_planner(card) && card.meta.status == Status::Abandoned
 }

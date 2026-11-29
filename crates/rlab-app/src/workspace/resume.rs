@@ -1,5 +1,5 @@
 //! Picking work up again: agents cut off when rlab closed, and "Resume all agents" for
-//! stopped, snoozed, idle and ready-but-unstarted substeps.
+//! stopped, snoozed, idle and ready-but-unstarted substeps; and "Stop all agents".
 
 use rlab_core::types::{AgentBackend, Status};
 
@@ -96,6 +96,46 @@ impl Workspace {
         outcome.resumed = started.len();
         self.interrupted.settle(&started);
         outcome
+    }
+
+    /// Agents "Stop all agents" would stop: running, or waiting for a session slot.
+    pub fn active_agents(&self) -> usize {
+        let running = self
+            .agents
+            .live
+            .values()
+            .filter(|live| live.running())
+            .count();
+        let queued = self
+            .agents
+            .queue
+            .iter()
+            .filter(|card| {
+                !self
+                    .agents
+                    .live
+                    .get(*card)
+                    .is_some_and(|live| live.running())
+            })
+            .count();
+        running + queued
+    }
+
+    /// Stop every agent, the lead and the planner included, and every agent waiting for
+    /// a slot, so none of them starts once the others free their slots. Each one is held
+    /// until someone starts it. Returns how many were running or waiting.
+    pub fn stop_all_agents(&mut self) -> usize {
+        let stopped = self.active_agents();
+        let mut cards: Vec<String> = self.agents.live.keys().cloned().collect();
+        for queued in &self.agents.queue {
+            if !cards.contains(queued) {
+                cards.push(queued.clone());
+            }
+        }
+        for card in &cards {
+            self.command(card, AgentCommand::Stop);
+        }
+        stopped
     }
 
     /// The cards among `cards` whose agent is now running or waiting for a slot.

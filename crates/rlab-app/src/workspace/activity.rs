@@ -87,15 +87,17 @@ impl Workspace {
             .map_or_else(|| agent.to_string(), |card| card.meta.title.clone())
     }
 
-    /// Whose conversation the project chat holds: the planner while one is selected
-    /// (planning stays its own conversation), otherwise the lead. Substep agents talk in
-    /// their own feed.
+    /// Whose conversation the project chat holds: the planner while one is selected and
+    /// still planning (planning stays its own conversation), otherwise the lead. Substep
+    /// agents talk in their own feed.
     pub fn chat_target(&self) -> String {
         let planner = self.selection.card.as_ref().filter(|card| {
             self.project
                 .as_ref()
                 .and_then(|project| project.card(card))
-                .is_some_and(rlab_core::project::plan::is_planner)
+                .is_some_and(|card| {
+                    rlab_core::project::plan::is_planner(card) && !super::is_discarded_plan(card)
+                })
         });
         planner.cloned().unwrap_or_else(|| LEAD_ID.to_string())
     }
