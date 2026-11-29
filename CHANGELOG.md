@@ -47,6 +47,9 @@ update notes are taken from the section for that version.
   the plan overlay load the first time they open.
 
 ### Fixed
+- An answer to a question whose agent had already ended its turn is no longer lost.
+  Codex lets an agent ask and keep working, and cancels the open question when its turn
+  ends; Assay now records the answer and sends it to the agent as a new message.
 - **Starting a cluster run no longer overwrites the output of runs still going there.**
   Assay copied the project to the cluster including every run folder, so the laptop's
   older copies replaced the log and metrics files of jobs that were running; they kept

@@ -138,6 +138,7 @@ impl LiveSession {
             } => {
                 self.busy_since = None;
                 self.cost_usd += cost_usd;
+                self.leave_pending_open();
                 self.confirm_requested_model(is_error, &text);
                 if is_error {
                     self.limit_hit |= text.to_lowercase().contains("limit");

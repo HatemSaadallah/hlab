@@ -86,6 +86,10 @@ pub struct LiveSession {
     /// Requests waiting for the researcher, oldest first. The agent may ask several
     /// things at once, and each needs its own answer.
     pub pending: VecDeque<PermissionRequest>,
+    /// Pending requests whose turn ended before the researcher answered. Codex cancels
+    /// what is still open when a turn ends (an agent in Codex's code mode can ask and
+    /// keep working), so an answer to one goes to the agent as a new message instead.
+    pub left_open: std::collections::HashSet<String>,
     /// When the current turn started; `None` while the agent waits.
     pub busy_since: Option<std::time::Instant>,
     /// The model the session reported when it connected.
@@ -248,6 +252,7 @@ impl LiveSession {
             session: Some(session),
             chat,
             pending: VecDeque::new(),
+            left_open: std::collections::HashSet::new(),
             busy_since: None,
             running_model: None,
             requested_model: None,
@@ -350,10 +355,25 @@ impl LiveSession {
 
     /// Answer the pending permission request. For `ask_user`, `answer` is the
     /// researcher's answer and goes back to the agent inside the tool input.
+    /// The turn ended: whatever the agent still waits on is no longer awaited by it.
+    pub fn leave_pending_open(&mut self) {
+        let ids: Vec<String> = self
+            .pending
+            .iter()
+            .map(|request| request.request_id.clone())
+            .collect();
+        self.left_open.extend(ids);
+    }
+
     pub fn resolve(&mut self, allow: bool, answer: Option<String>, trace_path: &Path, step: &str) {
         let Some(request) = self.pending.pop_front() else {
             return;
         };
+        if self.left_open.remove(&request.request_id) {
+            self.answer_draft.clear();
+            self.resolve_late(&request, allow, answer, trace_path, step);
+            return;
+        }
         let Some(session) = self.session.as_mut() else {
             return;
         };
@@ -372,28 +392,71 @@ impl LiveSession {
             return;
         }
         if let Some(answer) = answer {
-            let text = request.input["question"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string();
-            self.chat.push(ChatItem::Question {
-                text: text.clone(),
-                answer: answer.clone(),
-            });
-            let logged = rlab_core::project::decisions::by_researcher(
-                &self.config.project,
-                Some(&self.card_id),
-                &format!("Answered “{text}”: {answer}"),
-            );
-            if let Err(err) = logged {
-                self.notice(&format!("Could not write the decision log: {err}"), true);
-            }
-            let event = TraceKind::Question {
-                text,
-                answer: Some(answer),
-            };
-            self.record(trace_path, step, event);
+            self.record_answer(&request, answer, trace_path, step);
         }
+    }
+
+    /// Answer a request whose turn already ended: a question's answer is kept and sent to
+    /// the agent as a new message; anything else no longer has anyone to act on it.
+    fn resolve_late(
+        &mut self,
+        request: &PermissionRequest,
+        allow: bool,
+        answer: Option<String>,
+        trace_path: &Path,
+        step: &str,
+    ) {
+        let Some(answer) = answer.filter(|_| allow) else {
+            self.notice(
+                "The agent's turn had ended before this was answered, so nothing was sent.",
+                false,
+            );
+            return;
+        };
+        let text = self.record_answer(request, answer.clone(), trace_path, step);
+        let message = format!(
+            "Your question to the researcher, “{text}”, was answered after your turn ended. The researcher answered: {answer}\n\nCarry on with that."
+        );
+        self.send_when_free(
+            message,
+            ChatItem::Notice {
+                text: "The agent's turn had ended before you answered, so Assay sent the answer as a new message.".to_string(),
+                error: false,
+            },
+        );
+    }
+
+    /// Keep a question's answer in the chat, the decision log and the trace; returns
+    /// the question.
+    fn record_answer(
+        &mut self,
+        request: &PermissionRequest,
+        answer: String,
+        trace_path: &Path,
+        step: &str,
+    ) -> String {
+        let text = request.input["question"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        self.chat.push(ChatItem::Question {
+            text: text.clone(),
+            answer: answer.clone(),
+        });
+        let logged = rlab_core::project::decisions::by_researcher(
+            &self.config.project,
+            Some(&self.card_id),
+            &format!("Answered “{text}”: {answer}"),
+        );
+        if let Err(err) = logged {
+            self.notice(&format!("Could not write the decision log: {err}"), true);
+        }
+        let event = TraceKind::Question {
+            text: text.clone(),
+            answer: Some(answer),
+        };
+        self.record(trace_path, step, event);
+        text
     }
 
     /// Apply every event the agent produced since the last frame. Returns true when the

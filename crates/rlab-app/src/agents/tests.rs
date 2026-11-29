@@ -516,3 +516,34 @@ fn a_claude_agent_switched_after_its_turn_restarts_when_the_turn_ends() {
     );
     assert!(fx.live("e1").deferred.is_some());
 }
+
+#[test]
+fn an_answer_that_comes_after_the_turn_ended_reaches_the_agent_as_a_message() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 1);
+    fx.start_between_turns("e1");
+    let live = fx.live("e1");
+    live.pending
+        .push_back(rlab_core::agent::protocol::PermissionRequest {
+            request_id: "q1".to_string(),
+            tool_name: "ask_user".to_string(),
+            display_name: "Ask the researcher".to_string(),
+            input: serde_json::json!({ "question": "Which budget?" }),
+        });
+    live.leave_pending_open();
+    let answer = AgentCommand::Resolve {
+        allow: true,
+        answer: Some("Keep the $45 cap".to_string()),
+    };
+    assert_eq!(fx.apply("e1", answer), None);
+    let live = fx.live("e1");
+    assert!(live.pending.is_empty());
+    assert!(
+        live.outbox.is_empty(),
+        "sent at once: the agent is between turns"
+    );
+    let sent = live.chat.iter().any(|item| {
+        matches!(item, ChatItem::Notice { text, .. } if text.contains("sent the answer as a new message"))
+    });
+    assert!(sent, "{:?}", live.chat);
+    assert!(fx.decision_log().contains("Keep the $45 cap"));
+}
