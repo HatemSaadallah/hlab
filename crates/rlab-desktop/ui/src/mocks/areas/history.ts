@@ -172,8 +172,8 @@ const allDecisions: RawDecision[] = [
     author: "agent",
     task: "r0010-smoke-run-and-vram-time",
     taskTitle: "Smoke run and VRAM/time budget",
-    what: "Switched smoke target from `local` to `hpc-nour` after OOM in run `r3`",
-    why: "Nour's HPC keeps epoch time around 11 s with headroom for layer probes.",
+    what: "Switched smoke target from `local` to `hpc-sam` after OOM in run `r3`",
+    why: "Sam's HPC keeps epoch time around 11 s with headroom for layer probes.",
     kind: "decision",
   },
   {

@@ -26,7 +26,7 @@ test("closed VPN blocks ssh, connects on demand, and shows full Slurm detail in 
 
   await vpn.getByRole("button", { name: "Copy command" }).click();
   await expect(detail).toContainText("Copied the VPN command");
-  expect((await outside(page)).copied).toContain("globalprotect connect --portal vpnstudents.unibocconi.it");
+  expect((await outside(page)).copied).toContain("globalprotect connect --portal vpn.example.edu");
 
   await page.screenshot({ path: "e2e/screenshots/compute-vpn-closed.png", animations: "disabled" });
 

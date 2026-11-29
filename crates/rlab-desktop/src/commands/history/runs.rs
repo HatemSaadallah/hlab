@@ -30,7 +30,7 @@ pub struct RunCard {
     /// "Full run", "Smoke run".
     pub kind: String,
     pub target: String,
-    /// The researcher's own name for the connection ("Nour's HPC").
+    /// The researcher's own name for the connection ("Sam's HPC").
     pub target_label: Option<String>,
     /// "Slurm cluster", "This computer", …
     pub target_kind: Option<String>,

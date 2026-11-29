@@ -101,12 +101,12 @@ export function targets(): FakeTarget[] {
     },
     {
       name: "hpc",
-      form: form("hpc", { label: "Hatem", host: "3355029@slogin.hpc.unibocconi.it", workdir: "/home/3355029/rlab", partition: "stud", qos: "stud", gres: "gpu:4g.40gb:1", time: "04:00:00", mem: "32G", cpus: "8", vpn: "global-protect", vpnPortal: "vpnstudents.unibocconi.it", vpnInterface: "gpd0" }),
+      form: form("hpc", { label: "Hatem", host: "3355029@login.hpc.example.edu", workdir: "/home/3355029/rlab", partition: "stud", qos: "stud", gres: "gpu:4g.40gb:1", time: "04:00:00", mem: "32G", cpus: "8", vpn: "global-protect", vpnPortal: "vpn.example.edu", vpnInterface: "gpd0" }),
       read: cluster(1),
     },
     {
       name: "hpc-lab",
-      form: form("hpc-lab", { label: "Lab account", host: "lab@slogin.hpc.unibocconi.it", partition: "stud" }),
+      form: form("hpc-lab", { label: "Lab account", host: "lab@login.hpc.example.edu", partition: "stud" }),
       read: cluster(0),
     },
     {

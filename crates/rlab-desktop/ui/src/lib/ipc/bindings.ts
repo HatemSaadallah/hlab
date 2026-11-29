@@ -1781,7 +1781,7 @@ export type RunCard = {
 	/**  "Full run", "Smoke run". */
 	kind: string,
 	target: string,
-	/**  The researcher's own name for the connection ("Nour's HPC"). */
+	/**  The researcher's own name for the connection ("Sam's HPC"). */
 	targetLabel: string | null,
 	/**  "Slurm cluster", "This computer", … */
 	targetKind: string | null,

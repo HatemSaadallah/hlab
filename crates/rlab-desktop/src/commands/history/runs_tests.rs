@@ -28,7 +28,7 @@ fn save_run(root: &Path, run: &str, target: &str, started_ms: u64) -> RunRecord 
 
 fn project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let targets = "[targets.hpc-nour]\nlabel = \"Nour's HPC\"\nkind = \"slurm\"\nhost = \"hpc\"\n";
+    let targets = "[targets.hpc-sam]\nlabel = \"Sam's HPC\"\nkind = \"slurm\"\nhost = \"hpc\"\n";
     std::fs::create_dir_all(dir.path().join("research")).unwrap();
     std::fs::write(dir.path().join("research/targets.toml"), targets).unwrap();
     dir
@@ -40,13 +40,13 @@ fn runs_are_newest_first_with_their_target_and_state() {
     let root = dir.path();
     let older = save_run(root, "r1", "local", 1_000);
     std::fs::write(older.dir(root).join("exit_code"), "2\n").unwrap();
-    save_run(root, "r2", "hpc-nour", 2_000);
+    save_run(root, "r2", "hpc-sam", 2_000);
     let view = runs_of(root, CARD, "Smoke run").unwrap();
     let ids: Vec<&str> = view.runs.iter().map(|run| run.run.as_str()).collect();
     assert_eq!(ids, vec!["r2", "r1"]);
     let hpc = &view.runs[0];
     assert_eq!(hpc.status, RunStatus::Running);
-    assert_eq!(hpc.target_label.as_deref(), Some("Nour's HPC"));
+    assert_eq!(hpc.target_label.as_deref(), Some("Sam's HPC"));
     assert_eq!(hpc.target_kind.as_deref(), Some("Slurm cluster"));
     assert_eq!(hpc.kind, "Full run");
     assert_eq!(
@@ -65,7 +65,7 @@ fn runs_are_newest_first_with_their_target_and_state() {
 fn a_run_with_metrics_has_tables_and_charts() {
     let dir = project();
     let root = dir.path();
-    let run = save_run(root, "r4", "hpc-nour", 1_000);
+    let run = save_run(root, "r4", "hpc-sam", 1_000);
     let metrics = "{\"step\": 0, \"epoch\": 0, \"lr\": 0.0}\n\
                    {\"step\": 40, \"epoch\": 1, \"lr\": 0.001, \"final/acc_l1\": 0.25, \"final/acc_l2\": 0.5}\n";
     std::fs::write(run.dir(root).join("metrics.jsonl"), metrics).unwrap();
@@ -122,8 +122,8 @@ fn a_run_from_before_its_substep_was_redone_says_its_results_no_longer_count() {
     use rlab_core::project::plan::{ChangeRecord, Proposal};
     let dir = project();
     let root = dir.path();
-    save_run(root, "r1", "hpc-nour", 1_000);
-    let mut newer = save_run(root, "r2", "hpc-nour", 2_000);
+    save_run(root, "r1", "hpc-sam", 1_000);
+    let mut newer = save_run(root, "r2", "hpc-sam", 2_000);
     newer.workflow_revision = 2;
     newer.save(root).unwrap();
     let proposal: Proposal = serde_json::from_value(serde_json::json!({

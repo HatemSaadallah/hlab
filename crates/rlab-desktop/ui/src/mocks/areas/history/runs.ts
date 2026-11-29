@@ -8,8 +8,8 @@ const cell = (text: string, hint: string | null = null) => ({ text, hint });
 export const runR4: RunCard = {
   run: "r4",
   kind: "Full run",
-  target: "hpc-nour",
-  targetLabel: "Nour's HPC",
+  target: "hpc-sam",
+  targetLabel: "Sam's HPC",
   targetKind: "Slurm cluster",
   status: "succeeded",
   statusLabel: "Succeeded",
@@ -131,8 +131,8 @@ export const runR3: RunCard = {
 export const runRunning: RunCard = {
   run: "r1",
   kind: "Full run",
-  target: "hpc-nour",
-  targetLabel: "Nour's HPC",
+  target: "hpc-sam",
+  targetLabel: "Sam's HPC",
   targetKind: "Slurm cluster",
   status: "running",
   statusLabel: "Running",

@@ -6,7 +6,7 @@ use rlab_core::compute::slurm::{self, Snapshot};
 
 use super::catalog::{Catalog, Files};
 
-pub const TARGETS: &str = "[targets.hpc]\nlabel = \"Hatem\"\nkind = \"slurm\"\nhost = \"hatem@hpc.uni.edu\"\nworkdir = \"/home/hatem/rlab\"\npartition = \"stud\"\nqos = \"stud\"\n\n[targets.hpc.vpn]\nclient = \"globalprotect\"\nportal = \"vpn.uni.edu\"\n\n[targets.hpc-lab]\nlabel = \"Lab\"\nkind = \"slurm\"\nhost = \"lab@hpc.uni.edu\"\npartition = \"stud\"\n\n[targets.box]\nkind = \"ssh\"\nhost = \"me@box\"\n";
+pub const TARGETS: &str = "[targets.hpc]\nlabel = \"Hatem\"\nkind = \"slurm\"\nhost = \"hatem@hpc.uni.edu\"\nworkdir = \"/home/researcher/rlab\"\npartition = \"stud\"\nqos = \"stud\"\n\n[targets.hpc.vpn]\nclient = \"globalprotect\"\nportal = \"vpn.uni.edu\"\n\n[targets.hpc-lab]\nlabel = \"Lab\"\nkind = \"slurm\"\nhost = \"lab@hpc.uni.edu\"\npartition = \"stud\"\n\n[targets.box]\nkind = \"ssh\"\nhost = \"me@box\"\n";
 
 /// `TARGETS` as the personal file of a project in `dir`.
 pub fn catalog(dir: &Path) -> (Catalog, Files) {

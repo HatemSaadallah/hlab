@@ -165,7 +165,7 @@ fn a_question_not_yet_recorded_waits_for_an_answer() {
 #[test]
 fn rlab_tools_appear_as_what_they_did() {
     let trace = vec![
-        tool(1, "mcp__rlab__record_decision", "Use the hpc-nour login"),
+        tool(1, "mcp__rlab__record_decision", "Use the hpc-sam login"),
         tool(
             2,
             "ToolSearch",
@@ -178,7 +178,7 @@ fn rlab_tools_appear_as_what_they_did() {
     assert_eq!(
         titles(&trace, &Fixture::new()),
         vec![
-            "Decision: Use the hpc-nour login",
+            "Decision: Use the hpc-sam login",
             "Loaded the tools it needs",
             "Used create issue",
             "Used the project-rules skill",
@@ -259,7 +259,7 @@ fn hpc_run() -> RunRecord {
         run: "r4".into(),
         card: CARD.into(),
         kind: RunKind::Full,
-        target: "hpc-nour".into(),
+        target: "hpc-sam".into(),
         started_ms: 1_000,
         job_id: Some("797791".into()),
         remote_dir: None,
@@ -275,10 +275,10 @@ fn runs_say_where_they_ran_and_how_they_ended() {
     fixture.runs.insert("r4".into(), hpc_run());
     fixture
         .targets
-        .insert("hpc-nour".into(), "Nour's HPC".into());
+        .insert("hpc-sam".into(), "Sam's HPC".into());
     let started = TraceKind::RunStarted {
         run: "r4".into(),
-        target: "hpc-nour".into(),
+        target: "hpc-sam".into(),
     };
     let ended = TraceKind::RunFinished {
         run: "r4".into(),
@@ -288,11 +288,11 @@ fn runs_say_where_they_ran_and_how_they_ended() {
         &[at(1, "work", started), at(5_401, "work", ended)],
         &fixture.context(),
     );
-    assert_eq!(items[0].title, "Started full run r4 on Nour's HPC");
+    assert_eq!(items[0].title, "Started full run r4 on Sam's HPC");
     assert_eq!(items[0].detail.as_deref(), Some("Slurm job 797791"));
     assert_eq!(items[1].title, "Full run r4 succeeded after 1 h 30 min");
-    assert_eq!(items[1].detail.as_deref(), Some("on Nour's HPC"));
-    assert_eq!(items[1].facts[0].value, "Nour's HPC · hpc-nour");
+    assert_eq!(items[1].detail.as_deref(), Some("on Sam's HPC"));
+    assert_eq!(items[1].facts[0].value, "Sam's HPC · hpc-sam");
 }
 
 #[test]

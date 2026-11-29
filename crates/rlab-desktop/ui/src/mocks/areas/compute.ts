@@ -77,12 +77,12 @@ function readFixed(id: string, data: unknown) {
 }
 
 function vpnView(): VpnView {
-  const command = "globalprotect connect --portal vpnstudents.unibocconi.it";
+  const command = "globalprotect connect --portal vpn.example.edu";
   const views: Record<VpnState, Omit<VpnView, "client" | "connectCommand" | "checkedAt">> = {
     "not-checked": { status: "not-checked", headline: "GlobalProtect VPN not checked yet", detail: null, canConnect: true },
     checking: { status: "checking", headline: "Checking the VPN…", detail: null, canConnect: false },
     connecting: { status: "connecting", headline: "Connecting hpc's VPN…", detail: "GlobalProtect may ask you to sign in.", canConnect: false },
-    connected: { status: "connected", headline: "VPN connected", detail: "GlobalProtect · vpnstudents.unibocconi.it", canConnect: false },
+    connected: { status: "connected", headline: "VPN connected", detail: "GlobalProtect · vpn.example.edu", canConnect: false },
     disconnected: {
       status: "disconnected",
       headline: "Needs its GlobalProtect VPN, which is not connected",

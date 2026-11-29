@@ -474,7 +474,7 @@ These come from Claude's review of 2026-11-27 and are **not** confirmed:
   their Git, Data, Deck and Playbook views are ported to the studio; then they are deleted.
   Next: a live end-to-end test in the studio on a real project, then phases 3–5.
 
-- **Review of 2026-11-27:** `docs/review-2026-11-27.md` ranks 29 findings and gives a
+- **Review of 2026-11-27:** a review (not kept in the repository) ranked 29 findings and gives a
   fix order. The most urgent: prerequisites enforced only in the studio, a missing
   `depends_on` silently allowed, approval racing a new proposal, `tick()` running inside
   `render()`, a full reload on every agent event, no hover states, and incomplete themes.

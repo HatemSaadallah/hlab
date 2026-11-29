@@ -42,7 +42,7 @@ describe("StepEvents", () => {
       status: "ok",
       data: {
         lines: [
-          line("e2", "Full run r4 succeeded on Nour's HPC", 1795894600),
+          line("e2", "Full run r4 succeeded on Sam's HPC", 1795894600),
           line("e1", "Wrote 12 files", 1795894500),
         ],
         more: 4,
@@ -53,7 +53,7 @@ describe("StepEvents", () => {
 
     render(StepEvents, { props: { cardId: "r0010", stepId: "work" } });
 
-    expect(await screen.findByText("Full run r4 succeeded on Nour's HPC")).toBeTruthy();
+    expect(await screen.findByText("Full run r4 succeeded on Sam's HPC")).toBeTruthy();
     expect(screen.getByText("Wrote 12 files")).toBeTruthy();
 
     const open = screen.getByRole("button", { name: /4 more · Open in Timeline/ });

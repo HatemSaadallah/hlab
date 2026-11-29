@@ -156,7 +156,7 @@ pub struct Context<'a> {
     pub steps: &'a HashMap<String, StepInfo>,
     pub runs: &'a HashMap<String, RunRecord>,
     pub checks: &'a HashMap<u32, CheckRecord>,
-    /// The researcher's names for connections ("Nour's HPC"), by key.
+    /// The researcher's names for connections ("Sam's HPC"), by key.
     pub targets: &'a HashMap<String, String>,
 }
 

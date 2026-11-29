@@ -1,5 +1,5 @@
 //! A run starting and ending, as timeline events: which kind of run, on the connection's
-//! own name ("Nour's HPC"), and how it ended in words.
+//! own name ("Sam's HPC"), and how it ended in words.
 
 use rlab_core::runs::record::RunRecord;
 use rlab_core::types::RunKind;

@@ -85,7 +85,7 @@ export function proposedRevision(): ProposedRevision {
       },
     ],
     obsoleteAgents: [{ cardId: "r0011-full-convnet-reproduction", title: "Full ConvNet reproduction", changeLabel: "Out of date" }],
-    obsoleteRuns: [{ cardId: "r0011-full-convnet-reproduction", run: "r2", title: "Full ConvNet reproduction", target: "hpc-nour", started: now - 3 * hour, changeLabel: "Out of date" }],
+    obsoleteRuns: [{ cardId: "r0011-full-convnet-reproduction", run: "r2", title: "Full ConvNet reproduction", target: "hpc-sam", started: now - 3 * hour, changeLabel: "Out of date" }],
     estimate: {
       now: "about 9 h 40 min",
       after: "about 13 h 5 min",

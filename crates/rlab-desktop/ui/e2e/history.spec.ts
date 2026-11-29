@@ -28,7 +28,7 @@ test("Timeline shows plain-language step sections, folds bursts, and filters eve
   await expect(page.getByRole("button", { name: /Ran 4 commands/ })).toHaveCount(0);
 
   await page.getByRole("radio", { name: /Commands/ }).click();
-  await expect(page.getByText("rlab run --card r0010-smoke-run-and-vram-time --target hpc-nour --full")).toBeVisible();
+  await expect(page.getByText("rlab run --card r0010-smoke-run-and-vram-time --target hpc-sam --full")).toBeVisible();
 
   await page.getByRole("radio", { name: /Everything/ }).click();
   await expect(page.getByRole("button", { name: /Read 2 files/ })).toBeVisible();
@@ -44,7 +44,7 @@ test("Runs shows run cards, grouped per-layer metric tables, single-sample hidin
 
   await expect(page.getByRole("heading", { name: /Runs of Smoke run and VRAM\/time budget/ })).toBeVisible();
   const r4 = page.getByRole("article", { name: "Run r4" });
-  await expect(r4).toContainText("Nour's HPC");
+  await expect(r4).toContainText("Sam's HPC");
   await expect(r4).toContainText("797791");
   await expect(r4).toContainText("Succeeded");
 

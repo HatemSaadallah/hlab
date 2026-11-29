@@ -4,7 +4,7 @@
 //! ```toml
 //! [targets.hpc.vpn]
 //! client = "globalprotect"            # globalprotect | networkmanager | interface
-//! portal = "vpnstudents.unibocconi.it"
+//! portal = "vpn.example.edu"
 //! interface = "gpd0"                  # optional: the tunnel to look for
 //! ```
 //!
@@ -321,10 +321,10 @@ mod tests {
     #[test]
     fn globalprotect_counts_only_for_its_own_site() {
         let details =
-            "   Gateway Name: vpnstudents.unibocconi.it\nGateway Description: VPN-Students\n";
+            "   Gateway Name: vpn.example.edu\nGateway Description: VPN-Students\n";
         assert_eq!(
             gateway_name(details).as_deref(),
-            Some("vpnstudents.unibocconi.it")
+            Some("vpn.example.edu")
         );
         assert_eq!(gateway_name("GlobalProtect status: Disconnected"), None);
         assert_eq!(
@@ -333,11 +333,11 @@ mod tests {
         );
         let vpn = Vpn {
             client: VpnClient::GlobalProtect,
-            portal: Some("vpnstudents.unibocconi.it".into()),
+            portal: Some("vpn.example.edu".into()),
             ..Vpn::default()
         };
         assert!(matches!(
-            vpn.globalprotect_state(Some("gw-milan.unibocconi.it".into())),
+            vpn.globalprotect_state(Some("gw.example.edu".into())),
             VpnState::Connected { .. }
         ));
         assert!(matches!(

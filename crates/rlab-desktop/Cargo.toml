@@ -4,6 +4,7 @@ version = "0.3.0"
 description = "rlab's desktop app: a Tauri window over the rlab workspace"
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 rust-version.workspace = true
 
 [[bin]]

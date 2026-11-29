@@ -129,7 +129,7 @@ fn the_selected_target_has_its_detail_with_vpn_siblings_and_cluster() {
     assert_eq!(detail.siblings.len(), 1);
     assert!(detail.cluster.is_some());
     assert_eq!(detail.ssh_command.as_deref(), Some("ssh hatem@hpc.uni.edu"));
-    assert_eq!(detail.workdir, "/home/hatem/rlab");
+    assert_eq!(detail.workdir, "/home/researcher/rlab");
     assert!(overview.detail.local.is_none());
 }
 

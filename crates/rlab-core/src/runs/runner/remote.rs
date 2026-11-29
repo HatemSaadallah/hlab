@@ -583,7 +583,7 @@ mod tests {
             RunState::Finished(0)
         );
         assert_eq!(
-            slurm_state("@@sacct\nCANCELLED by 3191026|0:15\n"),
+            slurm_state("@@sacct\nCANCELLED by 1234567|0:15\n"),
             RunState::Finished(130)
         );
         assert_eq!(
