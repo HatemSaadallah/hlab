@@ -196,6 +196,7 @@ mod tests {
             requested_model: None,
             running_model: Some("gpt-6.1-sol".into()),
             pending_switch: None,
+            working: false,
         }
     }
 

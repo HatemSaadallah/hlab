@@ -480,3 +480,39 @@ fn an_agent_waiting_on_its_runs_keeps_its_slot_when_no_one_is_queued() {
     assert_eq!(fx.agents.release_inactive_slots(&project, &runs_going), 0);
     assert!(fx.live("e1").running());
 }
+
+#[test]
+fn a_claude_agent_switched_now_changes_model_mid_turn_without_a_restart() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 1);
+    fx.start_between_turns("e1");
+    fx.live("e1").busy_since = Some(Instant::now());
+    assert_eq!(
+        fx.apply(
+            "e1",
+            AgentCommand::SwitchModelNow(rlab_core::types::Model::Sonnet)
+        ),
+        None
+    );
+    let live = fx.live("e1");
+    assert_eq!(live.requested_model.as_deref(), Some("sonnet"));
+    assert_eq!(live.config.model, rlab_core::types::Model::Sonnet);
+    assert!(
+        live.deferred.is_none(),
+        "no restart waits for the turn to end"
+    );
+}
+
+#[test]
+fn a_claude_agent_switched_after_its_turn_restarts_when_the_turn_ends() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 1);
+    fx.start_between_turns("e1");
+    fx.live("e1").busy_since = Some(Instant::now());
+    assert_eq!(
+        fx.apply(
+            "e1",
+            AgentCommand::SwitchModel(rlab_core::types::Model::Sonnet)
+        ),
+        None
+    );
+    assert!(fx.live("e1").deferred.is_some());
+}

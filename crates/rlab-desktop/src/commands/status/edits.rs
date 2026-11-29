@@ -71,12 +71,23 @@ pub fn model_switch(backend: AgentBackend, model: Option<String>) -> AgentComman
     }
 }
 
+/// [`model_switch`] that does not wait for the agent's turn to end.
+pub fn model_switch_now(backend: AgentBackend, model: Option<String>) -> AgentCommand {
+    match backend {
+        AgentBackend::Claude => {
+            AgentCommand::SwitchModelNow(Model::parse(model.as_deref().unwrap_or_default()))
+        }
+        AgentBackend::Codex | AgentBackend::Agy => AgentCommand::SwitchBackendModelNow(model),
+    }
+}
+
 /// Save the work model every substep on `backend` shares, and switch the selected
 /// substep's agent to it if it runs on that backend.
 pub fn set_work_model(
     workspace: &mut Workspace,
     backend: AgentBackend,
     value: &str,
+    now: bool,
 ) -> Result<(), String> {
     let model = optional_model(value);
     let mut agents = settings_for_edit(workspace)?;
@@ -89,7 +100,12 @@ pub fn set_work_model(
     if let Some(card) = selected_substep(workspace)
         && live_on(workspace, &card, backend)
     {
-        workspace.command(&card, model_switch(backend, model));
+        let switch = if now {
+            model_switch_now(backend, model)
+        } else {
+            model_switch(backend, model)
+        };
+        workspace.command(&card, switch);
     }
     Ok(())
 }
@@ -205,12 +221,12 @@ mod tests {
     #[test]
     fn a_work_model_is_saved_for_its_backend_only() {
         let (dir, mut workspace) = workspace_with("# mine\n[agents]\nmodel = \"opus\"\n");
-        set_work_model(&mut workspace, AgentBackend::Codex, "  gpt-6.1-sol ").unwrap();
+        set_work_model(&mut workspace, AgentBackend::Codex, "  gpt-6.1-sol ", false).unwrap();
         let agents = settings::load(dir.path()).unwrap();
         assert_eq!(agents.codex_model.as_deref(), Some("gpt-6.1-sol"));
         assert_eq!(agents.model, Model::Opus);
         assert!(config(dir.path()).contains("# mine"));
-        set_work_model(&mut workspace, AgentBackend::Codex, "").unwrap();
+        set_work_model(&mut workspace, AgentBackend::Codex, "", false).unwrap();
         assert_eq!(settings::load(dir.path()).unwrap().codex_model, None);
     }
 
@@ -303,5 +319,17 @@ mod tests {
         assert!(matches!(command, AgentCommand::SwitchModel(Model::Default)));
         let command = model_switch(AgentBackend::Agy, Some("g".into()));
         assert!(matches!(command, AgentCommand::SwitchBackendModel(Some(id)) if id == "g"));
+    }
+
+    #[test]
+    fn switching_now_asks_each_backend_for_the_model_without_waiting() {
+        assert!(matches!(
+            model_switch_now(AgentBackend::Claude, Some("sonnet".to_string())),
+            AgentCommand::SwitchModelNow(Model::Sonnet)
+        ));
+        assert!(matches!(
+            model_switch_now(AgentBackend::Codex, Some("g".to_string())),
+            AgentCommand::SwitchBackendModelNow(Some(id)) if id == "g"
+        ));
     }
 }

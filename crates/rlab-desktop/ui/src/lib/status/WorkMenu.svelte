@@ -15,6 +15,8 @@
   let { onchanged }: { onchanged: () => void } = $props();
 
   const menu = new Live(() => commands.workMenu());
+  /** When a working agent takes a new model. */
+  let when = $state<"now" | "after">("now");
   const edit = new Edit(() => {
     void menu.refresh();
     onchanged();
@@ -66,11 +68,34 @@
       </Section>
 
       <Section title="Model on {data.modelBackendLabel}" hint="shared by every substep on {data.modelBackendLabel}">
+        {#if data.substep?.working}
+          <div class="mb-3 space-y-1.5">
+            <ChoiceGroup
+              options={[
+                { id: "now", label: "Now" },
+                { id: "after", label: "After this turn" },
+              ]}
+              value={when}
+              label="When the selected substep's agent switches"
+              disabled={off}
+              onpick={(next) => (when = next)}
+            />
+            <p class="text-[12px] text-muted">
+              {#if when === "after"}
+                {data.substep.title} keeps its model until it finishes what it is doing now.
+              {:else if data.modelBackend === "claude"}
+                {data.substep.title} uses the new model from its next step; its work carries on.
+              {:else}
+                {data.substep.title}'s current step stops, and it carries on with the new model.
+              {/if}
+            </p>
+          </div>
+        {/if}
         <ModelPicker
           picker={data.model}
           label="Work model"
           disabled={off}
-          onpick={(model) => edit.run(() => commands.setWorkModel(data.modelBackend, model))}
+          onpick={(model) => edit.run(() => commands.setWorkModel(data.modelBackend, model, when === "now" && (data.substep?.working ?? false)))}
         />
       </Section>
 
@@ -111,4 +136,4 @@
     </div>
   {/snippet}
 </MenuState>
-<MenuFooter {edit} note="A working agent finishes its turn before a change applies." />
+<MenuFooter {edit} note="A new model can apply now; other changes wait until a working agent finishes its turn." />

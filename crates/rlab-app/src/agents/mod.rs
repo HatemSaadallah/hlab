@@ -29,6 +29,8 @@ use rlab_core::types::{AgentBackend, Effort, Model, Status};
 const KICKOFF: &str = "Begin work on this card from its current step.";
 /// What an agent is told when it should pick its work up again.
 pub const CONTINUE: &str = "Continue where you left off.";
+/// Sent after the researcher stops a turn to change the agent's model.
+pub const CONTINUE_ON_NEW_MODEL: &str = "The researcher switched you to another model while you were working, which stopped your last step. Continue where you left off.";
 const RESUME_AFTER_LIMIT: &str = "The usage limit has reset. Continue where you left off.";
 /// Margin after the reported reset time before resuming.
 const SNOOZE_MARGIN_SECS: u64 = 60;
@@ -78,6 +80,12 @@ pub enum AgentCommand {
     SwitchModel(Model),
     /// Switch a Codex or AGY session to a specific model id (or blank for default).
     SwitchBackendModel(Option<String>),
+    /// Switch the model while the agent works, without waiting for its turn to end:
+    /// Claude takes the new model from its next step; Codex and AGY stop the turn and
+    /// carry on with the new model.
+    SwitchModelNow(Model),
+    /// [`AgentCommand::SwitchModelNow`] for a Codex or AGY model id (blank: default).
+    SwitchBackendModelNow(Option<String>),
     SwitchEffort(Effort),
     /// Move this card's session to another backend (after its settings were saved).
     SwitchBackend(AgentBackend),

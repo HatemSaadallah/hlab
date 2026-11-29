@@ -25,6 +25,8 @@ pub struct SubstepBackend {
     pub backend: BackendChoice,
     /// "Switches to Codex when this turn ends", while a switch waits.
     pub pending_switch: Option<String>,
+    /// Its agent is in the middle of a turn: a new model can apply now or after it.
+    pub working: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -99,6 +101,7 @@ pub fn work_menu(facts: &WorkspaceFacts, snapshot: &SettingsSnapshot) -> WorkMen
         pending_switch: facts
             .agent(card_id)
             .and_then(|agent| agent.pending_switch.clone()),
+        working: facts.agent(card_id).is_some_and(|agent| agent.working),
     });
     let efforts = if backend == AgentBackend::Agy {
         Vec::new()
@@ -219,6 +222,7 @@ mod tests {
             agents: vec![AgentFacts {
                 card_id: "r1".into(),
                 running: false,
+                working: false,
                 backend: AgentBackend::Claude,
                 requested_model: None,
                 running_model: None,

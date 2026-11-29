@@ -145,7 +145,7 @@ function workMenu(): WorkMenu {
   return {
     blocked: blocked(),
     backends: (Object.keys(labels) as BackendChoice[]).map((id) => ({ id, label: labels[id] })),
-    substep: selected ? { ...selected, backend, pendingSwitch: settings.substeps[selected.cardId] === "agy" ? "Switches to AGY when this turn ends" : null } : null,
+    substep: selected ? { ...selected, backend, pendingSwitch: settings.substeps[selected.cardId] === "agy" ? "Switches to AGY when this turn ends" : null, working: true } : null,
     projectBackend: settings.runsOn,
     modelBackend: backend,
     modelBackendLabel: labels[backend],
@@ -211,6 +211,10 @@ function edit(change: () => void): null {
   return null;
 }
 
+/** Model changes the fake app received, for browser tests. */
+const modelSwitches: { backend: string; model: string; now: boolean }[] = [];
+(window as unknown as { modelSwitches: typeof modelSwitches }).modelSwitches = modelSwitches;
+
 export const handlers: Record<string, Handler> = {
   status_bar: statusBar,
   work_menu: workMenu,
@@ -224,7 +228,11 @@ export const handlers: Record<string, Handler> = {
     return result;
   },
   set_project_backend: ({ backend }) => edit(() => (settings.runsOn = backend as BackendChoice)),
-  set_work_model: ({ backend, model }) => edit(() => (settings.models[backend as BackendChoice] = (model as string).trim())),
+  set_work_model: ({ backend, model, now }) =>
+    edit(() => {
+      settings.models[backend as BackendChoice] = (model as string).trim();
+      modelSwitches.push({ backend: backend as string, model: (model as string).trim(), now: now as boolean });
+    }),
   set_work_effort: ({ effort }) => edit(() => (settings.effort = effort as EffortChoice)),
   set_permission_mode: ({ mode }) => edit(() => (settings.permission = mode as PermissionChoice)),
   set_lead_backend: ({ backend }) => edit(() => (settings.substeps.lead = backend as BackendChoice)),

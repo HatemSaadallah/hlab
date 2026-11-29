@@ -12,6 +12,9 @@ update notes are taken from the section for that version.
   packages download in the background and install when you click Install. Settings has
   the switches and Check now. Every download is checked against rlab's signing key.
   Windows now installs with a new setup program: uninstall the old one first.
+- **Change a working agent's model right away.** The Work menu asks whether a new model
+  applies now or after the agent's turn. Claude switches from its next step without
+  stopping; Codex and AGY stop the current step and carry on with the new model.
 - **Open files from the Timeline.** A file an agent wrote or read opens in VS Code,
   Cursor or the default app, or shows in its folder; the last choice becomes the
   default, and double-clicking a file's line uses it.

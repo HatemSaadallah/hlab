@@ -132,9 +132,10 @@ pub async fn set_work_model(
     engine: State<'_, Engine>,
     backend: BackendChoice,
     model: String,
+    now: bool,
 ) -> Result<(), String> {
     edit(&engine, move |workspace| {
-        edits::set_work_model(workspace, backend.into(), &model)
+        edits::set_work_model(workspace, backend.into(), &model, now)
     })
     .await
 }

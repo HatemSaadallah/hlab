@@ -226,7 +226,7 @@ export const commands = {
 	/**  The backend substeps without their own choice run on. */
 	setProjectBackend: (backend: BackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_project_backend", { backend }, options)),
 	/**  The work model on `backend`, shared by every substep; blank for the default. */
-	setWorkModel: (backend: BackendChoice, model: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_work_model", { backend, model }, options)),
+	setWorkModel: (backend: BackendChoice, model: string, now: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_work_model", { backend, model, now }, options)),
 	setWorkEffort: (effort: EffortChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_work_effort", { effort }, options)),
 	setPermissionMode: (mode: PermissionChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_permission_mode", { mode }, options)),
 	setLeadBackend: (backend: BackendChoice, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_lead_backend", { backend }, options)),
@@ -2042,6 +2042,8 @@ export type SubstepBackend = {
 	backend: BackendChoice,
 	/**  "Switches to Codex when this turn ends", while a switch waits. */
 	pendingSwitch: string | null,
+	/**  Its agent is in the middle of a turn: a new model can apply now or after it. */
+	working: boolean,
 };
 
 export type SubstepChange = "unchanged" | "redo" | "replaced" | "new" | "removed" | "out-of-date";

@@ -16,6 +16,8 @@ use rlab_core::types::AgentBackend;
 pub struct AgentFacts {
     pub card_id: String,
     pub running: bool,
+    /// In the middle of a turn.
+    pub working: bool,
     pub backend: AgentBackend,
     /// A model asked for but not yet confirmed by the session.
     pub requested_model: Option<String>,
@@ -52,6 +54,7 @@ impl WorkspaceFacts {
             .map(|live| AgentFacts {
                 card_id: live.card_id.clone(),
                 running: live.running(),
+                working: live.busy_since.is_some(),
                 backend: live.backend(),
                 requested_model: live.requested_model.clone(),
                 running_model: live.running_model.clone(),

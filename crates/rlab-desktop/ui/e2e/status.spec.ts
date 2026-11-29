@@ -226,3 +226,23 @@ test("the work popover reads well in the light theme", async ({ page }) => {
   await expect(page.getByRole("dialog").getByText("Permissions")).toBeVisible();
   await shootBottom(page, "status-work-light.png", 820);
 });
+
+test("a working agent's model can change now or after its turn", async ({ page }) => {
+  await page.goto("/");
+  await chip(page, "Work").click();
+  const popover = page.getByRole("dialog");
+  const when = popover.getByRole("group", { name: "When the selected substep's agent switches" });
+  await expect(when.getByRole("radio", { name: "Now", checked: true })).toBeVisible();
+  await expect(popover.getByText("uses the new model from its next step")).toBeVisible();
+  await shootBottom(page, "status-work-switch-now.png", 900);
+  await popover.getByRole("radio", { name: "Sonnet" }).click();
+  await expect(popover.getByText("Saved.")).toBeVisible();
+  await when.getByRole("radio", { name: "After this turn" }).click();
+  await expect(popover.getByText("keeps its model until it finishes")).toBeVisible();
+  await popover.getByRole("radio", { name: "Haiku" }).click();
+  const switches = await page.evaluate(() => (window as unknown as { modelSwitches: { model: string; now: boolean }[] }).modelSwitches);
+  expect(switches.map((s) => [s.model, s.now])).toEqual([
+    ["sonnet", true],
+    ["haiku", false],
+  ]);
+});
