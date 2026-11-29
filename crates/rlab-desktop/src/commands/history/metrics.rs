@@ -334,6 +334,16 @@ pub fn charts(rows: &[Row]) -> Vec<MetricChart> {
     charts
 }
 
+/// Whether [`charts`] would draw anything (a measurement logged more than once), without
+/// building them: the Runs tab asks this for every run on every refresh.
+pub fn chartable(rows: &[Row]) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    rows.iter()
+        .flat_map(|row| row.values.keys())
+        .filter(|name| !PROGRESS_KEYS.contains(&name.as_str()))
+        .any(|name| !seen.insert(name))
+}
+
 /// The last epoch the run logged, if it logs epochs.
 pub fn last_epoch(rows: &[Row]) -> Option<f64> {
     series(rows, "epoch").last().copied()

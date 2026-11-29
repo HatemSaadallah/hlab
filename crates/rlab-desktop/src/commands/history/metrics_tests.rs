@@ -149,3 +149,14 @@ fn steps_that_restart_are_charted_by_sample() {
 fn the_last_epoch_is_read_from_the_rows() {
     assert_eq!(last_epoch(&run_rows()), Some(2.0));
 }
+
+#[test]
+fn chartable_agrees_with_the_charts() {
+    assert!(chartable(&run_rows()));
+    let once = vec![
+        row(0.0, &[("loss", 2.0), ("epoch", 1.0)]),
+        row(1.0, &[("epoch", 2.0)]),
+    ];
+    assert!(!chartable(&once));
+    assert!(charts(&once).is_empty());
+}

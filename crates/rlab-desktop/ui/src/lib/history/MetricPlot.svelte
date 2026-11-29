@@ -1,11 +1,13 @@
 <script lang="ts">
   // One small chart of a metric over steps: a line per layer, coloured shallow to deep.
   // The legend shows the values under the cursor, or the last values.
+  import { untrack } from "svelte";
   import uPlot from "uplot";
   import "uplot/dist/uPlot.min.css";
   import type { MetricChart } from "$lib/ipc/bindings";
   import { theme } from "$lib/shell/theme.svelte";
   import { ramp, tick, token } from "./colors";
+  import { FEW_POINTS, plotShape, sameData } from "./plot";
 
   let { chart }: { chart: MetricChart } = $props();
 
@@ -28,9 +30,9 @@
     return value === null ? "—" : tick(value);
   }
 
-  function options(width: number, palette: string[]): uPlot.Options {
+  function options(chart: MetricChart, width: number, palette: string[]): uPlot.Options {
     const axis = { stroke: token("muted"), grid: { stroke: token("line"), width: 1 }, ticks: { show: false }, font: "11px Inter Variable, sans-serif" };
-    const few = chart.x.length <= 24;
+    const few = chart.x.length <= FEW_POINTS;
     return {
       width,
       height: HEIGHT,
@@ -55,21 +57,42 @@
     };
   }
 
+  function aligned(from: MetricChart): uPlot.AlignedData {
+    return [from.x, ...from.lines.map((line) => line.values)] as uPlot.AlignedData;
+  }
+
+  // Built again only when the lines, the axis or the theme change; new samples go in
+  // with setData so the plot does not flicker and the hovered values stay.
+  const shape = $derived(plotShape(chart));
+  let plot: uPlot | undefined;
+  let plotted: MetricChart | undefined;
+
   $effect(() => {
     void theme.current;
-    const count = chart.lines.length;
+    void shape;
+    const built = untrack(() => chart);
+    const count = built.lines.length;
     const palette = count === 1 ? [token("accent")] : ramp(token("info"), token("agent"), count);
     colors = palette;
-    const data = [chart.x, ...chart.lines.map((line) => line.values)] as uPlot.AlignedData;
-    const plot = new uPlot(options(host.clientWidth || 280, palette), data, host);
+    const made = new uPlot(options(built, host.clientWidth || 280, palette), aligned(built), host);
+    plot = made;
+    plotted = built;
     const resize = new ResizeObserver(() => {
-      if (host.clientWidth > 0) plot.setSize({ width: host.clientWidth, height: HEIGHT });
+      if (host.clientWidth > 0) made.setSize({ width: host.clientWidth, height: HEIGHT });
     });
     resize.observe(host);
     return () => {
       resize.disconnect();
-      plot.destroy();
+      made.destroy();
+      plot = undefined;
     };
+  });
+
+  $effect(() => {
+    const next = chart;
+    if (!plot || !plotted || sameData(plotted, next)) return;
+    plot.setData(aligned(next));
+    plotted = next;
   });
 </script>
 
