@@ -101,9 +101,30 @@ pub fn read_file(path: &Path) -> Result<TargetsFile> {
 pub fn parse_file(text: &str) -> Result<TargetsFile> {
     let file: TargetsFile = toml::from_str(text).map_err(Error::from)?;
     for (name, target) in &file.targets {
-        check_one_line(name, target)?;
+        check(name, target)?;
     }
     Ok(file)
+}
+
+/// The checks every target passes before rlab uses it: each setting on one line, and an
+/// ssh login ssh cannot mistake for one of its own options.
+pub fn check(name: &str, target: &Target) -> Result<()> {
+    check_one_line(name, target)?;
+    check_host(name, target.host.as_deref())
+}
+
+/// A targets file may come with a cloned project, and the host goes on ssh's and rsync's
+/// command lines: `-oProxyCommand=…` there would run a command on this computer.
+fn check_host(name: &str, host: Option<&str>) -> Result<()> {
+    let Some(host) = host else {
+        return Ok(());
+    };
+    if host.starts_with('-') || host.contains(char::is_whitespace) {
+        return Err(Error::Config(format!(
+            "target `{name}`: `host` must be an ssh login such as `you@cluster.university.edu`, without spaces or a leading `-`"
+        )));
+    }
+    Ok(())
 }
 
 /// Every setting becomes part of an ssh command or an `#SBATCH` line, so a line break would
@@ -231,6 +252,15 @@ mod tests {
         assert_eq!(file.targets["hpc"].kind, TargetKind::Slurm);
         assert!(parse_file("[targets.hpc]\nkind = \"slurm\"\nhost = \"a\\nb\"\n").is_err());
         assert!(parse_file("[targets.hpc\n").is_err());
+    }
+
+    #[test]
+    fn a_host_that_reads_as_an_ssh_option_is_refused() {
+        let option = "[targets.hpc]\nkind = \"ssh\"\nhost = \"-oProxyCommand=touch /tmp/x\"\n";
+        assert!(parse_file(option).unwrap_err().to_string().contains("leading `-`"));
+        let spaced = "[targets.hpc]\nkind = \"ssh\"\nhost = \"me@box -oProxyCommand=x\"\n";
+        assert!(parse_file(spaced).is_err());
+        assert!(parse_file("[targets.hpc]\nkind = \"ssh\"\nhost = \"me@box-2.lab\"\n").is_ok());
     }
 
     #[test]

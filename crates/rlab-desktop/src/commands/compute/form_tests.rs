@@ -86,6 +86,16 @@ fn whole_cpus_and_an_ssh_login_are_required() {
 }
 
 #[test]
+fn a_login_ssh_would_read_as_an_option_is_refused() {
+    let option = TargetForm {
+        host: "-oProxyCommand=touch /tmp/owned".into(),
+        ..new_form()
+    };
+    let error = target_of(&option, None).unwrap_err();
+    assert!(error.contains("leading `-`"), "{error}");
+}
+
+#[test]
 fn slurm_fields_are_dropped_for_an_ssh_server() {
     let form = TargetForm {
         partition: "gpu".into(),

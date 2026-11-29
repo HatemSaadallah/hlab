@@ -2,7 +2,7 @@
 //! the file its scope names (moving it when the scope or the name changed).
 
 use rlab_core::runs::target_edit;
-use rlab_core::runs::targets::{LOCAL, Target};
+use rlab_core::runs::targets::{self, LOCAL, Target};
 use rlab_core::runs::vpn::{Vpn, VpnClient};
 use rlab_core::types::TargetKind;
 use serde::{Deserialize, Serialize};
@@ -192,7 +192,7 @@ pub fn target_of(form: &TargetForm, existing: Option<&Target>) -> Result<Target,
         None => None,
     };
     let kept = existing.cloned().unwrap_or_default();
-    Ok(Target {
+    let target = Target {
         label: filled(&form.label),
         kind: if slurm {
             TargetKind::Slurm
@@ -210,7 +210,11 @@ pub fn target_of(form: &TargetForm, existing: Option<&Target>) -> Result<Target,
         time: slurm_only(&form.time),
         mem: slurm_only(&form.mem),
         cpus,
-    })
+    };
+    // The checks reading the file applies, so a saved target can always be read back.
+    let name = filled(&form.name).unwrap_or_else(|| "new".to_string());
+    targets::check(&name, &target).map_err(|err| say(&err))?;
+    Ok(target)
 }
 
 /// Save the form; a renamed target, or one moved to the other file, leaves its old entry.
