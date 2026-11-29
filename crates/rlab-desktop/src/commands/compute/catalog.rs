@@ -106,25 +106,25 @@ pub struct Catalog {
 }
 
 impl Catalog {
-    /// The personal file overlaid with the project's: the project wins on a name clash.
+    /// The personal file overlaid with the project's: the project wins on a name clash. A
+    /// file that cannot be read gives no targets and says why; the other file's still show.
     pub fn read(files: &Files) -> Catalog {
-        let personal = targets::load(files.personal.as_deref());
-        let project = targets::read_file(&files.project);
-        match (personal, project) {
-            (Ok(mut all), Ok(project)) => {
-                let in_project = project.targets.keys().cloned().collect();
-                all.extend(project.targets);
-                all.remove(targets::LOCAL);
-                Catalog {
-                    targets: all,
-                    in_project,
-                    error: None,
-                }
-            }
-            (Err(err), _) | (_, Err(err)) => Catalog {
-                error: Some(say(&err)),
-                ..Catalog::default()
-            },
+        let mut errors = Vec::new();
+        let mut all = targets::load(files.personal.as_deref()).unwrap_or_else(|err| {
+            errors.push(say(&err));
+            BTreeMap::new()
+        });
+        let project = targets::read_file(&files.project).unwrap_or_else(|err| {
+            errors.push(say(&err));
+            targets::TargetsFile::default()
+        });
+        let in_project = project.targets.keys().cloned().collect();
+        all.extend(project.targets);
+        all.remove(targets::LOCAL);
+        Catalog {
+            targets: all,
+            in_project,
+            error: (!errors.is_empty()).then(|| errors.join("\n")),
         }
     }
 
@@ -262,6 +262,20 @@ mod tests {
         let error = catalog.error.unwrap();
         assert!(error.contains("personal.toml"), "{error}");
         assert!(catalog.targets.is_empty());
+    }
+
+    #[test]
+    fn a_broken_project_file_keeps_the_personal_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = files_in(dir.path());
+        std::fs::write(files.personal.as_ref().unwrap(), PERSONAL).unwrap();
+        std::fs::create_dir_all(dir.path().join("research")).unwrap();
+        std::fs::write(&files.project, "[targets.gpu\n").unwrap();
+        let catalog = Catalog::read(&files);
+        let error = catalog.error.unwrap();
+        assert!(error.contains("research/targets.toml"), "{error}");
+        assert_eq!(catalog.targets.len(), 3);
+        assert!(catalog.in_project.is_empty());
     }
 
     #[test]
