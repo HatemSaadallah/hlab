@@ -2,7 +2,7 @@
 //!
 //! `run_check` builds a read-only review prompt for the card, runs every configured
 //! checker, applies the project's pass policy, writes the verdict to
-//! `research/checks/<card>/NNN.{json,md}`, and moves the card to done (pass) or back to
+//! `.rlab/checks/<card>/NNN.{json,md}`, and moves the card to done (pass) or back to
 //! its lint step (fail). A checker that cannot run is an error, never a failed verdict.
 
 pub mod backends;
@@ -171,7 +171,7 @@ fn review_prompt(
         "You are the independent checker for card `{id}` (\"{title}\") in an Assay research \
 project. You did not do this work. Review it read-only and be strict: the card only counts as \
 done if you pass it.\n\n\
-Read: research/cards/{id}.md (the card), research/traces/{id}.jsonl (every step, tool call, \
+Read: .rlab/cards/{id}.md (the card), .rlab/traces/{id}.jsonl (every step, tool call, \
 file and answer), research/experiments/{id}/run.lock if present (the frozen plan), every file \
 below, and the code they refer to. Follow AGENTS.md or .claude/skills/project-rules if present.\n\n\
 Files produced:\n{files}\n\n\

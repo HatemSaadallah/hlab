@@ -5,7 +5,7 @@
 //! budget the smoke run already shows is too small), and that reviewing finished work
 //! catches them only after the GPU hours are gone. When `[check] plan_review = true`, a
 //! full run needs a plan review of its current `config.yaml` and `run.sh` that did not
-//! fail. Reviews are kept in `research/checks/<card>/plan/NNN.{json,md}`.
+//! fail. Reviews are kept in `.rlab/checks/<card>/plan/NNN.{json,md}`.
 //!
 //! A checker that cannot run (a usage limit, a timeout) makes the review *unavailable*,
 //! which lets the run start and says so in the decision log: a limit is never a failure.
@@ -204,7 +204,7 @@ what it finds, then start the run again. Smoke runs do not need it."
         })
         .collect();
     Some(format!(
-        "{} (research/checks/{card_id}/plan/{:03}.md):\n{}\nChange the plan (config.yaml, \
+        "{} (.rlab/checks/{card_id}/plan/{:03}.md):\n{}\nChange the plan (config.yaml, \
 run.sh or the code) and run `rlab review-plan {card_id}` again. If you disagree with a \
 finding, ask the researcher with ask_user.",
         review.summary(),
@@ -227,7 +227,7 @@ fn plan_prompt(root: &Path, card_id: &str, title: &str, checks: &ProjectChecks) 
         "You are the independent checker for card `{card_id}` (\"{title}\") in an Assay research \
 project. Its full run has not started. Review the PLAN read-only, now, while problems are \
 cheap: a full run that cannot answer its question wastes hours of compute.\n\n\
-Read: research/cards/{card_id}.md, research/experiments/{card_id}/hypothesis.md, config.yaml, \
+Read: .rlab/cards/{card_id}.md, research/experiments/{card_id}/hypothesis.md, config.yaml, \
 run.sh and the code run.sh calls, research/program.md and research/decision-log.md if present \
 (decisions the researcher made), ~/.config/rlab/targets.toml for the compute targets, and the \
 smoke runs below (their log.txt and metrics.jsonl under research/experiments/{card_id}/runs/).\n\n\

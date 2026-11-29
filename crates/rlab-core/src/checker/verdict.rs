@@ -43,7 +43,7 @@ pub struct CheckerResult {
     pub verdict: Verdict,
 }
 
-/// Everything about one check of a card, saved as `research/checks/<card>/NNN.json`.
+/// Everything about one check of a card, saved as `.rlab/checks/<card>/NNN.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CheckRecord {
     pub number: u32,

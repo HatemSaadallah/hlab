@@ -18,7 +18,7 @@ fn text<E: std::fmt::Display>(err: E) -> String {
 pub fn review_plan(root: &Path, card: &str) -> Outcome {
     let review = plan_review::review(root, card, &SkillHomes::from_env()).map_err(text)?;
     let mut out = format!(
-        "{} (research/checks/{card}/plan/{:03}.md).",
+        "{} (.rlab/checks/{card}/plan/{:03}.md).",
         review.summary(),
         review.number
     );

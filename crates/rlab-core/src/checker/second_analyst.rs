@@ -5,7 +5,7 @@
 //! second analyst on another backend reads the hypothesis, the plan and the raw run
 //! outputs, but not the first analysis, chooses runs and computes each claimed quantity
 //! itself. Each claim is then compared within its tolerance. Kept in
-//! `research/checks/<card>/second/NNN.json`.
+//! `.rlab/checks/<card>/second/NNN.json`.
 
 use std::path::{Path, PathBuf};
 
@@ -180,7 +180,7 @@ fn prompt(card_id: &str, found: &[Claim]) -> String {
     format!(
         "You are a second, independent analyst for card `{card_id}` in an Assay research \
 project. Another agent ran its experiments and analysed them. Do not read its analysis: \
-skip research/experiments/{card_id}/result.md, research/checks/, research/traces/ and the \
+skip research/experiments/{card_id}/result.md, .rlab/checks/, .rlab/traces/ and the \
 card's notes on results. Read research/experiments/{card_id}/hypothesis.md, config.yaml, \
 run.sh, and every run under research/experiments/{card_id}/runs/ (run.json, exit_code, \
 log.txt, metrics.jsonl).\n\n\

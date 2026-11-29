@@ -1,4 +1,4 @@
-//! Traces: an append-only log per card, `research/traces/<card>.jsonl`, recording every
+//! Traces: an append-only log per card, `.rlab/traces/<card>.jsonl`, recording every
 //! step change, agent message, tool call, file produced, gate result, verdict and answer.
 //! Traces are committed with the project so any result can be traced back to how it
 //! was produced.

@@ -15,7 +15,7 @@ The card is on step `{current_step}`.
 - When a step is finished, call `mcp__rlab__complete_step` with its id. Assay checks the
   step's files and gate, moves the card on, and tells you what the next step needs. If it
   refuses, fix what it reports and call it again. Never edit card files, traces, run.lock
-  or anything under research/checks yourself.
+  or anything under .rlab/checks yourself.
 - Steps marked ASK belong to the researcher. Ask with `mcp__rlab__ask_user`, one question
   per call, with 2-4 concrete options when you can. Also ask whenever a decision is
   theirs: base model, dataset or licence, compute budget, metric, anything costly or

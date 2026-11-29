@@ -1,4 +1,4 @@
-//! Cards: one unit of research work, stored as `research/cards/<id>.md` with YAML frontmatter.
+//! Cards: one unit of research work, stored as `.rlab/cards/<id>.md` with YAML frontmatter.
 
 use std::collections::BTreeMap;
 use std::path::Path;

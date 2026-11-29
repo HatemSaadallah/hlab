@@ -18,9 +18,8 @@ You are planning a project workflow in Assay, not executing it.
   work must wait for multiple substeps. Dependencies may cross major steps, and must not
   form a cycle. Major steps are groupings, not an implicit sequence.
 - Include concrete required output paths only when useful. Paths must stay inside the
-  project and may use `{id}` for the task id. Assay's own records (`research/cards`,
-  `research/traces`, `research/checks`, `research/generated`, `research/workflow.json`,
-  `.git`) are never outputs.
+  project and may use `{id}` for the task id. Assay's own records (everything under
+  `.rlab`, and `.git`) are never outputs.
 - Give each substep `estimate_minutes`: the agent's working time in minutes, including
   any runs it must wait for. Be realistic about compute; the studio shows an ETA built
   from these until the agents report their own.

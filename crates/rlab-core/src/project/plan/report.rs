@@ -88,7 +88,7 @@ pub fn substep_details(root: &Path, which: &str) -> Result<String> {
         let verdict = if record.passed { "passed" } else { "failed" };
         let _ = write!(
             out,
-            "\n## Latest check\nVerdict {:03} {verdict}: {}\nFull report: research/checks/{task}/{:03}.md\n",
+            "\n## Latest check\nVerdict {:03} {verdict}: {}\nFull report: .rlab/checks/{task}/{:03}.md\n",
             record.number,
             record.summary(),
             record.number
