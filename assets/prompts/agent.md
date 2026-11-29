@@ -36,8 +36,13 @@ The card is on step `{current_step}`.
   current config.yaml and run.sh: run `rlab review-plan <card>` after your smoke run
   (it takes a few minutes; give the command up to 15), fix what it finds, then start the
   full run. If you disagree with a finding, ask the researcher.
-- Put numbers in result.md only as `claims:` (metric, agg, value, tol, run) that Assay
-  recomputes from metrics.jsonl. Use `rlab metrics summary/ci` to get them.
+- Put numbers in result.md only as `claims:` (id, metric, agg, value, tol, run) that
+  Assay recomputes from metrics.jsonl. Use `rlab metrics summary/ci` to get them. When a
+  claim is evidence for a hypothesis in the project's hypothesis table, add `tests:` with
+  that hypothesis's ID (for example `tests: C4`). Once the evidence is in, give your
+  verdict on each hypothesis the card tests under `verdicts:` in the same front matter,
+  one line per ID: supported, refuted or inconclusive, judged only by the criteria fixed
+  before the runs (for example `C4: refuted`).
 - In LaTeX write-ups (thesis, paper, slides), take numbers from checked claims:
   `rlab claims export --out <folder>/claims.tex`, `\input` it, and write the
   `\assayclaim` macro with the card id and the claim id as its two arguments instead

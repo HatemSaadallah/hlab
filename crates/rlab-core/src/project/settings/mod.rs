@@ -10,7 +10,8 @@ pub use prefs::{
 };
 pub(crate) use save::edit_table;
 pub use save::{
-    save_agents, save_checks_enabled, save_git, save_lead_models, save_substep_backend,
+    save_agents, save_checks_enabled, save_git, save_lead_models, save_plan_review,
+    save_substep_backend,
 };
 
 use std::collections::BTreeMap;

@@ -16,14 +16,24 @@ use super::config::{CheckerConfig, ProjectChecks};
 use super::{backends, checks_dir, next_number, skill_flags};
 use crate::error::{Error, Result};
 use crate::runs::record;
-use crate::workflow::claims::{self, Claim};
+use crate::workflow::claims::{self, Claim, Verdict};
+use crate::workflow::hypotheses::{self, Hypothesis};
 
 /// What the second analyst answers.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 struct Answer {
     claims: Vec<AnsweredClaim>,
-    hypothesis: String,
+    verdicts: Vec<AnalystVerdict>,
     conclusion: String,
+}
+
+/// The second analyst's verdict on one hypothesis.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnalystVerdict {
+    /// The hypothesis id, or `card` for a card that names none.
+    pub id: String,
+    pub verdict: Verdict,
+    pub why: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -57,8 +67,7 @@ pub struct SecondOpinion {
     /// The checker that gave it, and its backend.
     pub analyst: String,
     pub claims: Vec<ClaimComparison>,
-    /// supported, refuted or inconclusive.
-    pub hypothesis: String,
+    pub verdicts: Vec<AnalystVerdict>,
     pub conclusion: String,
     pub analysed_ms: u64,
 }
@@ -69,13 +78,22 @@ impl SecondOpinion {
     }
 
     pub fn summary(&self) -> String {
+        let verdicts: Vec<String> = self
+            .verdicts
+            .iter()
+            .map(|verdict| format!("{} {:?}", verdict.id, verdict.verdict).to_lowercase())
+            .collect();
         format!(
-            "Second analysis {:03} by {}: {} of {} claims agree; hypothesis {}",
+            "Second analysis {:03} by {}: {} of {} claims agree; {}",
             self.number,
             self.analyst,
             self.agreeing(),
             self.claims.len(),
-            self.hypothesis
+            if verdicts.is_empty() {
+                "no verdict".to_string()
+            } else {
+                verdicts.join(", ")
+            }
         )
     }
 }
@@ -89,7 +107,7 @@ pub fn schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["claims", "hypothesis", "conclusion"],
+        "required": ["claims", "verdicts", "conclusion"],
         "properties": {
             "claims": {
                 "type": "array",
@@ -105,7 +123,19 @@ pub fn schema() -> Value {
                     }
                 }
             },
-            "hypothesis": {"type": "string", "enum": ["supported", "refuted", "inconclusive"]},
+            "verdicts": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["id", "verdict", "why"],
+                    "properties": {
+                        "id": {"type": "string"},
+                        "verdict": {"type": "string", "enum": ["supported", "refuted", "inconclusive"]},
+                        "why": {"type": "string"}
+                    }
+                }
+            },
             "conclusion": {"type": "string"}
         }
     })
@@ -131,7 +161,9 @@ pub fn analyse(
     let work_dir = crate::project::layout::check_work_dir(root)
         .join(card_id)
         .join(format!("second-{number:03}"));
-    let files = backends::CheckFiles::write_with(&work_dir, &prompt(card_id, &found), &schema())?;
+    let tested = tested_hypotheses(root, card_id, &found)?;
+    let files =
+        backends::CheckFiles::write_with(&work_dir, &prompt(card_id, &found, &tested), &schema())?;
     let skills = skill_flags::checker_skills(root, &checks, homes)?;
     let text = backends::run_answer(&name, &config, root, card_id, &files, &skills)?;
     let answer: Answer = serde_json::from_str(text.trim()).map_err(|err| Error::Checker {
@@ -143,7 +175,7 @@ pub fn analyse(
         card: card_id.to_string(),
         analyst: format!("{name} ({})", super::config::backend_label(config.backend)),
         claims: compare(&found, &answer.claims),
-        hypothesis: answer.hypothesis,
+        verdicts: answer.verdicts,
         conclusion: answer.conclusion,
         analysed_ms: record::now_ms(),
     };
@@ -167,7 +199,47 @@ fn chosen(checks: &ProjectChecks, analyst: Option<&str>) -> Result<(String, Chec
     }
 }
 
-fn prompt(card_id: &str, found: &[Claim]) -> String {
+/// The hypotheses the card's claims and verdicts name, as the project defines them.
+fn tested_hypotheses(root: &Path, card_id: &str, found: &[Claim]) -> Result<Vec<Hypothesis>> {
+    let mut ids: Vec<String> = found
+        .iter()
+        .filter_map(|claim| claim.tests.clone())
+        .collect();
+    ids.extend(claims::read_verdicts(root, card_id)?.into_keys());
+    Ok(hypotheses::registry(root)
+        .into_iter()
+        .filter(|hypothesis| ids.contains(&hypothesis.id))
+        .collect())
+}
+
+fn judge(card_id: &str, tested: &[Hypothesis]) -> String {
+    if tested.is_empty() {
+        return format!(
+            "Then judge the hypothesis the card states (.rlab/cards/{card_id}.md) against its \
+falsification criterion, with the id `card`."
+        );
+    }
+    let lines: Vec<String> = tested
+        .iter()
+        .map(|hypothesis| {
+            let mut line = format!("- {}: {}", hypothesis.id, hypothesis.statement);
+            if let Some(supported) = &hypothesis.supported_if {
+                line.push_str(&format!(" Supported if: {supported}."));
+            }
+            if let Some(falsified) = &hypothesis.falsified_if {
+                line.push_str(&format!(" Falsified if: {falsified}."));
+            }
+            line
+        })
+        .collect();
+    format!(
+        "Then judge each hypothesis below against its own criteria, which were fixed before \
+any run, by its id:\n{}",
+        lines.join("\n")
+    )
+}
+
+fn prompt(card_id: &str, found: &[Claim], tested: &[Hypothesis]) -> String {
     let quantities: Vec<String> = found
         .iter()
         .map(|claim| {
@@ -181,16 +253,18 @@ fn prompt(card_id: &str, found: &[Claim]) -> String {
         "You are a second, independent analyst for card `{card_id}` in an Assay research \
 project. Another agent ran its experiments and analysed them. Do not read its analysis: \
 skip research/experiments/{card_id}/result.md, .rlab/checks/, .rlab/traces/ and the \
-card's notes on results. Read research/experiments/{card_id}/hypothesis.md, config.yaml, \
-run.sh, and every run under research/experiments/{card_id}/runs/ (run.json, exit_code, \
-log.txt, metrics.jsonl).\n\n\
+card's notes on results. Read the card (.rlab/cards/{card_id}.md) for what was planned, \
+the other files in research/experiments/{card_id}/ (plan, config, run script), and every run \
+under research/experiments/{card_id}/runs/ (run.json, exit_code, log.txt, metrics.jsonl).\n\n\
 For each quantity below, decide yourself which runs belong in it (and which do not, for \
 example failed or smoke runs), compute it from the raw metrics.jsonl, and say in `how` \
 which runs you used, how you aggregated and why. Give null if it cannot be computed.\n\n\
 {}\n\n\
-Then judge the hypothesis against its falsification criterion: supported, refuted or \
-inconclusive, with a short conclusion. Answer with the JSON the schema asks for.",
-        quantities.join("\n")
+{}\n\n\
+Each verdict is supported, refuted or inconclusive, with why. End with a short \
+conclusion. Answer with the JSON the schema asks for.",
+        quantities.join("\n"),
+        judge(card_id, tested)
     )
 }
 
@@ -251,6 +325,7 @@ mod tests {
             value,
             tol,
             run: Some("r2".to_string()),
+            tests: None,
         }
     }
 
@@ -296,7 +371,7 @@ mod tests {
 
     #[test]
     fn the_prompt_names_each_quantity_but_not_its_value_or_run() {
-        let text = prompt("r0013-x", &[claim("acc", 0.612, 0.005)]);
+        let text = prompt("r0013-x", &[claim("acc", 0.612, 0.005)], &[]);
         assert!(text.contains("`acc`: metric `probe_acc`"));
         assert!(!text.contains("0.612"));
         assert!(!text.contains("r2"));
@@ -308,5 +383,19 @@ mod tests {
         assert_eq!(schema["additionalProperties"], false);
         let item = &schema["properties"]["claims"]["items"];
         assert_eq!(item["required"].as_array().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn the_prompt_gives_each_tested_hypothesis_with_its_criteria() {
+        let tested = hypotheses::from_markdown(
+            "| ID | Hypothesis | Supported if | Falsified if |\n|---|---|---|---|\n| C4 | Decorr. off collapses | PR <= 3 | any fails |\n",
+            "plan.md",
+        );
+        let text = prompt("r0013-x", &[claim("acc", 0.612, 0.005)], &tested);
+        assert!(text.contains(
+            "- C4: Decorr. off collapses Supported if: PR <= 3. Falsified if: any fails."
+        ));
+        let alone = prompt("r0013-x", &[claim("acc", 0.612, 0.005)], &[]);
+        assert!(alone.contains("with the id `card`"));
     }
 }

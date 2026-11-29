@@ -128,6 +128,7 @@ mod tests {
             value,
             tol: 0.01,
             run: Some("r4".to_string()),
+            tests: None,
             holds: true,
             problem: None,
             tried: Default::default(),

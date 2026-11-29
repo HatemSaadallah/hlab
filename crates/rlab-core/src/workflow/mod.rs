@@ -7,6 +7,7 @@ mod changed_files;
 pub mod claims;
 pub mod claims_export;
 pub mod code_gate;
+pub mod hypotheses;
 mod reopen;
 pub mod signoff;
 
@@ -186,6 +187,16 @@ fn run_gate(
             }
         }
         _ => {}
+    }
+    // Workflow substeps hand their work straight to the checker, usually without a G3
+    // step, so the claims they state are recomputed here: none reaches the checker, or
+    // the write-up, without holding.
+    let hands_to_checker = playbook
+        .steps
+        .get(index + 1)
+        .is_some_and(|next| next.kind == StepKind::Check);
+    if hands_to_checker && step.gate != Some(Gate::G3) {
+        reasons.extend(crate::workflow::claims::check_stated(root, &card.meta.id)?);
     }
     let gate = step.gate;
     if reasons.is_empty() {

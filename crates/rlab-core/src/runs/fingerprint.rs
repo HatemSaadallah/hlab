@@ -179,7 +179,7 @@ pub fn verify(root: &Path, run: &RunRecord) -> Result<Verdict> {
 }
 
 /// The researcher's key, kept in their personal config outside every project.
-pub(crate) fn personal_key() -> Result<Vec<u8>> {
+pub fn personal_key() -> Result<Vec<u8>> {
     key_in(&config_dir()?)
 }
 

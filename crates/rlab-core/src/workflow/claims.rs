@@ -28,6 +28,8 @@ use crate::types::RunKind;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Claim {
+    /// Named by the agent; a claim without one is called c1, c2… by its place in the list.
+    #[serde(default)]
     pub id: String,
     pub metric: String,
     pub agg: Agg,
@@ -36,6 +38,19 @@ pub struct Claim {
     pub tol: f64,
     #[serde(default)]
     pub run: Option<String>,
+    /// The hypothesis this claim is evidence for, by its id in the project's
+    /// hypothesis table (see [`super::hypotheses`]).
+    #[serde(default)]
+    pub tests: Option<String>,
+}
+
+/// What a card's analysis concludes about a hypothesis it tests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verdict {
+    Supported,
+    Refuted,
+    Inconclusive,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -49,6 +64,9 @@ pub struct PaperClaim {
 struct Frontmatter {
     #[serde(default)]
     claims: Vec<Claim>,
+    /// The agent's verdict on each hypothesis the card tests, by hypothesis id.
+    #[serde(default)]
+    verdicts: std::collections::BTreeMap<String, Verdict>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -78,17 +96,36 @@ pub fn result_path(root: &Path, card_id: &str) -> std::path::PathBuf {
 }
 
 pub fn read_claims(root: &Path, card_id: &str) -> Result<Option<Vec<Claim>>> {
+    Ok(read_result(root, card_id)?.map(|front| front.claims))
+}
+
+/// The agent's verdicts in the card's result.md, by hypothesis id.
+pub fn read_verdicts(
+    root: &Path,
+    card_id: &str,
+) -> Result<std::collections::BTreeMap<String, Verdict>> {
+    Ok(read_result(root, card_id)?
+        .map(|front| front.verdicts)
+        .unwrap_or_default())
+}
+
+fn read_result(root: &Path, card_id: &str) -> Result<Option<Frontmatter>> {
     let path = result_path(root, card_id);
     let Ok(text) = std::fs::read_to_string(&path) else {
         return Ok(None);
     };
     let yaml = frontmatter(&text);
     if yaml.trim().is_empty() {
-        return Ok(Some(Vec::new()));
+        return Ok(Some(Frontmatter::default()));
     }
-    let parsed: Frontmatter =
+    let mut parsed: Frontmatter =
         serde_saphyr::from_str(yaml).map_err(|err| Error::from(err).in_file(&path))?;
-    Ok(Some(parsed.claims))
+    for (index, claim) in parsed.claims.iter_mut().enumerate() {
+        if claim.id.trim().is_empty() {
+            claim.id = format!("c{}", index + 1);
+        }
+    }
+    Ok(Some(parsed))
 }
 
 /// Recompute one claim. `Ok(None)` means it holds; `Ok(Some(reason))` means it does not.
@@ -205,6 +242,20 @@ pub fn check_card(root: &Path, card_id: &str, kind: Kind) -> Result<Vec<String>>
         }
     }
     reasons.extend(check_paper_links(root, card_id)?);
+    Ok(reasons)
+}
+
+/// Every reason the claims the card states fail, without requiring any: a substep that
+/// reports no numbers has nothing to recompute. A result.md Assay cannot read is a reason.
+pub fn check_stated(root: &Path, card_id: &str) -> Result<Vec<String>> {
+    let claims = match read_claims(root, card_id) {
+        Ok(claims) => claims.unwrap_or_default(),
+        Err(error) => return Ok(vec![format!("result.md cannot be read: {error}")]),
+    };
+    let mut reasons = Vec::new();
+    for claim in &claims {
+        reasons.extend(verify(root, card_id, claim)?);
+    }
     Ok(reasons)
 }
 

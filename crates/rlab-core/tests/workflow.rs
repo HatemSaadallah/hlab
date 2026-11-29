@@ -385,3 +385,47 @@ mod workflow_tasks {
         assert!(plan::start_planning(dir.path(), "Next idea").is_ok());
     }
 }
+
+/// A card on a workflow-style playbook: one work step, then the independent check.
+fn substep_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let card = format!(
+        "---\nid: {CARD}\nkind: reproduce\ntitle: Warmup\nplaybook: substep\nstep: work\nstatus: implement\n---\n"
+    );
+    write(dir.path(), &format!(".rlab/cards/{CARD}.md"), &card);
+    write(
+        dir.path(),
+        ".rlab/playbooks/substep.toml",
+        "id = \"substep\"\ntitle = \"Substep\"\nsummary = \"One substep\"\n\n\
+         [[steps]]\nid = \"work\"\ntitle = \"Work\"\nkind = \"work\"\nsummary = \"Do it\"\n\n\
+         [[steps]]\nid = \"check\"\ntitle = \"Independent check\"\nkind = \"check\"\nsummary = \"Check it\"\n",
+    );
+    dir
+}
+
+#[test]
+fn a_substep_whose_claims_do_not_hold_is_not_handed_to_the_checker() {
+    let dir = substep_project();
+    experiment_file(
+        dir.path(),
+        "result.md",
+        "---\nclaims:\n  - metric: acc\n    agg: last\n    value: 0.9\n    tol: 0.01\n    run: r1\n---\n",
+    );
+    let refused = complete_step(dir.path(), CARD, "work")
+        .unwrap()
+        .unwrap_err();
+    let Refusal::GateFailed { reasons, .. } = refused else {
+        panic!("expected a failed gate, got {refused:?}");
+    };
+    assert!(
+        reasons.iter().any(|reason| reason.contains("c1")),
+        "{reasons:?}"
+    );
+}
+
+#[test]
+fn a_substep_that_states_no_claims_is_handed_to_the_checker() {
+    let dir = substep_project();
+    let advanced = complete_step(dir.path(), CARD, "work").unwrap().unwrap();
+    assert_eq!(advanced.status, Status::Check);
+}

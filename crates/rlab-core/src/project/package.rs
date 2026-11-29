@@ -297,6 +297,7 @@ mod tests {
             value: 0.83,
             tol: 0.01,
             run: Some("r1".to_string()),
+            tests: None,
             holds,
             problem: (!holds).then(|| "changed".to_string()),
             tried: Default::default(),

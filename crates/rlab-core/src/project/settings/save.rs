@@ -46,6 +46,13 @@ pub fn save_checks_enabled(root: &Path, enabled: bool) -> Result<()> {
     })
 }
 
+/// Whether full runs need a passing plan review first.
+pub fn save_plan_review(root: &Path, on: bool) -> Result<()> {
+    edit_table(root, "check", |table| {
+        table["plan_review"] = toml_edit::value(on);
+    })
+}
+
 pub fn save_git(root: &Path, git: &GitSettings) -> Result<()> {
     edit_table(root, "git", |table| {
         table["auto_commit"] = toml_edit::value(git.auto_commit);

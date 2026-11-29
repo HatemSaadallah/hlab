@@ -29,6 +29,8 @@ pub struct ExportedClaim {
     pub value: f64,
     pub tol: f64,
     pub run: Option<String>,
+    /// The hypothesis it is evidence for.
+    pub tests: Option<String>,
     /// Recomputed from the run's fingerprinted metrics within its tolerance.
     pub holds: bool,
     /// Why it does not hold.
@@ -110,7 +112,13 @@ pub fn collect_with(root: &Path, project: &Project, key: &[u8]) -> Result<Vec<Ex
     Ok(exported)
 }
 
-fn exported_claim(card: &str, title: &str, claim: Claim, problem: Option<String>) -> ExportedClaim {
+/// A claim as exported, before its forking paths and sign-off are filled in.
+pub fn exported_claim(
+    card: &str,
+    title: &str,
+    claim: Claim,
+    problem: Option<String>,
+) -> ExportedClaim {
     ExportedClaim {
         card: card.to_string(),
         card_title: title.to_string(),
@@ -119,6 +127,7 @@ fn exported_claim(card: &str, title: &str, claim: Claim, problem: Option<String>
         value: claim.value,
         tol: claim.tol,
         run: claim.run,
+        tests: claim.tests,
         holds: problem.is_none(),
         problem,
         claim: claim.id,
@@ -225,6 +234,7 @@ mod tests {
             value: 0.912_34,
             tol: 0.001,
             run: Some("r5".to_string()),
+            tests: None,
             holds,
             problem: (!holds).then(|| "run r5's metrics.jsonl changed".to_string()),
             tried: Tried {
