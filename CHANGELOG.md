@@ -13,8 +13,18 @@ update notes are taken from the section for that version.
   one lists those runs with a link to each substep.
 - **Model in the message box.** The project chat and each substep's feed show the
   agent's backend and model next to Send, and let you change them there.
+- **Skills per role.** Settings has a Skills tab: for each installed skill (superpowers
+  and the project's own), a switch per agent role (lead, planner, substep agents,
+  checker). Each backend's sessions get exactly their role's skills, as far as that
+  backend allows (the tab notes the limits).
+- **Fuller automatic commits.** A finished substep's commit now holds everything in its
+  experiment folder (model weights and files over 20 MB stay out); substeps a revision
+  drops, the workflow's and lead's records, and an approved revision's rule changes are
+  committed too.
 
 ### Fixed
+- A remote run whose folder on the machine was deleted is settled with Slurm's exit
+  code, or recorded as lost, instead of counting as running and being re-synced forever.
 - A remote run whose launch failed no longer counts as running forever (it used to keep
   its substep's agent waiting); it is recorded as not started, with the reason in its log.
 - A substep whose agent waits for its run now reads "Run in progress" instead of
