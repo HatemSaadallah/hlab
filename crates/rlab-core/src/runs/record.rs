@@ -37,6 +37,20 @@ pub fn runs_dir(root: &Path, card_id: &str) -> PathBuf {
     root.join("research/experiments").join(card_id).join("runs")
 }
 
+/// The cards that have a runs folder, found from the folders alone (no card is parsed).
+pub fn cards_with_runs(root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(root.join("research/experiments")) else {
+        return Vec::new();
+    };
+    let mut cards: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.path().join("runs").is_dir())
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
+        .collect();
+    cards.sort();
+    cards
+}
+
 pub fn run_dir(root: &Path, card_id: &str, run: &str) -> PathBuf {
     runs_dir(root, card_id).join(run)
 }

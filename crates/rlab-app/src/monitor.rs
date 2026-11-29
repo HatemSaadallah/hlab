@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
-use rlab_core::project::Project;
 use rlab_core::runs::gpu::{self, GpuSample};
 use rlab_core::runs::{record, runner};
 
@@ -138,16 +137,15 @@ fn newly_finished(
     baseline: bool,
 ) -> Vec<(String, String, i32)> {
     // A project that cannot be read right now (e.g. mid-write) is looked at next tick.
-    let Ok(project) = Project::load(root) else {
-        return Vec::new();
-    };
+    // The run folders alone say which cards have runs: parsing every card each tick
+    // cost more than the runs themselves.
     let mut finished = Vec::new();
-    for card in &project.cards {
-        let Ok(runs) = record::list(root, &card.meta.id) else {
+    for card in record::cards_with_runs(root) {
+        let Ok(runs) = record::list(root, &card) else {
             continue;
         };
         for run in runs {
-            let key = (card.meta.id.clone(), run.run.clone());
+            let key = (card.clone(), run.run.clone());
             let previous = known.get(&key).copied();
             if previous.is_some_and(|state| state != RunState::Running) {
                 continue;

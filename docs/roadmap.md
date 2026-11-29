@@ -66,7 +66,7 @@ from published findings on research agents, and from profiling the app.
 
 1. ~~Stepped animations, motion paused in the background, slower cluster polling, smaller
    startup bundle~~ (done; re-measure after a restart).
-2. **Monitor without re-reading the project every 4 seconds**: reload cards only when
+2. ~~Monitor without re-reading the project every 4 seconds~~ (done): reload cards only when
    their files change.
 
 ## F. Publishing
