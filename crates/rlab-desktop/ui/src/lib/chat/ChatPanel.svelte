@@ -11,6 +11,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import Skeleton from "$lib/ui/Skeleton.svelte";
   import ChoiceSelect from "./ChoiceSelect.svelte";
+  import AgentModelChip from "$lib/status/AgentModelChip.svelte";
   import Composer from "./Composer.svelte";
   import { outcomeOf } from "./composer";
   import Conversation from "./Conversation.svelte";
@@ -162,6 +163,7 @@
           label="Message the lead"
         >
           {#snippet actions()}
+            {#if view.target === "lead"}<AgentModelChip role="lead" />{/if}
             {#if controls.canInterrupt}
               <Button size="sm" variant="ghost" onclick={() => run({ kind: "interrupt" })}>Interrupt</Button>
             {/if}

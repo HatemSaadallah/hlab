@@ -5,6 +5,7 @@
   import { commands, type AgentAction } from "$lib/ipc/bindings";
   import { act, Live } from "$lib/ipc/live.svelte";
   import Composer from "$lib/chat/Composer.svelte";
+  import AgentModelChip from "$lib/status/AgentModelChip.svelte";
   import { outcomeOf } from "$lib/chat/composer";
   import Conversation from "$lib/chat/Conversation.svelte";
   import LimitBanner from "$lib/chat/LimitBanner.svelte";
@@ -125,7 +126,9 @@
             hint={view.composerHint}
             onsubmit={send}
             label="Note to this substep's agent"
-          />
+          >
+            {#snippet actions()}<AgentModelChip role="work" />{/snippet}
+          </Composer>
         {/if}
       {/if}
     </div>
