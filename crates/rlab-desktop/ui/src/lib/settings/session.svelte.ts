@@ -1,7 +1,7 @@
 // One opening of the Settings dialog: what was loaded, the edits on screen per section,
 // and saving them. A save writes one section, then everything is read again; sections
 // with unsaved edits keep them (see drafts.ts).
-import { commands, type AgentForm, type CheckerForm, type SettingsView } from "$lib/ipc/bindings";
+import { commands, type AgentForm, type CheckerForm, type SettingsView, type SkillsForm } from "$lib/ipc/bindings";
 import type { Result } from "$lib/ipc/live.svelte";
 import type { SettingsTab } from "$lib/shell/ui.svelte";
 import * as drafts from "./drafts";
@@ -9,6 +9,7 @@ import * as drafts from "./drafts";
 export type Values = {
   agent: AgentForm;
   checker: CheckerForm;
+  skills: SkillsForm;
   mcp: string;
   projectName: string;
   projectConfig: string;
@@ -21,6 +22,7 @@ type Drafts = { [K in SectionId]: drafts.DraftState<Values[K]> };
 export const sectionTab: Record<SectionId, SettingsTab> = {
   agent: "agent",
   checker: "checker",
+  skills: "skills",
   mcp: "mcp",
   projectName: "project",
   projectConfig: "project",
@@ -31,6 +33,7 @@ export const sectionTab: Record<SectionId, SettingsTab> = {
 export const tabNames: Record<SettingsTab, string> = {
   agent: "Agent",
   checker: "Core checker",
+  skills: "Skills",
   mcp: "Claude MCP",
   project: "Project",
   targets: "Compute targets",
@@ -40,6 +43,7 @@ export const tabNames: Record<SettingsTab, string> = {
 const savers: { [K in SectionId]: (value: Values[K]) => Promise<Result<string, string>> } = {
   agent: (form) => commands.settingsSaveAgent(form),
   checker: (form) => commands.settingsSaveChecker(form),
+  skills: (form) => commands.settingsSaveSkills(form),
   mcp: (text) => commands.settingsSaveMcp(text),
   projectName: (name) => commands.settingsSaveProjectName(name),
   projectConfig: (text) => commands.settingsSaveProjectConfig(text),
@@ -48,11 +52,13 @@ const savers: { [K in SectionId]: (value: Values[K]) => Promise<Result<string, s
 };
 
 const fallbackChecker: CheckerForm = { program: "codex", model: "" };
+const noSkills: SkillsForm = { lead: [], planner: [], substeps: [], checker: [] };
 
 function valuesOf(view: SettingsView): Values {
   return {
     agent: view.agent.form,
     checker: view.checker?.form ?? fallbackChecker,
+    skills: view.skills?.form ?? noSkills,
     mcp: view.mcp.text,
     projectName: view.project?.name ?? "",
     projectConfig: view.project?.config.text ?? "",
@@ -65,6 +71,7 @@ function startAll(values: Values): Drafts {
   return {
     agent: drafts.start(values.agent),
     checker: drafts.start(values.checker),
+    skills: drafts.start(values.skills),
     mcp: drafts.start(values.mcp),
     projectName: drafts.start(values.projectName),
     projectConfig: drafts.start(values.projectConfig),
@@ -83,8 +90,8 @@ export class SettingsSession {
   view = $state<SettingsView>();
   loadError = $state<string>();
   drafts = $state<Drafts>();
-  busy = $state<SectionId | "checks" | null>(null);
-  notices = $state<Partial<Record<SectionId | "checks", Notice>>>({});
+  busy = $state<SectionId | "checks" | "install" | null>(null);
+  notices = $state<Partial<Record<SectionId | "checks" | "install", Notice>>>({});
 
   async load(): Promise<void> {
     let result: Result<SettingsView, string>;
@@ -153,6 +160,21 @@ export class SettingsSession {
     } catch (err) {
       this.notices[id] = { text: message(err), tone: "danger" };
       return false;
+    } finally {
+      this.busy = null;
+    }
+  }
+
+  /** Install superpowers for the researcher's Claude Code, then read the skills again. */
+  async installSuperpowers(): Promise<void> {
+    this.busy = "install";
+    try {
+      const result = await commands.settingsInstallSuperpowers();
+      this.notices.install =
+        result.status === "ok" ? { text: result.data, tone: "success" } : { text: result.error, tone: "danger" };
+      await this.load();
+    } catch (err) {
+      this.notices.install = { text: message(err), tone: "danger" };
     } finally {
       this.busy = null;
     }

@@ -191,11 +191,9 @@ fn agy_and_the_codex_checker_say_what_they_cannot_honour() {
         .find(|note| note.backend == "AGY")
         .unwrap();
     assert!(agy_note.limited);
-    assert!(
-        agy_note
-            .text
-            .contains("1 skills installed for all of Antigravity")
-    );
+    assert!(agy_note.text.contains(
+        "loads the skill installed for all of Antigravity on this computer (brainstorming)"
+    ));
     // The default checker is Codex, which runs without skills.
     let codex = view
         .backends
@@ -209,6 +207,24 @@ fn agy_and_the_codex_checker_say_what_they_cannot_honour() {
         .find(|note| note.backend == "Claude Code")
         .unwrap();
     assert!(!claude.limited);
+
+    for name in [
+        "writing-plans",
+        "systematic-debugging",
+        "test-driven-development",
+        "using-superpowers",
+    ] {
+        write_skill(&agy, name);
+    }
+    let view = super::skills_view(fixture.root(), &fixture.places.skill_homes);
+    let agy_note = view
+        .backends
+        .iter()
+        .find(|note| note.backend == "AGY")
+        .unwrap();
+    assert!(agy_note.text.contains(
+        "the 5 skills installed for all of Antigravity on this computer (brainstorming, systematic-debugging, test-driven-development and 2 more)"
+    ));
 }
 
 fn fake_claude(dir: &Path, script: &str) -> std::path::PathBuf {

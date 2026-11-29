@@ -302,10 +302,13 @@ fn backend_notes(root: &Path, homes: &SkillHomes) -> Vec<BackendNote> {
     let agy_text = if agy.is_empty() {
         "Gets the chosen skills in each session.".to_string()
     } else {
+        let count = match agy.len() {
+            1 => "the skill".to_string(),
+            n => format!("the {n} skills"),
+        };
         format!(
-            "Gets the chosen skills, but also always loads the {} skills installed for all of Antigravity on this computer ({}). AGY cannot hide them for one role, so its agents see them whatever you choose here.",
-            agy.len(),
-            agy.join(", ")
+            "Gets the chosen skills, but also always loads {count} installed for all of Antigravity on this computer ({}). AGY cannot hide them for one role.",
+            names_preview(&agy)
         )
     };
     notes.push(note("AGY", agy_text, !agy.is_empty()));
@@ -317,6 +320,19 @@ fn backend_notes(root: &Path, homes: &SkillHomes) -> Vec<BackendNote> {
         ));
     }
     notes
+}
+
+/// The first few names, then how many more: a note stays one or two lines.
+fn names_preview(names: &[String]) -> String {
+    const SHOWN: usize = 3;
+    if names.len() <= SHOWN + 1 {
+        return names.join(", ");
+    }
+    format!(
+        "{} and {} more",
+        names[..SHOWN].join(", "),
+        names.len() - SHOWN
+    )
 }
 
 /// Whether a Codex checker is among the project's selected checkers. An unreadable

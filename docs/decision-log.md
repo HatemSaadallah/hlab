@@ -176,7 +176,7 @@ changes; distinguish confirmed requirements from assumptions.
   owns its recovery when it fails.
 - The workflow manifest is stored in `research/workflow.json`. Per-substep execution and
   review history remains in the existing task files and `research/traces/`.
-- The Settings modal groups Agent, Core checker, Claude MCP, Project, Compute targets and
+- The Settings modal groups Agent, Core checker, Skills, Claude MCP, Project, Compute targets and
   Appearance. The interactive core agent can run on Claude Code, Codex or AGY (project
   default in `[agents] runs_on`, with per-substep overrides in `[agents.substeps]`);
   Claude's model accepts supported aliases such as `fable` or a full model ID, Codex uses
@@ -347,6 +347,40 @@ changes; distinguish confirmed requirements from assumptions.
   records the revision it started under (old records read as revision 1); run cards
   show it and say when a later revision superseded the results, and claims and the run
   gate only count runs since a substep last changed.
+- **Agent skills per role (2026-11-29, design approved by the researcher).** Settings has
+  a Skills tab: every installed Claude Code plugin with skills (from
+  `~/.claude/plugins/installed_plugins.json`, whatever version is installed), the
+  researcher's `~/.claude/skills` and the project's `.claude/skills`, each skill with a
+  switch for Lead, Planner, Substeps and Checker. The choice is `[skills]` in
+  `.rlab/rlab.toml` (`lead`/`planner`/`substeps`/`checker` lists of `pack/skill` ids, and
+  `[skills.packs]` with the version of each pack used). Without `[skills]` the defaults
+  apply: substeps get superpowers test-driven-development, systematic-debugging,
+  verification-before-completion and receiving-code-review; the planner brainstorming and
+  writing-plans; the lead systematic-debugging and verification-before-completion; the
+  checker nothing. using-git-worktrees, finishing-a-development-branch,
+  subagent-driven-development, dispatching-parallel-agents, executing-plans,
+  using-superpowers and requesting-code-review are off with a "why off" note (they fight
+  rlab's own commits, workflow and checker); writing-skills and diagnosing-superpowers are
+  off without one. Skills that are not installed are listed as such and not given.
+  When superpowers is missing the tab offers `claude plugin install
+  superpowers@claude-plugins-official` (user scope).
+  - *Assumption, not confirmed:* the researcher's personal skills and the project's own
+    skills (rlab's `project-rules`) default to on for every role but the checker, because
+    Claude agents saw them before this change.
+  - Each session gets its role's skills from one folder, `.rlab/state/skills/<role>/`
+    (copies of the chosen skill folders in `.agents/skills/`, a `.claude-plugin/plugin.json`
+    named `rlab`, rebuilt only when a source changes). Claude Code: `--plugin-dir` plus
+    session-only `--settings` that switch every installed plugin with skills off
+    (`enabledPlugins`) and hide personal and project skills (`skillOverrides: off`), so the
+    agent sees exactly the chosen ones (as `rlab:<skill>`). Codex: `skills/extraRoots/set`
+    on its own app-server before the thread starts. AGY: `additionalDirectories` on
+    `session/new`, `session/resume` and `session/load` (AGY skips linked skill folders,
+    hence copies). The Claude checker gets the same plugin and the Skill tool next to its
+    read-only tools; the AGY checker gets `--add-dir`.
+  - Limits: AGY always loads the skills in `~/.gemini/config/skills` (user-wide, cannot be
+    hidden per session; the tab says so); `codex exec` has no per-run skill folder, so a
+    Codex checker runs without skills; Codex keeps its own built-in skills. rlab never
+    edits `~/.claude`, `~/.codex` or `~/.gemini` for this.
 
 ## Provisional assumptions
 

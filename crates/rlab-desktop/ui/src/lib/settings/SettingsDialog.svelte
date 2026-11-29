@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Settings dialog, and the window-wide appearance and text-size shortcuts. Each tab
   // keeps its edits until saved; closing with unsaved edits asks first.
-  import { Bot, FolderCog, Palette, Plug, Server, Settings, ShieldCheck, X } from "@lucide/svelte";
+  import { Bot, FolderCog, Palette, Plug, Server, Settings, ShieldCheck, WandSparkles, X } from "@lucide/svelte";
   import { Dialog, Tabs } from "bits-ui";
   import { untrack, type Component } from "svelte";
   import { openSettings, ui, type SettingsTab } from "$lib/shell/ui.svelte";
@@ -15,6 +15,7 @@
   const tabs: { id: SettingsTab; icon: Component; detail: string }[] = [
     { id: "agent", icon: Bot, detail: "Project defaults live in .rlab/rlab.toml; your API-key helper stays in ~/.config/rlab." },
     { id: "checker", icon: ShieldCheck, detail: "How each substep's work is checked before it counts as done." },
+    { id: "skills", icon: WandSparkles, detail: "Which skills the lead, the planner, substep agents and the checker get in this project." },
     { id: "mcp", icon: Plug, detail: "Extra tools for Claude Code sessions." },
     { id: "project", icon: FolderCog, detail: "This project's name and its full config file." },
     { id: "targets", icon: Server, detail: "Where runs can go: clusters, servers and this computer." },
