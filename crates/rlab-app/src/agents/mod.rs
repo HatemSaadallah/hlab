@@ -13,7 +13,7 @@ mod starting;
 pub mod state;
 pub mod summaries;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use rlab_core::project::decisions::Author;
@@ -137,6 +137,9 @@ pub struct Agents {
     pub backends: BackendState,
     /// Substeps stopped on purpose; rlab does not start them by itself.
     pub held: held::Held,
+    /// Agents that gave their slot to a queued one while waiting between turns for their
+    /// runs. They count as idle, and the end of one of their runs queues them again.
+    pub parked: HashSet<String>,
 }
 
 impl Agents {
@@ -296,7 +299,14 @@ impl Agents {
     /// Free session slots held by agents between turns whose cards moved to review or
     /// finished. A session stopped by its usage limit counts too: it does no work, and
     /// keeping its slot would leave the queue stuck behind it.
-    pub fn release_inactive_slots(&mut self, project: &Project) -> usize {
+    pub fn release_inactive_slots(
+        &mut self,
+        project: &Project,
+        runs_going: &HashSet<String>,
+    ) -> usize {
+        // Waiting on runs (hours on a cluster) is no reason to keep a slot from an agent
+        // that could work now, but parking costs a restart, so only when one is queued.
+        let someone_queued = !self.queue.is_empty();
         let mut released = 0;
         for (card_id, live) in &mut self.live {
             if card_id == LEAD_ID || !live.between_turns() {
@@ -308,9 +318,21 @@ impl Agents {
                     Status::Check | Status::Done | Status::Abandoned
                 )
             });
-            if inactive {
+            let parks = !inactive
+                && someone_queued
+                && runs_going.contains(card_id)
+                && live.is_idle()
+                && live.outbox.is_empty();
+            if inactive || parks {
                 live.release_slot();
                 released += 1;
+            }
+            if parks {
+                live.notice(
+                    "Gave its session slot to a waiting substep while its runs go; rlab starts it again when a run ends.",
+                    false,
+                );
+                self.parked.insert(card_id.clone());
             }
         }
         released
@@ -322,6 +344,28 @@ impl Agents {
             return;
         };
         let finished = format!("Run {run} finished with exit code {code}.");
+        if self.parked.contains(card_id) && !live.running() {
+            let message = format!(
+                "{finished} Read its log (`rlab logs {card_id} {run}`) and metrics \
+                 (`rlab metrics summary {card_id} {run}`), then continue with the current step."
+            );
+            let shown = format!("{finished} rlab starts the agent again to carry on.");
+            let prompt = match self.first_prompts.remove(card_id) {
+                Some(FirstPrompt::Automatic {
+                    message: earlier,
+                    shown: earlier_shown,
+                }) => FirstPrompt::Automatic {
+                    message: format!("{earlier}\n\n{message}"),
+                    shown: format!("{earlier_shown} {shown}"),
+                },
+                _ => FirstPrompt::Automatic { message, shown },
+            };
+            self.first_prompts.insert(card_id.to_string(), prompt);
+            if !self.is_queued(card_id) {
+                self.queue.push_back(card_id.to_string());
+            }
+            return;
+        }
         if !live.running() {
             live.notice(&finished, code != 0);
             return;

@@ -12,7 +12,8 @@ use rlab_core::types::AgentBackend;
 
 use super::backends::BackendState;
 use super::live::{AgentBinaries, ChatItem};
-use super::{AgentCommand, AgentContext, Agents};
+use super::state::AgentState;
+use super::{AgentCommand, AgentContext, Agents, FirstPrompt};
 use crate::Waker;
 
 struct Fixture {
@@ -90,7 +91,8 @@ impl Fixture {
             project: Some(&project),
             waker: &self.waker,
         };
-        self.agents.release_inactive_slots(&project);
+        self.agents
+            .release_inactive_slots(&project, &std::collections::HashSet::new());
         assert_eq!(self.agents.drain_queue(&ctx), None);
     }
 
@@ -434,4 +436,47 @@ fn a_limit_without_a_reset_time_is_not_pushed_back_each_tick() {
     std::thread::sleep(std::time::Duration::from_millis(1100));
     fx.pump();
     assert_eq!(fx.agents.backends.limits[&AgentBackend::Claude], first);
+}
+
+#[test]
+fn an_agent_waiting_on_its_runs_gives_its_slot_to_a_queued_one_and_comes_back_when_a_run_ends() {
+    let mut fx = Fixture::new(&[("e1", "implement"), ("e2", "implement")], 1);
+    fx.start_between_turns("e1");
+    assert_eq!(fx.apply("e2", AgentCommand::Start), None);
+    assert!(fx.agents.is_queued("e2"), "one slot: e2 waits");
+
+    let root = fx.root();
+    let project = Project::load(&root).unwrap();
+    let runs_going: std::collections::HashSet<String> = ["e1".to_string()].into();
+    assert_eq!(fx.agents.release_inactive_slots(&project, &runs_going), 1);
+    assert!(!fx.live("e1").running());
+    assert_eq!(
+        fx.agents.state("e1"),
+        AgentState::Idle,
+        "parked agents read as idle"
+    );
+
+    fx.agents.run_finished("e1", "r3", 0);
+    assert!(
+        fx.agents.is_queued("e1"),
+        "its run ended: it waits for a slot again"
+    );
+    let Some(FirstPrompt::Automatic { message, .. }) = fx.agents.first_prompts.get("e1") else {
+        panic!("no message for e1 when it starts again");
+    };
+    assert!(
+        message.contains("Run r3 finished with exit code 0."),
+        "{message}"
+    );
+}
+
+#[test]
+fn an_agent_waiting_on_its_runs_keeps_its_slot_when_no_one_is_queued() {
+    let mut fx = Fixture::new(&[("e1", "implement")], 1);
+    fx.start_between_turns("e1");
+    let root = fx.root();
+    let project = Project::load(&root).unwrap();
+    let runs_going: std::collections::HashSet<String> = ["e1".to_string()].into();
+    assert_eq!(fx.agents.release_inactive_slots(&project, &runs_going), 0);
+    assert!(fx.live("e1").running());
 }

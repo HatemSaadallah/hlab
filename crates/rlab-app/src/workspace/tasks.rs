@@ -91,7 +91,8 @@ impl Workspace {
         let Some(project) = &self.project else {
             return false;
         };
-        if self.agents.release_inactive_slots(project) == 0 {
+        let runs_going = self.cards_with_runs_going();
+        if self.agents.release_inactive_slots(project, &runs_going) == 0 {
             return false;
         }
         let ctx = AgentContext {

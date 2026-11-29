@@ -75,6 +75,8 @@ impl Agents {
                 since,
             },
             None if live.running() => AgentState::Idle,
+            // Parked while its runs go: between turns, only without a session process.
+            None if self.parked.contains(card_id) => AgentState::Idle,
             None => AgentState::Stopped,
         }
     }

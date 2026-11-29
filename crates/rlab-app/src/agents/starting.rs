@@ -104,6 +104,7 @@ impl Agents {
     }
 
     pub(super) fn start(&mut self, ctx: &AgentContext, card_id: &str) -> Option<String> {
+        self.parked.remove(card_id);
         let choice = match self.session_choice(ctx, card_id) {
             Ok(choice) => choice,
             Err(err) => return Some(err),

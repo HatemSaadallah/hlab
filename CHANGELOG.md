@@ -29,6 +29,9 @@ update notes are taken from the section for that version.
   committed too.
 
 ### Fixed
+- An agent that is only waiting for its runs gives its session slot to a substep queued
+  for one, and starts again when a run ends. Two agents waiting hours on cluster jobs
+  used to keep every other substep from starting.
 - An agent can no longer report its substep "blocked" while its own runs are still going
   (waiting for runs or cluster slots is not a block); it ends its turn and rlab wakes it
   when each run ends.
