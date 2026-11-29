@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, bytes, count, kaggleTime, width } from "./format";
+import { ago, bytes, count, kaggleTime, width, runSummary } from "./format";
 
 describe("bytes", () => {
   it("uses the largest sensible unit", () => {
@@ -42,5 +42,14 @@ describe("width and count", () => {
     expect(width(1, 0)).toBe("0%");
     expect(count(1, "job")).toBe("1 job");
     expect(count(2, "job")).toBe("2 jobs");
+  });
+});
+
+describe("runSummary", () => {
+  it("names running and queued runs, and nothing when none are going", () => {
+    expect(runSummary(2, 1)).toBe("2 runs running, 1 run waiting in the queue");
+    expect(runSummary(1, 0)).toBe("1 run running");
+    expect(runSummary(0, 3)).toBe("3 runs waiting in the queue");
+    expect(runSummary(0, 0)).toBeUndefined();
   });
 });

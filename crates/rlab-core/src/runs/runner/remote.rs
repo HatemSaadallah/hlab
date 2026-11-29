@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 
 use super::{Runner, relative_dir, wrapped};
 use crate::error::{Error, Result};
-use crate::runs::record::RunRecord;
+use crate::runs::record::{self, RunRecord};
 use crate::runs::targets::{self, Target};
 use crate::types::RunState;
 
@@ -109,6 +109,12 @@ impl Runner for SshRunner {
         ssh(&self.host, &remote_cancel_script(run))?;
         self.fetch(root, run)
     }
+}
+
+/// The job's state in the Slurm queue (`PENDING`, `RUNNING`, ...), empty once it left.
+fn queue_state(output: &str) -> &str {
+    let (queued, _) = output.split_once("@@sacct").unwrap_or((output, ""));
+    queued.trim()
 }
 
 /// A Slurm job's state from `squeue` (empty once it left the queue) and, after the
@@ -213,7 +219,9 @@ impl Runner for SlurmRunner {
         let script = format!(
             "squeue -h -j {job} -o %T 2>/dev/null; echo @@sacct; sacct -n -X -P -j {job} -o State,ExitCode 2>/dev/null | head -n 1"
         );
-        Ok(slurm_state(&ssh(&self.remote.host, &script)?))
+        let output = ssh(&self.remote.host, &script)?;
+        run.save_queue_state(root, queue_state(&output))?;
+        Ok(slurm_state(&output))
     }
 
     fn cancel(&self, _root: &Path, run: &RunRecord) -> Result<()> {
@@ -243,7 +251,7 @@ pub fn ssh(host: &str, command: &str) -> Result<String> {
 /// Files rlab writes locally for a run and keeps as the truth: the remote copies are the
 /// ones pushed before the job was submitted, so they lack the Slurm job id. Fetching them
 /// back would overwrite the record and lose track of the job.
-const LOCAL_RECORDS: [&str; 2] = ["run.json", "job.sbatch"];
+const LOCAL_RECORDS: [&str; 3] = ["run.json", "job.sbatch", record::QUEUE_STATE];
 
 /// `rsync` arguments that bring a run's remote folder back, leaving rlab's records alone.
 fn fetch_args(host: &str, remote: &str, local: &Path) -> Vec<String> {
@@ -274,6 +282,37 @@ fn rsync(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_queue_state_is_squeues_answer_and_empty_once_the_job_left() {
+        assert_eq!(queue_state("PENDING\n@@sacct\n"), "PENDING");
+        assert_eq!(queue_state("@@sacct\nCOMPLETED|0:0\n"), "");
+    }
+
+    #[test]
+    fn a_pending_job_is_remembered_as_waiting_until_it_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = RunRecord {
+            run: "r1".to_string(),
+            card: "e0001".to_string(),
+            kind: crate::types::RunKind::Full,
+            target: "cluster".to_string(),
+            started_ms: 0,
+            job_id: Some("7".to_string()),
+            remote_dir: Some("/x".to_string()),
+            environment: serde_json::Value::Null,
+            config_hash: None,
+            workflow_revision: 1,
+        };
+        run.save(dir.path()).unwrap();
+        run.save_queue_state(dir.path(), "PENDING").unwrap();
+        assert!(run.waiting_in_queue(dir.path()));
+        run.save_queue_state(dir.path(), "RUNNING").unwrap();
+        assert!(!run.waiting_in_queue(dir.path()));
+        run.save_queue_state(dir.path(), "").unwrap();
+        run.save_queue_state(dir.path(), "").unwrap();
+        assert!(!run.waiting_in_queue(dir.path()));
+    }
     use crate::types::{RunKind, TargetKind};
 
     #[test]

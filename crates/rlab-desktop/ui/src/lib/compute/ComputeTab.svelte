@@ -9,6 +9,7 @@
   import Skeleton from "$lib/ui/Skeleton.svelte";
   import { holdClock } from "./clock.svelte";
   import ComputeList from "./ComputeList.svelte";
+  import RunningHere from "./RunningHere.svelte";
   import Flash from "./Flash.svelte";
   import HuggingFaceDetail from "./HuggingFaceDetail.svelte";
   import KaggleDetail from "./KaggleDetail.svelte";
@@ -20,6 +21,8 @@
   const SELECTED = "rlab.compute.selected";
 
   const overview = new Live(() => commands.computeOverview());
+  const running = new Live(() => commands.computeRunning());
+  const runningCounts = $derived(new Map((running.data?.items ?? []).map((item) => [item.key, item])));
   let message = $state<FlashMessage | null>(null);
   let editing = $state<TargetForm | null>(null);
   let choosing = $state<string | null>(null);
@@ -117,7 +120,7 @@
 
 <div class="flex h-full min-h-0">
   <aside class="flex w-[228px] shrink-0 flex-col border-r border-line bg-surface/40">
-    <ComputeList data={overview.data} loading={overview.loading} {selected} adding={editing !== null && editing.editing === null} />
+    <ComputeList data={overview.data} loading={overview.loading} {selected} adding={editing !== null && editing.editing === null} running={runningCounts} />
   </aside>
 
   <section class="min-w-0 flex-1 overflow-y-auto" aria-label="Compute detail">
@@ -145,6 +148,9 @@
         </div>
       {:else if overview.data}
         {@const detail = overview.data.detail}
+        {#if detail.target || detail.local}
+          <RunningHere runs={runningCounts.get(overview.data.selected)?.runs ?? []} />
+        {/if}
         {#if detail.target}
           <TargetView target={detail.target} />
         {:else if detail.local}

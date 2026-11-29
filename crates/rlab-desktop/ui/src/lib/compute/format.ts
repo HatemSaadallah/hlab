@@ -59,3 +59,11 @@ export const tone: Record<ComputeTone, Tone> = {
 export function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** "2 runs running, 1 run waiting in the queue"; `undefined` when nothing is going. */
+export function runSummary(running: number, waiting: number): string | undefined {
+  const words = (count: number, what: string) => `${count} ${count === 1 ? "run" : "runs"} ${what}`;
+  const parts = [running > 0 ? words(running, "running") : "", waiting > 0 ? words(waiting, "waiting in the queue") : ""];
+  const text = parts.filter(Boolean).join(", ");
+  return text || undefined;
+}

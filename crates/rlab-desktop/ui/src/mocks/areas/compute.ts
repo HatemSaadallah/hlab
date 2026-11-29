@@ -216,7 +216,36 @@ function fail(message: string): never {
   throw message;
 }
 
+/** Runs going right now, as the run monitor would report them. */
+function running() {
+  const now = Math.floor(Date.now() / 1000);
+  const run = (cardId: string, cardTitle: string, id: string, minutes: number, jobId: string | null, waiting = false) => ({
+    cardId,
+    cardTitle,
+    run: id,
+    kindLabel: "Full run",
+    startedUnix: now - minutes * 60,
+    jobId,
+    waiting,
+  });
+  const hpc = [
+    run("r0012-conv-net-with-full-lpl", "Conv net with full LPL", "r2", 192, "797405"),
+    run("r0013-conv-net-ablations", "Conv net ablations", "r1", 48, "797433"),
+    run("r0014-conv-net-baselines", "Conv net baselines", "r1", 12, "797460", true),
+  ];
+  const local = [run("r0011-toy-runs-lpl-hebbian-only", "Toy runs: LPL, Hebbian-only, predictive-only", "r5", 6, null)];
+  return {
+    running: 3,
+    waiting: 1,
+    items: [
+      { key: "local", running: 1, waiting: 0, runs: local },
+      { key: "target:hpc", running: 2, waiting: 1, runs: hpc },
+    ],
+  };
+}
+
 export const handlers: Record<string, Handler> = {
+  compute_running: () => running(),
   compute_overview: () => {
     // As in Rust: once the tab has opened, whatever shows gets read, e.g. the first item
     // after a remove.

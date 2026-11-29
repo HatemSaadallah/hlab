@@ -115,6 +115,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             git::git_sign_out,
             // compute: add this area's commands below this line.
             compute::compute_overview,
+            compute::running::compute_running,
             compute::compute_select,
             compute::compute_refresh,
             compute::compute_check_vpn,

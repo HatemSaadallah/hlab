@@ -249,3 +249,22 @@ test("slow reads show loading skeletons", async ({ page }) => {
   await expect(detail).toContainText("Reading box over SSH…");
   await page.screenshot({ path: "e2e/screenshots/compute-loading.png" });
 });
+
+test("the tab and each machine count runs running (green) and waiting in the queue (yellow)", async ({ page }) => {
+  await openCompute(page);
+  const tab = page.getByRole("tab", { name: "Compute", exact: true });
+  await expect(tab).toHaveAttribute("title", "3 runs running, 1 run waiting in the queue");
+  await expect(tab.getByText("3", { exact: true })).toBeVisible();
+  await expect(tab.getByText("1", { exact: true })).toBeVisible();
+  const list = page.getByRole("listbox", { name: "Compute" });
+  const hpc = list.getByRole("option", { name: /Hatem · hpc/ });
+  await expect(hpc.getByRole("img", { name: "2 runs running, 1 run waiting in the queue" })).toBeVisible();
+  await hpc.click();
+  const runs = page.getByRole("region", { name: "Runs here" });
+  await expect(runs).toContainText("Running · 2");
+  await expect(runs).toContainText("Waiting in the queue · 1");
+  await expect(runs).toContainText("Conv net baselines");
+  await page.screenshot({ path: "e2e/screenshots/compute-runs-here.png", animations: "disabled" });
+  await runs.getByRole("button", { name: "Conv net ablations" }).click();
+  await expect(page.getByRole("tab", { name: "Playbook" })).toHaveAttribute("aria-selected", "true");
+});

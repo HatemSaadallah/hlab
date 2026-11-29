@@ -12,6 +12,7 @@ mod hubs;
 mod jobs;
 mod plan;
 mod read;
+pub mod running;
 mod store;
 mod view;
 mod vpn;

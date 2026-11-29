@@ -187,6 +187,8 @@ export const commands = {
 	gitSignOut: (login: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_sign_out", { login }, options)),
 	/**  The list, the selected item's detail, and what has been read so far. */
 	computeOverview: (options?: InvokeOptions) => typedError<ComputeOverview, string>(__TAURI_INVOKE("compute_overview", undefined, options)),
+	/**  What runs where right now. */
+	computeRunning: (options?: InvokeOptions) => typedError<ComputeRunning, string>(__TAURI_INVOKE("compute_running", undefined, options)),
 	/**  Show `key` (or what was shown last) and start reading what it needs and was never read. */
 	computeSelect: (key: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_select", { key }, options)),
 	/**  Read `key` again: a target's VPN and cluster or server, this computer, or a hub. */
@@ -790,6 +792,13 @@ export type ComputeOverview = {
 	projectFile: string,
 };
 
+export type ComputeRunning = {
+	running: number,
+	waiting: number,
+	/**  Only items with something running, in key order. */
+	items: ItemRuns[],
+};
+
 export type CreateStatus = {
 	/**  The open folder, so a screen can tell one project from the next. */
 	root: string,
@@ -1134,6 +1143,14 @@ export type InterruptedAgent = {
 };
 
 export type ItemKind = "slurm" | "ssh" | "local" | "kaggle" | "hugging-face";
+
+export type ItemRuns = {
+	/**  The compute item's key, as the Compute list names it (`target:hpc`, `local`). */
+	key: string,
+	running: number,
+	waiting: number,
+	runs: RunningRun[],
+};
 
 export type JobState = "running" | "waiting" | "other";
 
@@ -1752,6 +1769,20 @@ export type RunCharts = {
 };
 
 export type RunStatus = "running" | "succeeded" | "failed";
+
+export type RunningRun = {
+	cardId: string,
+	cardTitle: string,
+	run: string,
+	/**  "Smoke run" or "Full run". */
+	kindLabel: string,
+	/**  Unix seconds. */
+	startedUnix: number,
+	/**  The Slurm job, for runs on a Slurm target. */
+	jobId: string | null,
+	/**  Its Slurm job is still waiting in the queue. */
+	waiting: boolean,
+};
 
 /**  Which coding agent does the work. */
 export type RunsOn = "claude" | "codex" | "agy";

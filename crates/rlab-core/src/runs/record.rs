@@ -41,6 +41,9 @@ pub fn run_dir(root: &Path, card_id: &str, run: &str) -> PathBuf {
     runs_dir(root, card_id).join(run)
 }
 
+/// The file in a run folder holding its Slurm job's queue state, as `squeue` last said.
+pub const QUEUE_STATE: &str = "queue_state";
+
 /// The exit code rlab records for a run that never reached its machine.
 pub const NOT_LAUNCHED: i32 = 255;
 
@@ -84,6 +87,26 @@ impl RunRecord {
         let text = serde_json::to_string_pretty(self)
             .map_err(|source| Error::Trace { line: 0, source })?;
         crate::util::fs::write_atomic(&path, text)
+    }
+
+    /// Remember the job's queue state (`PENDING`, `RUNNING`); empty clears it.
+    pub fn save_queue_state(&self, root: &Path, state: &str) -> Result<()> {
+        let path = self.dir(root).join(QUEUE_STATE);
+        if state.is_empty() {
+            return match std::fs::remove_file(&path) {
+                Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+                    Err(Error::Io { path, source: err })
+                }
+                _ => Ok(()),
+            };
+        }
+        crate::util::fs::write_atomic(&path, format!("{state}\n"))
+    }
+
+    /// Whether its Slurm job is still waiting in the queue rather than running.
+    pub fn waiting_in_queue(&self, root: &Path) -> bool {
+        std::fs::read_to_string(self.dir(root).join(QUEUE_STATE))
+            .is_ok_and(|state| state.trim() == "PENDING")
     }
 
     /// The state as far as the local copy of the run folder knows.

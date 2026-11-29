@@ -2,15 +2,23 @@
   // Every place work can run, with a one-line status each. Arrow keys move the selection.
   import { Boxes, CirclePlus, FileWarning, Laptop, NotebookPen, Package, Server } from "@lucide/svelte";
   import type { Component } from "svelte";
-  import type { ComputeOverview, ItemKind, ListItem } from "$lib/ipc/bindings";
+  import type { ComputeOverview, ItemKind, ItemRuns, ListItem } from "$lib/ipc/bindings";
   import Skeleton from "$lib/ui/Skeleton.svelte";
   import StatusDot from "$lib/ui/StatusDot.svelte";
   import { toneText } from "$lib/ui/tone";
   import { tone } from "./format";
+  import RunCounts from "./RunCounts.svelte";
   import { useTab } from "./tab";
 
-  type Props = { data: ComputeOverview | undefined; loading: boolean; selected: string | undefined; adding: boolean };
-  let { data, loading, selected, adding }: Props = $props();
+  type Props = {
+    data: ComputeOverview | undefined;
+    loading: boolean;
+    selected: string | undefined;
+    adding: boolean;
+    /** The runs going on each item, by item key. */
+    running: Map<string, ItemRuns>;
+  };
+  let { data, loading, selected, adding, running }: Props = $props();
   const tab = useTab();
 
   const icons: Record<ItemKind, Component> = { slurm: Boxes, ssh: Server, local: Laptop, kaggle: NotebookPen, "hugging-face": Package };
@@ -48,7 +56,10 @@
       <Icon size={15} />
     </span>
     <span class="min-w-0 flex-1">
-      <span class="block truncate text-[13px] font-medium" title={item.title}>{item.title}</span>
+      <span class="flex items-center gap-1.5">
+        <span class="min-w-0 flex-1 truncate text-[13px] font-medium" title={item.title}>{item.title}</span>
+        <RunCounts running={running.get(item.key)?.running ?? 0} waiting={running.get(item.key)?.waiting ?? 0} />
+      </span>
       <span class="block truncate text-[11.5px] text-faint" title={item.subtitle}>{item.subtitle}</span>
       <span class="mt-1 flex items-center gap-1.5 text-[11.5px] {toneText[tone[item.tone]]}">
         <StatusDot tone={tone[item.tone]} pulse={item.tone === "busy"} />

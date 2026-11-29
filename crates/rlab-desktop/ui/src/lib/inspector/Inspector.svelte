@@ -7,7 +7,15 @@
   import Review from "$lib/history/Review.svelte";
   import Runs from "$lib/history/Runs.svelte";
   import Timeline from "$lib/history/Timeline.svelte";
+  import { commands } from "$lib/ipc/bindings";
+  import { Live } from "$lib/ipc/live.svelte";
+  import RunCounts from "$lib/compute/RunCounts.svelte";
+  import { runSummary } from "$lib/compute/format";
   import { ui, type InspectorTab } from "$lib/shell/ui.svelte";
+
+  // How many runs rlab started are running or waiting anywhere, over the Compute tab's name.
+  const running = new Live(() => commands.computeRunning());
+  const computeSummary = $derived(running.data ? runSummary(running.data.running, running.data.waiting) : undefined);
 
   const tabs: { id: InspectorTab; label: string }[] = [
     { id: "playbook", label: "Playbook" },
@@ -27,10 +35,14 @@
         type="button"
         role="tab"
         aria-selected={ui.tab === tab.id}
+        title={tab.id === "compute" ? computeSummary : undefined}
         class="relative shrink-0 px-2.5 py-2.5 text-[13px] font-medium transition-colors {ui.tab === tab.id ? 'text-text' : 'text-muted hover:text-text'}"
         onclick={() => (ui.tab = tab.id)}
       >
         {tab.label}
+        {#if tab.id === "compute" && running.data}
+          <span class="absolute -top-0.5 -right-1.5" aria-hidden="true"><RunCounts running={running.data.running} waiting={running.data.waiting} size="sm" /></span>
+        {/if}
         {#if ui.tab === tab.id}<span class="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent"></span>{/if}
       </button>
     {/each}
