@@ -43,6 +43,10 @@ pub struct StepEventsView {
     pub lines: Vec<EventLine>,
     /// Key events not shown.
     pub more: u32,
+    /// Events of the step only the Everything filter shows (file reads, tool use).
+    pub hidden: u32,
+    /// What to say when there are no key events: "Nothing recorded for this step yet."
+    pub empty_note: String,
 }
 
 /// Lines the step event list shows.
@@ -118,9 +122,20 @@ fn records(snapshot: &TraceSnapshot) -> (HashMap<String, RunRecord>, HashMap<u32
     (runs, checks)
 }
 
+/// The researcher's names for connections. Like the records, they only add detail: a
+/// connections file that cannot be read leaves runs with their bare target keys.
+fn target_labels(root: &std::path::Path) -> HashMap<String, String> {
+    rlab_core::runs::targets::load_for(root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(key, target)| Some((key, target.label?)))
+        .collect()
+}
+
 /// Present the trace once and hand the result to `use_items`.
 fn presented<R>(snapshot: &TraceSnapshot, use_items: impl FnOnce(&Context, &[Item]) -> R) -> R {
     let (runs, checks) = records(snapshot);
+    let targets = target_labels(&snapshot.root);
     let home = std::env::home_dir();
     let context = Context {
         root: &snapshot.root,
@@ -129,6 +144,7 @@ fn presented<R>(snapshot: &TraceSnapshot, use_items: impl FnOnce(&Context, &[Ite
         steps: &snapshot.steps,
         runs: &runs,
         checks: &checks,
+        targets: &targets,
     };
     let items = present_all(&snapshot.trace, &context);
     use_items(&context, &items)
@@ -186,15 +202,33 @@ pub fn no_card(filter: TimelineFilter) -> TimelineView {
 }
 
 pub fn step_events_of(snapshot: &TraceSnapshot, step_id: &str) -> StepEventsView {
-    let key = presented(snapshot, |context, items| {
-        sections(&snapshot.trace, items, TimelineFilter::Key, context)
+    let (key, everything) = presented(snapshot, |context, items| {
+        let under = |filter| sections(&snapshot.trace, items, filter, context);
+        (
+            under(TimelineFilter::Key),
+            under(TimelineFilter::Everything),
+        )
     });
-    let mut lines: Vec<EventLine> = key
-        .into_iter()
-        .filter(|section| section.step == step_id)
-        .flat_map(|section| section.lines)
-        .collect();
+    let of_step = |sections: Vec<TimelineSection>| -> Vec<EventLine> {
+        sections
+            .into_iter()
+            .filter(|section| section.step == step_id)
+            .flat_map(|section| section.lines)
+            .collect()
+    };
+    let mut lines = of_step(key);
+    let hidden = of_step(everything).len().saturating_sub(lines.len()) as u32;
     let more = lines.len().saturating_sub(STEP_EVENT_LINES) as u32;
     lines.truncate(STEP_EVENT_LINES);
-    StepEventsView { lines, more }
+    let empty_note = if hidden > 0 {
+        "Only file reads and tool use so far."
+    } else {
+        "Nothing recorded for this step yet."
+    };
+    StepEventsView {
+        lines,
+        more,
+        hidden,
+        empty_note: empty_note.to_string(),
+    }
 }

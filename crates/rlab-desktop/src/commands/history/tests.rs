@@ -90,6 +90,26 @@ fn a_step_shows_its_latest_key_events_and_how_many_more() {
     assert_eq!(events.more, 3);
 }
 
+#[test]
+fn a_step_with_only_file_reads_says_so_instead_of_nothing() {
+    let (dir, card_id) = project_with_card();
+    let read = TraceKind::ToolCall {
+        session: "s".into(),
+        uuid: "u".into(),
+        tool: "Read".into(),
+        summary: "src/train.py".into(),
+    };
+    append(dir.path(), &card_id, "quiet", read);
+    let workspace = open(dir.path(), &card_id);
+    let events = step_events_of(&snapshot(&workspace, &card_id).unwrap(), "quiet");
+    let titles: Vec<&str> = events.lines.iter().map(|line| line.title.as_str()).collect();
+    assert!(titles.is_empty(), "{titles:?}");
+    assert_eq!(events.hidden, 1);
+    assert_eq!(events.empty_note, "Only file reads and tool use so far.");
+    let nothing = step_events_of(&snapshot(&workspace, &card_id).unwrap(), "no-such-step");
+    assert_eq!(nothing.empty_note, "Nothing recorded for this step yet.");
+}
+
 fn save_card(root: &Path, card: &Card) {
     let path = rlab_core::project::layout::cards_dir(root).join(format!("{}.md", card.meta.id));
     std::fs::write(path, card.render().unwrap()).unwrap();
@@ -142,6 +162,7 @@ fn review_shows_gates_and_the_latest_verdict_worst_finding_first() {
         .unwrap()
         .clone();
     card.meta.status = Status::Check;
+    card.meta.gates.insert(Gate::G1, GateState::Fail(2));
     card.meta.gates.insert(Gate::G2, GateState::Pass);
     card.meta.gates.insert(Gate::G4, GateState::Fail(1));
     save_card(dir.path(), &card);
@@ -156,9 +177,16 @@ fn review_shows_gates_and_the_latest_verdict_worst_finding_first() {
         .collect();
     assert_eq!(
         gates,
-        vec![("G2", GateStatus::Passed), ("G4", GateStatus::Failed)]
+        vec![
+            ("G1", GateStatus::Failed),
+            ("G2", GateStatus::Passed),
+            ("G4", GateStatus::Failed)
+        ]
     );
-    assert_eq!(view.gates[1].failed_at, Some(1));
+    assert_eq!(view.gates[0].failure.as_deref(), Some("Failed on attempt 2"));
+    assert_eq!(view.gates[0].title, "Plan frozen before the run");
+    assert_eq!(view.gates[2].failure.as_deref(), Some("Failed at check #1"));
+    assert_eq!(view.gates[1].failure, None);
     let verdict = view.verdict.unwrap();
     assert_eq!(verdict.title, "Independent check #1 failed — 2 findings");
     assert_eq!((verdict.blockers, verdict.minors), (1, 1));
@@ -218,6 +246,21 @@ fn filters_and_search_narrow_the_log_and_chips_count_what_matches() {
     assert_eq!(searched.shown, 2);
     let counts: Vec<u32> = searched.filters.iter().map(|chip| chip.count).collect();
     assert_eq!(counts, vec![2, 1, 0, 1]);
+}
+
+#[test]
+fn a_date_the_log_repeats_further_down_still_gets_its_own_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let merged = "# Decision log\n\n## 2026-11-27\n\n- 18:49 · researcher: One\n\n\
+## 2026-11-28\n\n- 09:02 · researcher: Two\n\n\
+## 2026-11-27\n\n- 20:00 · researcher: Three\n";
+    std::fs::create_dir_all(dir.path().join("research")).unwrap();
+    std::fs::write(dir.path().join("research/decision-log.md"), merged).unwrap();
+    let view = log_of(dir.path(), &HashMap::new(), DecisionFilter::Everything, "").unwrap();
+    let ids: std::collections::HashSet<&str> =
+        view.days.iter().map(|day| day.id.as_str()).collect();
+    assert_eq!(view.days.len(), 3);
+    assert_eq!(ids.len(), 3);
 }
 
 #[test]

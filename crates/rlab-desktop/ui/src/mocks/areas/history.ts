@@ -30,10 +30,10 @@ const reviewByCard: Record<string, ReviewView> = {
     cardTitle: "Smoke run and VRAM/time budget",
     status: "check",
     gates: [
-      { id: "G1", title: "Plan agreed", meaning: "the card's goal and checks are written down", status: "passed", failedAt: null },
-      { id: "G2", title: "Code passes tests", meaning: "the test suite passes without errors", status: "passed", failedAt: null },
-      { id: "G3", title: "Run produced", meaning: "a recorded run finished and logged metrics", status: "passed", failedAt: null },
-      { id: "G4", title: "Independent check", meaning: "a separate checker reviewed the work and found no blockers", status: "failed", failedAt: 1 },
+      { id: "G1", title: "Plan frozen before the run", meaning: "the plan is frozen before the run", status: "passed", failure: null },
+      { id: "G2", title: "Run finished with its metrics", meaning: "the run succeeded and wrote its metrics", status: "passed", failure: null },
+      { id: "G3", title: "Results recompute", meaning: "frozen files are unchanged and the claims recompute", status: "passed", failure: null },
+      { id: "G4", title: "Independent check", meaning: "the independent check approved the work", status: "failed", failure: "Failed at check #1" },
     ],
     checking: false,
     canStart: true,
@@ -84,10 +84,10 @@ const reviewByCard: Record<string, ReviewView> = {
     cardTitle: "Ablate the decorrelation term",
     status: "check",
     gates: [
-      { id: "G1", title: "Plan agreed", meaning: "the card's goal and checks are written down", status: "passed", failedAt: null },
-      { id: "G2", title: "Code passes tests", meaning: "the test suite passes without errors", status: "passed", failedAt: null },
-      { id: "G3", title: "Run produced", meaning: "a recorded run finished and logged metrics", status: "passed", failedAt: null },
-      { id: "G4", title: "Independent check", meaning: "a separate checker reviewed the work and found no blockers", status: "pending", failedAt: null },
+      { id: "G1", title: "Plan frozen before the run", meaning: "the plan is frozen before the run", status: "passed", failure: null },
+      { id: "G2", title: "Run finished with its metrics", meaning: "the run succeeded and wrote its metrics", status: "passed", failure: null },
+      { id: "G3", title: "Results recompute", meaning: "frozen files are unchanged and the claims recompute", status: "passed", failure: null },
+      { id: "G4", title: "Independent check", meaning: "the independent check approved the work", status: "pending", failure: null },
     ],
     checking: false,
     canStart: true,
@@ -100,10 +100,10 @@ const reviewByCard: Record<string, ReviewView> = {
     cardTitle: "LPL ConvNet implementation",
     status: "done",
     gates: [
-      { id: "G1", title: "Plan agreed", meaning: "the card's goal and checks are written down", status: "passed", failedAt: null },
-      { id: "G2", title: "Code passes tests", meaning: "the test suite passes without errors", status: "passed", failedAt: null },
-      { id: "G3", title: "Run produced", meaning: "a recorded run finished and logged metrics", status: "skipped", failedAt: null },
-      { id: "G4", title: "Independent check", meaning: "a separate checker reviewed the work and found no blockers", status: "passed", failedAt: null },
+      { id: "G1", title: "Plan frozen before the run", meaning: "the plan is frozen before the run", status: "passed", failure: null },
+      { id: "G2", title: "Run finished with its metrics", meaning: "the run succeeded and wrote its metrics", status: "passed", failure: null },
+      { id: "G3", title: "Results recompute", meaning: "frozen files are unchanged and the claims recompute", status: "skipped", failure: null },
+      { id: "G4", title: "Independent check", meaning: "the independent check approved the work", status: "passed", failure: null },
     ],
     checking: false,
     canStart: false,
@@ -237,7 +237,7 @@ function decisionLogFor(filter: DecisionFilter, query: string): DecisionLogView 
     };
     const last = days[days.length - 1];
     if (last && last.day === entry.day) last.entries.push(row);
-    else days.push({ day: entry.day, entries: [row] });
+    else days.push({ id: `day-${days.length}`, day: entry.day, entries: [row] });
   }
   return {
     path: "research/decision-log.md",
@@ -257,7 +257,12 @@ export const handlers: Record<string, Handler> = {
     if (!card) return { cardId: null, cardTitle: "", filter: active, filters: [], sections: [], events: 0 } satisfies TimelineView;
     return timelineFor(card.id, card.title, active);
   },
-  step_events: (): StepEventsView => ({ lines: workKeyLines.slice(0, 6), more: 4 }),
+  step_events: (): StepEventsView => ({
+    lines: workKeyLines.slice(0, 6),
+    more: 4,
+    hidden: 9,
+    emptyNote: "Only file reads and tool use so far.",
+  }),
   card_runs: (): RunsView => {
     const card = selectedCard();
     if (!card) return { cardId: null, cardTitle: "", runs: [], targetsError: null };
@@ -294,7 +299,7 @@ export const handlers: Record<string, Handler> = {
         cardId: card.id,
         cardTitle: card.title,
         status: "plan",
-        gates: [{ id: "G1", title: "Plan agreed", meaning: "the card's goal and checks are written down", status: "pending", failedAt: null }],
+        gates: [{ id: "G1", title: "Plan frozen before the run", meaning: "the plan is frozen before the run", status: "pending", failure: null }],
         checking: false,
         canStart: false,
         lastError: null,

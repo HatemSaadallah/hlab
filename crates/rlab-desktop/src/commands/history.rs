@@ -9,6 +9,7 @@ mod events;
 mod fold;
 mod metrics;
 mod review;
+mod run_events;
 mod runs;
 mod text;
 mod timeline;

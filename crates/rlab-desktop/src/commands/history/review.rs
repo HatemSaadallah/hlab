@@ -25,13 +25,13 @@ pub enum GateStatus {
 #[serde(rename_all = "camelCase")]
 pub struct GateRow {
     pub id: String,
-    /// "Run produced".
+    /// "Run finished with its metrics".
     pub title: String,
     /// What passing it means.
     pub meaning: String,
     pub status: GateStatus,
-    /// The attempt or check number that failed it.
-    pub failed_at: Option<u32>,
+    /// "Failed at check #2", "Failed on attempt 3": only for a failed gate.
+    pub failure: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
@@ -100,19 +100,42 @@ pub fn checker_name(name: &str) -> String {
     })
 }
 
+/// What the researcher calls each gate; rlab-core's titles ("Lint", "Spec") are its own.
+pub fn gate_title(gate: Gate) -> &'static str {
+    match gate {
+        Gate::G0 => "Starting files ready",
+        Gate::G1 => "Plan frozen before the run",
+        Gate::G2 => "Run finished with its metrics",
+        Gate::G3 => "Results recompute",
+        Gate::G4 => "Independent check",
+        Gate::G5 => "Reproduced",
+    }
+}
+
+/// A failed gate's number is the checker's verdict for the independent check, and the
+/// attempt for every other gate.
+fn failure(gate: Gate, number: u32) -> String {
+    match gate {
+        Gate::G4 => format!("Failed at check #{number}"),
+        Gate::G0 | Gate::G1 | Gate::G2 | Gate::G3 | Gate::G5 => {
+            format!("Failed on attempt {number}")
+        }
+    }
+}
+
 fn gate_row(gate: Gate, state: &GateState) -> GateRow {
-    let (status, failed_at) = match state {
+    let (status, failure) = match state {
         GateState::Pending => (GateStatus::Pending, None),
         GateState::Pass => (GateStatus::Passed, None),
-        GateState::Fail(number) => (GateStatus::Failed, Some(*number)),
+        GateState::Fail(number) => (GateStatus::Failed, Some(failure(gate, *number))),
         GateState::Skipped => (GateStatus::Skipped, None),
     };
     GateRow {
         id: gate.id().to_string(),
-        title: gate.title().to_string(),
+        title: gate_title(gate).to_string(),
         meaning: gate_meaning(gate).to_string(),
         status,
-        failed_at,
+        failure,
     }
 }
 

@@ -757,6 +757,11 @@ export type DecisionChip = {
 };
 
 export type DecisionDay = {
+	/**
+	 *  Unique in the view: the same date can head two groups when a merged or edited log
+	 *  repeats it further down.
+	 */
+	id: string,
 	/**  "2026-11-27", as written in the log. */
 	day: string,
 	entries: DecisionEntry[],
@@ -956,13 +961,13 @@ export type Free = {
 
 export type GateRow = {
 	id: string,
-	/**  "Run produced". */
+	/**  "Run finished with its metrics". */
 	title: string,
 	/**  What passing it means. */
 	meaning: string,
 	status: GateStatus,
-	/**  The attempt or check number that failed it. */
-	failedAt: number | null,
+	/**  "Failed at check #2", "Failed on attempt 3": only for a failed gate. */
+	failure: string | null,
 };
 
 export type GateStatus = "pending" | "passed" | "failed" | "skipped";
@@ -1647,6 +1652,10 @@ export type StepEventsView = {
 	lines: EventLine[],
 	/**  Key events not shown. */
 	more: number,
+	/**  Events of the step only the Everything filter shows (file reads, tool use). */
+	hidden: number,
+	/**  What to say when there are no key events: "Nothing recorded for this step yet." */
+	emptyNote: string,
 };
 
 export type StepLevel = "major" | "substep";

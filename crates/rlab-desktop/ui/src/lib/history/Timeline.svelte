@@ -12,9 +12,10 @@
   import FilterChips from "./FilterChips.svelte";
   import { ordinal, timeRange } from "./format";
   import LoadError from "./LoadError.svelte";
+  import { timelineFocus } from "./focus.svelte";
   import { emptyFilter } from "./look";
 
-  let filter = $state<TimelineFilter>("key");
+  let filter = $state<TimelineFilter>(untrack(() => timelineFocus.filter) ?? "key");
   let open = $state<string>();
   // Read untracked: the effect below refreshes once per filter change.
   const timeline = new Live(() => commands.timeline(untrack(() => filter)));
@@ -36,6 +37,21 @@
 
   const view = $derived(timeline.data);
   const switching = $derived(view !== undefined && view.filter !== filter);
+
+  // Opened from a playbook step: show its filter, then scroll to its section once drawn.
+  let list: HTMLDivElement | undefined = $state();
+  $effect(() => {
+    const wanted = timelineFocus.filter;
+    if (wanted === null) return;
+    timelineFocus.filter = null;
+    untrack(() => choose(wanted));
+  });
+  $effect(() => {
+    const step = timelineFocus.step;
+    if (step === null || !view || view.filter !== filter || !list) return;
+    timelineFocus.step = null;
+    list.querySelector(`[data-step="${CSS.escape(step)}"]`)?.scrollIntoView({ block: "start" });
+  });
 
   function choose(next: TimelineFilter) {
     filter = next;
@@ -94,9 +110,9 @@
       </EmptyState>
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="flex flex-col gap-5 transition-opacity duration-150 {switching ? 'opacity-50' : ''}" {onkeydown} aria-busy={switching}>
+      <div bind:this={list} class="flex flex-col gap-5 transition-opacity duration-150 {switching ? 'opacity-50' : ''}" {onkeydown} aria-busy={switching}>
         {#each view.sections as section (section.id)}
-          <section aria-label={section.title}>
+          <section aria-label={section.title} data-step={section.step}>
             <header class="sticky top-0 z-20 -mx-1 mb-1 flex items-baseline gap-2 bg-bg/90 px-1 py-1.5 backdrop-blur">
               <h3 class="text-[12px] font-semibold tracking-wide text-muted uppercase">{section.title}</h3>
               {#if section.round > 1}<span class="text-[11.5px] text-faint">{ordinal(section.round)} time</span>{/if}

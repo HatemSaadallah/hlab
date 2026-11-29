@@ -97,7 +97,7 @@
   {:else if view}
     {#if log.error}<p role="alert" class="rounded-md bg-danger/10 px-3 py-2 text-[12.5px] text-danger">Could not refresh: {log.error}</p>{/if}
     <div class="flex flex-col gap-4">
-      {#each view.days as day (day.day)}
+      {#each view.days as day (day.id)}
         <section aria-label={day.day} class="overflow-hidden rounded-panel border border-line bg-surface">
           <header class="flex items-baseline gap-2 border-b border-line bg-surface-2 px-4 py-2">
             <h3 class="text-[12.5px] font-semibold">{logDayLabel(day.day)}</h3>

@@ -93,7 +93,7 @@
                   <span class="font-mono text-[12px] text-muted">{gate.id}</span> {gate.title}
                 </p>
                 <p class="text-[12px] text-muted">
-                  {look.label}{#if gate.failedAt !== null}{" "}at check #{gate.failedAt}{/if}
+                  {gate.failure ?? look.label}
                 </p>
                 <p class="mt-0.5 text-[11.5px] leading-snug text-faint">Passes when {gate.meaning}.</p>
               </div>
