@@ -14,14 +14,6 @@ pub struct Item {
     pub started: bool,
 }
 
-/// Minutes from now until every item is finished.
-pub fn finish_minutes(items: &[Item], slots: usize) -> f64 {
-    finish_times(items, slots)
-        .values()
-        .copied()
-        .fold(0.0, f64::max)
-}
-
 /// Minutes from now until each unfinished item is finished (done items are left out).
 /// Items whose prerequisites never finish (outside the workflow) are left out too.
 pub fn finish_times(items: &[Item], slots: usize) -> HashMap<String, f64> {
