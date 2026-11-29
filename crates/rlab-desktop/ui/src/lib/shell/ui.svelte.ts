@@ -13,7 +13,8 @@ export const ui = $state({
   create: "closed" as "closed" | "project" | "prompt",
 });
 
-export function openSettings(tab: SettingsTab = "agent") {
-  ui.settingsTab = tab;
+/** Open Settings on `tab`; without one, an open dialog keeps its tab and a closed one opens on Agent. */
+export function openSettings(tab?: SettingsTab) {
+  ui.settingsTab = tab ?? (ui.settingsOpen ? ui.settingsTab : "agent");
   ui.settingsOpen = true;
 }

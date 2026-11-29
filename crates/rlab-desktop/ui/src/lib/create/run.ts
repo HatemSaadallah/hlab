@@ -1,11 +1,13 @@
 // What each app-wide action does. Rules (what a resume says, whether a workflow can be
-// abandoned) live in the Rust commands; this file only routes and confirms.
-import { commands, type CreateStatus } from "$lib/ipc/bindings";
+// abandoned, what setting a folder up does) live in the Rust commands; this file only
+// routes and confirms.
+import { commands, type CreateStatus, type SetupQuestion } from "$lib/ipc/bindings";
 import { act } from "$lib/ipc/live.svelte";
+import { adjust, reset } from "$lib/settings/appearance.svelte";
 import { openSettings, ui } from "$lib/shell/ui.svelte";
 import { ACTIONS, type AppAction } from "./actions";
 import { pickerError, pickFolder } from "./pickers";
-import { confirmFirst, createUi, toast } from "./state.svelte";
+import { confirmFirst, createUi, draft, toast } from "./state.svelte";
 
 export async function runAction(action: AppAction, status: CreateStatus | undefined): Promise<void> {
   if (needsProject(action) && !status?.hasProject) {
@@ -22,6 +24,12 @@ export async function runAction(action: AppAction, status: CreateStatus | undefi
       return openSettings();
     case "appearance":
       return openSettings("appearance");
+    case "text-larger":
+      return adjust("text-size", 1);
+    case "text-smaller":
+      return adjust("text-size", -1);
+    case "text-reset":
+      return reset("text-size");
     case "quit":
       return report(await act(() => commands.quitApp()));
     case "new-plan":
@@ -57,14 +65,45 @@ export async function openProject(): Promise<void> {
     return toast(pickerError(err), true);
   }
   if (!folder) return;
-  const picked = folder;
-  const error = await act(() => commands.openOrCreateProject(picked));
-  if (error) return toast(error, true);
+  const error = await openFolder(folder);
+  if (error) toast(error, true);
+}
+
+/**
+ * Open `folder` as a project. A folder that is not one yet is only set up after the
+ * researcher confirms what rlab will write and commit there. Returns an error to show.
+ */
+export async function openFolder(folder: string): Promise<string | undefined> {
+  const result = await commands.openFolder(folder);
+  if (result.status === "error") return result.error;
+  if (result.data) {
+    askToSetUp(result.data);
+    return undefined;
+  }
   ui.create = "closed";
+  return undefined;
+}
+
+/** Ask before rlab writes its files into a folder that already holds something. */
+export function askToSetUp(question: SetupQuestion) {
+  confirmFirst({
+    title: question.title,
+    detail: question.detail,
+    confirmLabel: "Set up project",
+    danger: true,
+    run: async () => {
+      const result = await commands.createProject(question.folder, true);
+      if (result.status === "error") return result.error;
+      draft.text = "";
+      draft.attachments = [];
+      ui.create = "prompt";
+      return undefined;
+    },
+  });
 }
 
 function askToAbandon(status: CreateStatus | undefined) {
-  if (!status?.workflow) return toast("There is no workflow to abandon.");
+  if (!status?.workflow || !status.workflowRunning) return toast("There is no running workflow to abandon.");
   confirmFirst({
     title: "Abandon this workflow?",
     detail: `Agents on “${status.workflow}” stop, and every substep that has not passed is marked abandoned. Finished work and the history stay. You can plan a new workflow afterwards.`,
@@ -75,11 +114,11 @@ function askToAbandon(status: CreateStatus | undefined) {
 }
 
 function askToStopAll(status: CreateStatus | undefined) {
-  if (!status?.liveAgents) return toast("No agents are running.");
-  const count = status.liveAgents === 1 ? "the 1 agent" : `all ${status.liveAgents} agents`;
+  if (!status?.activeAgents) return toast("No agents are running.");
+  const count = status.activeAgents === 1 ? "the 1 agent" : `all ${status.activeAgents} agents`;
   confirmFirst({
     title: "Stop all agents?",
-    detail: `This stops ${count} with a session, the lead and the planner included. Their work so far is kept, and Resume all agents picks it up again.`,
+    detail: `This stops ${count} working or waiting for a slot, the lead and the planner included. None of them starts again by itself. Their work so far is kept, and Resume all agents picks it up again.`,
     confirmLabel: "Stop all agents",
     danger: true,
     run: async () => {

@@ -1,5 +1,5 @@
-//! Reviewing the planner's proposed workflow: approve it, discard it, or send the planner
-//! one note about several steps (§11).
+//! Reviewing the planner's proposed workflow, and sending the planner one note about
+//! several steps (§11). Approving and discarding are in `planner.rs`.
 
 use std::collections::BTreeSet;
 
@@ -11,6 +11,7 @@ use rlab_core::types::StepKind;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use super::planner::{PlannerStatus, planner_running, planner_status};
 use crate::engine::Engine;
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -94,6 +95,8 @@ pub struct PlanReview {
     pub plan: Option<ProposedPlan>,
     /// Whether the planner's agent is running, so a note reaches it at once.
     pub planner_running: bool,
+    /// What the planner's agent is doing: still planning, waiting, or stopped.
+    pub planner: PlannerStatus,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
@@ -122,42 +125,6 @@ pub async fn plan_review(
         .await?
 }
 
-/// Approve the reviewed revision and start the workflow's first substeps.
-#[tauri::command]
-#[specta::specta]
-pub async fn approve_plan(
-    engine: State<'_, Engine>,
-    planner_id: String,
-    revision: String,
-) -> Result<(), String> {
-    engine
-        .call(move |workspace| {
-            workspace.approve_plan(&planner_id, &revision);
-            if workspace.workflow.is_some() {
-                Ok(())
-            } else {
-                Err(workspace.error.take().unwrap_or_else(|| {
-                    "The workflow was not approved. Review the latest plan and try again."
-                        .to_string()
-                }))
-            }
-        })
-        .await?
-}
-
-/// Throw the plan away so a new prompt can be planned.
-#[tauri::command]
-#[specta::specta]
-pub async fn discard_plan(engine: State<'_, Engine>, planner_id: String) -> Result<(), String> {
-    engine
-        .call(move |workspace| {
-            let before = workspace.error.clone();
-            workspace.discard_plan(&planner_id);
-            super::new_error(workspace, before)
-        })
-        .await?
-}
-
 /// Send the planner one note about the selected steps.
 #[tauri::command]
 #[specta::specta]
@@ -177,15 +144,8 @@ fn review_of(workspace: &Workspace, planner_id: &str) -> Result<PlanReview, Stri
     Ok(PlanReview {
         plan: draft.as_ref().map(proposed_plan),
         planner_running: planner_running(workspace, planner_id),
+        planner: planner_status(workspace, planner_id),
     })
-}
-
-fn planner_running(workspace: &Workspace, planner_id: &str) -> bool {
-    workspace
-        .agents
-        .live
-        .get(planner_id)
-        .is_some_and(|live| live.running())
 }
 
 fn send_note(
@@ -270,7 +230,7 @@ fn planned_substep(proposal: &Proposal, step: &Substep) -> PlannedSubstep {
         starts: starts(proposal, step),
         depends_on: step.depends_on.clone(),
         produces: step.produces.clone(),
-        asks: step.ask.clone(),
+        asks: each_once(&step.ask),
         gate: step
             .gate
             .map(|gate| format!("Gate {gate}: {}", gate.title())),
@@ -278,6 +238,16 @@ fn planned_substep(proposal: &Proposal, step: &Substep) -> PlannedSubstep {
             .estimate_minutes
             .map(|minutes| format!("about {}", duration(minutes))),
     }
+}
+
+/// The planner may repeat a question; the review lists it once.
+fn each_once(questions: &[String]) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    questions
+        .iter()
+        .filter(|question| seen.insert(question.trim().to_string()))
+        .cloned()
+        .collect()
 }
 
 fn kind_label(kind: StepKind) -> &'static str {
@@ -402,6 +372,17 @@ mod tests {
         let edge = &graph.edges[0];
         assert_eq!(graph.nodes[edge.from as usize].substep_id, "data");
         assert_eq!(graph.nodes[edge.to as usize].substep_id, "train");
+    }
+
+    #[test]
+    fn a_question_the_planner_repeats_is_listed_once() {
+        let mut step = super::super::testing::substep("probe", "Probe the layers", &[]);
+        step.ask = ["Which layers?", "Which layers? ", "How many seeds?"]
+            .map(str::to_string)
+            .to_vec();
+        let proposal = super::super::testing::proposal();
+        let planned = planned_substep(&proposal, &step);
+        assert_eq!(planned.asks, ["Which layers?", "How many seeds?"]);
     }
 
     #[test]

@@ -11,7 +11,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import Skeleton from "$lib/ui/Skeleton.svelte";
   import Tooltip from "$lib/ui/Tooltip.svelte";
-  import { filterCounts, neighbour, rowOrder, visibleGroups, visibleOthers, type BoardFilter } from "./board";
+  import { draftingPlan, filterCounts, neighbour, rowOrder, visibleGroups, visibleOthers, type BoardFilter } from "./board";
   import BoardGroups from "./BoardGroups.svelte";
   import FilterChips from "./FilterChips.svelte";
   import { folds } from "./folds.svelte";
@@ -32,6 +32,7 @@
   const counts = $derived(filterCounts(view?.workflow?.groups ?? []));
   const order = $derived(rowOrder(groups, narrowing ? {} : folds.groups, others));
   const selected = $derived(view?.selectedCard ?? null);
+  const drafting = $derived(view ? draftingPlan(view.others) : undefined);
   const nothingShown = $derived(narrowing && groups.length === 0 && others.length === 0);
 
   async function select(cardId: string) {
@@ -130,6 +131,12 @@
       {#if view.workflow}
         {#if !narrowing}<WorkflowSummary workflow={view.workflow} />{/if}
         <BoardGroups {groups} {selected} expandAll={narrowing} onselect={select} />
+      {:else if !narrowing && drafting}
+        <div class="m-1 mb-3 rounded-panel border border-dashed border-agent/40 bg-agent/5">
+          <EmptyState icon={Sparkles} title="A plan is being drafted" detail="The planner is proposing a workflow for “{drafting.title}”. Review it, then approve it to start the work.">
+            <Button variant="primary" size="sm" class="mt-2" onclick={() => select(drafting.cardId)}>Review the plan</Button>
+          </EmptyState>
+        </div>
       {:else if !narrowing}
         <div class="m-1 mb-3 rounded-panel border border-dashed border-line-strong bg-surface-2/60">
           <EmptyState icon={Sparkles} title="No workflow yet" detail="Describe what you want to find out. rlab plans the steps, and agents work through them.">

@@ -1,6 +1,9 @@
 <script lang="ts">
   // Ctrl+K: every app-wide action, searchable, with its shortcut.
   import {
+    AArrowDown,
+    AArrowUp,
+    ALargeSmall,
     Ban,
     BookOpen,
     CircleStop,
@@ -17,7 +20,7 @@
   import { Command, Dialog } from "bits-ui";
   import type { Component } from "svelte";
   import type { CreateStatus } from "$lib/ipc/bindings";
-  import { ACTIONS, GROUP_ORDER, type AppAction } from "./actions";
+  import { ACTIONS, GROUP_ORDER, unavailableReason, type AppAction } from "./actions";
   import Keys from "./Keys.svelte";
   import { createUi } from "./state.svelte";
 
@@ -34,18 +37,14 @@
     settings: Settings,
     quit: LogOut,
     appearance: Palette,
+    "text-larger": AArrowUp,
+    "text-smaller": AArrowDown,
+    "text-reset": ALargeSmall,
     about: Info,
     "command-palette": Search,
   };
 
   const groups = GROUP_ORDER.map((group) => ({ group, actions: ACTIONS.filter((action) => action.group === group) }));
-
-  function unavailable(id: AppAction, needsProject: boolean | undefined): string | undefined {
-    if (needsProject && !status?.hasProject) return "Needs an open project";
-    if (id === "abandon-workflow" && !status?.workflow) return "No workflow running";
-    if (id === "stop-all" && !status?.liveAgents) return "No agents running";
-    return undefined;
-  }
 
   function choose(action: AppAction) {
     createUi.paletteOpen = false;
@@ -76,7 +75,7 @@
                 <Command.GroupItems>
                   {#each actions as action (action.id)}
                     {@const Icon = icons[action.id]}
-                    {@const reason = unavailable(action.id, action.needsProject)}
+                    {@const reason = unavailableReason(action.id, status)}
                     <Command.Item
                       value={action.label}
                       keywords={action.keywords}

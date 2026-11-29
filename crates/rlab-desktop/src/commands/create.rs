@@ -6,6 +6,8 @@
 //! may offer.
 
 pub mod bulk;
+pub mod folder;
+pub mod planner;
 pub mod project;
 pub mod prompt;
 pub mod review;
@@ -35,10 +37,12 @@ pub struct CreateStatus {
     pub empty_project: bool,
     /// The approved workflow's title, while one exists.
     pub workflow: Option<String>,
+    /// Whether that workflow still has unsettled substeps, so it can be abandoned.
+    pub workflow_running: bool,
     /// Why a new plan cannot start right now, in the researcher's words.
     pub plan_blocked: Option<String>,
-    /// Agents with a live session (working, idle or waiting).
-    pub live_agents: u32,
+    /// Agents "Stop all agents" would stop: running, or waiting for a session slot.
+    pub active_agents: u32,
     /// Agents that were working when rlab last closed.
     pub interrupted: Vec<InterruptedAgent>,
 }
@@ -64,8 +68,9 @@ fn status_of(workspace: &Workspace) -> CreateStatus {
             .workflow
             .as_ref()
             .map(|workflow| workflow.proposal.title.clone()),
+        workflow_running: workspace.workflow_running(),
         plan_blocked: plan_blocked(workspace),
-        live_agents: workspace.agents.live.len() as u32,
+        active_agents: workspace.active_agents() as u32,
         interrupted: workspace
             .interrupted
             .pending
@@ -108,6 +113,35 @@ fn agent_title(workspace: &Workspace, card: &str) -> String {
         .map_or_else(|| card.to_string(), |found| found.meta.title.clone())
 }
 
+/// Run `work` on a blocking thread: writes that take the project lock (which can wait
+/// seconds for another rlab process), git, or walking a folder. None of it may hold up
+/// the workspace thread.
+async fn off_engine<R: Send + 'static>(
+    work: impl FnOnce() -> Result<R, String> + Send + 'static,
+) -> Result<R, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|err| format!("rlab could not finish that: {err}"))?
+}
+
+/// An rlab-core error ("the plan changed after you reviewed it; …") as a sentence for
+/// the screen, without the "Configuration:" its refusals carry.
+fn sentence(error: &rlab_core::Error) -> String {
+    let text = match error {
+        rlab_core::Error::Config(text) => text.clone(),
+        other => other.to_string(),
+    };
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else {
+        return text;
+    };
+    let mut shown: String = first.to_uppercase().chain(chars).collect();
+    if !shown.ends_with(['.', '!', '?']) {
+        shown.push('.');
+    }
+    shown
+}
+
 /// Turn a new workspace error into the command's error, so it shows next to the button
 /// the researcher pressed instead of in the window-wide bar.
 fn new_error(workspace: &mut Workspace, before: Option<String>) -> Result<(), String> {
@@ -126,10 +160,16 @@ pub(crate) mod testing {
     use rlab_core::project::plan::{MajorStep, Proposal, Substep};
     use rlab_core::types::{Gate, Kind, StepKind};
 
-    /// A fresh project in `dir`, opened like the app opens one.
+    /// A fresh project in `dir`, opened like the app opens one. Its agents run `true`,
+    /// which exits at once, so a test never starts a real coding agent.
     pub fn project(dir: &Path) -> Workspace {
         rlab_core::project::scaffold::init(dir, None).unwrap();
-        Workspace::open(dir, Arc::new(|| {}))
+        let mut workspace = Workspace::open(dir, Arc::new(|| {}));
+        let stand_in = std::path::PathBuf::from("true");
+        workspace.agents.binaries.claude = stand_in.clone();
+        workspace.agents.binaries.codex = stand_in.clone();
+        workspace.agents.binaries.agy = stand_in;
+        workspace
     }
 
     pub fn substep(id: &str, title: &str, depends_on: &[&str]) -> Substep {
@@ -238,6 +278,35 @@ mod tests {
             .map(|agent| agent.title)
             .collect();
         assert_eq!(titles, ["The lead", "Reproduce LPL"]);
+    }
+
+    #[test]
+    fn a_core_refusal_reads_as_a_sentence() {
+        let refusal = rlab_core::Error::Config("the plan changed after you reviewed it".into());
+        assert_eq!(
+            sentence(&refusal),
+            "The plan changed after you reviewed it."
+        );
+    }
+
+    #[test]
+    fn a_finished_workflow_cannot_be_abandoned_and_stop_all_counts_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut workspace = project(dir.path());
+        let planner = drafted_plan(&mut workspace);
+        let revision = plan::load_draft(dir.path(), &planner)
+            .unwrap()
+            .unwrap()
+            .revision;
+        plan::approve(dir.path(), &planner, &revision).unwrap();
+        workspace.reload();
+        assert!(status_of(&workspace).workflow_running);
+        plan::abandon_workflow(dir.path()).unwrap();
+        workspace.reload();
+        let status = status_of(&workspace);
+        assert_eq!(status.workflow.as_deref(), Some("Reproduce LPL"));
+        assert!(!status.workflow_running);
+        assert_eq!(status.active_agents, 0);
     }
 
     #[test]

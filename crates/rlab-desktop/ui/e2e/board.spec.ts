@@ -158,7 +158,18 @@ test("a planner shows as Planning and opens its plan review", async ({ page }) =
   await page.goto("/?board=planner");
   await expect(board(page).getByRole("button", { name: /Scale LPL to ImageNet-100.*Planning/ })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("button", { name: /Approve workflow/ })).toBeVisible();
+  await expect(board(page).getByText("A plan is being drafted")).toBeVisible();
+  await expect(board(page).getByText("No workflow yet")).toHaveCount(0);
+  await expect(board(page).getByRole("button", { name: "Review the plan" })).toBeVisible();
   await page.screenshot({ path: shot("planner") });
+});
+
+test("a discarded plan offers a new prompt instead of a review", async ({ page }) => {
+  await page.goto("/?board=discarded");
+  await expect(board(page).getByRole("button", { name: /Scale LPL to ImageNet-100/ })).toHaveCount(0);
+  await expect(page.getByText("This plan was discarded")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Approve workflow/ })).toHaveCount(0);
+  await page.screenshot({ path: shot("discarded-plan") });
 });
 
 test("a task outside the workflow shows its playbook steps", async ({ page }) => {

@@ -1,6 +1,7 @@
 // Fake board and playbook for browser tests. The selection lives in the shell's mock
 // (`select_card`), so this reads it from there. `?board=<scenario>` picks another state:
-// no-project, no-workflow, planner, task, slow, error.
+// no-project, no-workflow, planner, discarded (a discarded plan still selected), task, slow,
+// error.
 import type {
   BoardCard,
   BoardGroup,
@@ -111,6 +112,7 @@ function board(): BoardView {
   if (scenario() === "no-project") return { hasProject: false, workflow: null, others: [], selectedCard: null };
   if (scenario() === "no-workflow") return { hasProject: true, workflow: null, others: [prior], selectedCard: null };
   if (scenario() === "planner") return { hasProject: true, workflow: null, others: [planner, prior], selectedCard: planner.cardId };
+  if (scenario() === "discarded") return { hasProject: true, workflow: null, others: [prior], selectedCard: planner.cardId };
   const groups: BoardGroup[] = majors.map((major, index) => ({
     id: major.id,
     title: major.title,
@@ -171,6 +173,7 @@ function playbook(): PlaybookView {
   const base = { hasProject: true, cardId: null, cardTitle: "", workflow: null, steps: [], openStep: null };
   if (scenario() === "no-project") return { ...base, hasProject: false, kind: "nothing" };
   if (scenario() === "planner") return { ...base, kind: "planner", cardId: planner.cardId, cardTitle: planner.title };
+  if (scenario() === "discarded") return { ...base, kind: "discarded-plan", cardId: planner.cardId, cardTitle: planner.title };
   const current = selected();
   if (!current) return { ...base, kind: "nothing" };
   if (current === prior.cardId) {

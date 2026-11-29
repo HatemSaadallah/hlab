@@ -5,7 +5,7 @@
   import { untrack } from "svelte";
   import type { GraphTile as Tile, WorkflowGraph } from "$lib/ipc/bindings";
   import { theme } from "$lib/shell/theme.svelte";
-  import { canvasSize, dragTo, edgePath, isDrag, tilePositions, type Point } from "./graph";
+  import { canvasSize, dragTo, edgePath, isDrag, onScrollbar, tilePositions, type Point } from "./graph";
   import GraphTile from "./GraphTile.svelte";
   import { own } from "./own";
   import { majorColor } from "./substep";
@@ -86,8 +86,11 @@
 
   function startPan(event: PointerEvent) {
     if (event.button !== 0 || !viewport) return;
+    if (event.target === viewport && onScrollbar(event.offsetX, event.offsetY, viewport.clientWidth, viewport.clientHeight)) return;
     suppressClick = false;
     pan = { startX: event.clientX, startY: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, moving: false };
+    // Keep the release even when it happens outside the window.
+    viewport.setPointerCapture?.(event.pointerId);
   }
 
   function startDrag(event: PointerEvent, tile: Tile) {
@@ -95,6 +98,7 @@
     if (event.button !== 0) return;
     suppressClick = false;
     pan = null;
+    (event.currentTarget as Element | null)?.setPointerCapture?.(event.pointerId);
     drag = { id: tile.substepId, startX: event.clientX, startY: event.clientY, from: positions[tile.substepId] ?? { x: tile.x, y: tile.y }, moving: false };
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardCard, BoardGroup, BoardSubstep, StatusGroup } from "$lib/ipc/bindings";
-import { filterCounts, neighbour, rowOrder, visibleGroups, visibleOthers } from "./board";
+import { draftingPlan, filterCounts, neighbour, rowOrder, visibleGroups, visibleOthers } from "./board";
 
 const row = (cardId: string, title: string, group: StatusGroup): BoardSubstep => ({
   substepId: cardId,
@@ -60,5 +60,16 @@ describe("moving through the board", () => {
     expect(neighbour(order, null, 1)).toBe("a");
     expect(neighbour(order, "gone", -1)).toBe("c");
     expect(neighbour([], "a", 1)).toBeUndefined();
+  });
+});
+
+describe("draftingPlan", () => {
+  it("finds the planner among the other work", () => {
+    const planner: BoardCard = { cardId: "f1", title: "Scale LPL", role: "planning", agent: "working", activity: null };
+    expect(draftingPlan([...others, planner])).toBe(planner);
+  });
+
+  it("is undefined when nothing is being planned", () => {
+    expect(draftingPlan(others)).toBeUndefined();
   });
 });

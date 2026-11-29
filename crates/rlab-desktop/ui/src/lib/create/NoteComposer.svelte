@@ -15,12 +15,13 @@
     plan: ProposedPlan;
     plannerRunning: boolean;
     selected: StepKey[];
+    /** The note's text, owned by the review so it outlives the composer. */
+    note: string;
     ontoggle: (key: StepKey) => void;
     onclear: () => void;
   };
-  let { plannerId, plan, plannerRunning, selected, ontoggle, onclear }: Props = $props();
+  let { plannerId, plan, plannerRunning, selected, note = $bindable(), ontoggle, onclear }: Props = $props();
 
-  let note = $state("");
   let busy = $state(false);
   let error = $state<string>();
   let textarea = $state<HTMLTextAreaElement>();
@@ -81,7 +82,7 @@
     ></textarea>
     {#if error}<p role="alert" class="selectable mt-2 text-[12.5px] text-danger">{error}</p>{/if}
     <div class="mt-2.5 flex items-center gap-2">
-      <span class="text-[12px] text-faint">Esc clears the selection</span>
+      <span class="text-[12px] text-faint">Esc clears the selection; the note stays</span>
       <span class="flex-1"></span>
       <Button size="sm" variant="ghost" onclick={onclear}>Clear selection</Button>
       <Keys keys={["Ctrl", "Enter"]} />

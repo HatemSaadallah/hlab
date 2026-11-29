@@ -38,16 +38,28 @@ export const commands = {
 	 *  outside the workspace and never changes while the page is open.
 	 */
 	projectChoices: (options?: InvokeOptions) => typedError<ProjectChoices, string>(__TAURI_INVOKE("project_choices", undefined, options)),
-	/**  Set up a new research project in `folder` and open it. */
-	createProject: (folder: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("create_project", { folder }, options)),
-	/**  Open `folder` as a project, or set one up there when it has none. */
-	openOrCreateProject: (folder: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_or_create_project", { folder }, options)),
+	/**
+	 *  Set up a new research project in `folder` and open it. A folder that already holds
+	 *  files is set up only when `confirmed`; otherwise the answer is the question to ask
+	 *  first. `None` means the project is open.
+	 */
+	createProject: (folder: string, confirmed: boolean, options?: InvokeOptions) => typedError<SetupQuestion | null, string>(__TAURI_INVOKE("create_project", { folder, confirmed }, options)),
+	/**
+	 *  Open `folder` if it is a project. Any other folder is never set up here: the answer is
+	 *  the question to ask, and `create_project` with `confirmed` does it. `None` means the
+	 *  project is open.
+	 */
+	openFolder: (folder: string, options?: InvokeOptions) => typedError<SetupQuestion | null, string>(__TAURI_INVOKE("open_folder", { folder }, options)),
 	/**
 	 *  The attachments to show after the researcher picked more files: `paths` in order,
 	 *  each once.
 	 */
 	describeAttachments: (paths: string[], options?: InvokeOptions) => typedError<Attachment[], string>(__TAURI_INVOKE("describe_attachments", { paths }, options)),
-	/**  Ask the planner for a workflow. Nothing runs until the researcher approves it. */
+	/**
+	 *  Ask the planner for a workflow. Nothing runs until the researcher approves it. The
+	 *  planner's card is written off the workspace thread (it takes the project lock); if
+	 *  its agent then cannot start, the plan review says so and offers to start it again.
+	 */
 	createPlan: (prompt: string, attachments: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("create_plan", { prompt, attachments }, options)),
 	/**  The planner's latest proposal for `planner_id`, ready to review. */
 	planReview: (plannerId: string, options?: InvokeOptions) => typedError<PlanReview, string>(__TAURI_INVOKE("plan_review", { plannerId }, options)),
@@ -57,6 +69,8 @@ export const commands = {
 	discardPlan: (plannerId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("discard_plan", { plannerId }, options)),
 	/**  Send the planner one note about the selected steps. */
 	sendPlanNote: (plannerId: string, steps: SelectedStep[], note: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("send_plan_note", { plannerId, steps, note }, options)),
+	/**  Start the planner again after it stopped before proposing a plan. */
+	restartPlanner: (plannerId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("restart_planner", { plannerId }, options)),
 	/**  Resume these agents, which were working when rlab closed. */
 	resumeInterrupted: (cardIds: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("resume_interrupted", { cardIds }, options)),
 	/**  Forget what was working when rlab closed, without resuming it. */
@@ -64,11 +78,14 @@ export const commands = {
 	/**  Resume every stopped, idle or ready agent; returns what to tell the researcher. */
 	resumeAllAgents: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("resume_all_agents", undefined, options)),
 	/**
-	 *  Stop every agent, the lead and the planner included; returns what to tell the
-	 *  researcher.
+	 *  Stop every agent, the lead and the planner included, and every agent waiting for a
+	 *  slot; returns what to tell the researcher.
 	 */
 	stopAllAgents: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("stop_all_agents", undefined, options)),
-	/**  Stop the running workflow; unfinished substeps are marked abandoned. */
+	/**
+	 *  Stop the running workflow; unfinished substeps are marked abandoned. The cards are
+	 *  written off the workspace thread, which must not wait for the project lock.
+	 */
 	abandonWorkflow: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("abandon_workflow", undefined, options)),
 	/**  The About line. */
 	aboutRlab: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("about_rlab", undefined, options)),
@@ -737,10 +754,12 @@ export type CreateStatus = {
 	emptyProject: boolean,
 	/**  The approved workflow's title, while one exists. */
 	workflow: string | null,
+	/**  Whether that workflow still has unsettled substeps, so it can be abandoned. */
+	workflowRunning: boolean,
 	/**  Why a new plan cannot start right now, in the researcher's words. */
 	planBlocked: string | null,
-	/**  Agents with a live session (working, idle or waiting). */
-	liveAgents: number,
+	/**  Agents "Stop all agents" would stop: running, or waiting for a session slot. */
+	activeAgents: number,
 	/**  Agents that were working when rlab last closed. */
 	interrupted: InterruptedAgent[],
 };
@@ -1292,6 +1311,8 @@ export type PlanReview = {
 	plan: ProposedPlan | null,
 	/**  Whether the planner's agent is running, so a note reaches it at once. */
 	plannerRunning: boolean,
+	/**  What the planner's agent is doing: still planning, waiting, or stopped. */
+	planner: PlannerStatus,
 };
 
 export type PlannedMajorStep = {
@@ -1321,12 +1342,33 @@ export type PlannedSubstep = {
 	estimate: string | null,
 };
 
+export type PlannerState = 
+/**  Working on a turn: reading the request, drafting or revising the plan. */
+"working" | 
+/**  Its turn ended, or it asked something: it waits for the researcher in the chat. */
+"waiting-for-you" | 
+/**  Waiting for a free agent slot. */
+"queued" | 
+/**  Its backend is at its usage limit. */
+"at-limit" | 
+/**  Not running: it stopped, never started, or could not start. */
+"stopped";
+
+export type PlannerStatus = {
+	state: PlannerState,
+	/**  What the review says while there is no plan yet. */
+	headline: string,
+	detail: string,
+};
+
 /**  What the tab is showing. */
 export type PlaybookKind = 
 /**  No card is selected. */
 "nothing" | 
 /**  A planner drafting a workflow: the plan review. */
 "planner" | 
+/**  A plan the researcher discarded: nothing to review any more. */
+"discarded-plan" | 
 /**  One substep of the approved workflow. */
 "workflow-task" | 
 /**  A task outside the workflow. */
@@ -1374,7 +1416,10 @@ export type PresetView = {
 export type ProjectChoices = {
 	/**  Recently opened projects, newest first. */
 	recent: RecentProject[],
-	/**  Where a new project goes unless the researcher picks another folder. */
+	/**
+	 *  Where a new project goes unless the researcher picks another folder: the parent
+	 *  folder and a name to replace.
+	 */
 	suggestedFolder: string,
 };
 
@@ -1592,6 +1637,18 @@ export type SettingsView = {
 	targets: TargetsView,
 	/**  Files that could not be read, in the researcher's words. */
 	problems: string[],
+};
+
+/**
+ *  Asked before a folder that already holds files (or that the researcher only opened)
+ *  becomes a project.
+ */
+export type SetupQuestion = {
+	/**  The folder, as `create_project` takes it once confirmed. */
+	folder: string,
+	title: string,
+	/**  Exactly what will be written and committed. */
+	detail: string,
 };
 
 export type SiblingView = {

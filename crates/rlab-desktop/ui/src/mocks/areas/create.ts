@@ -1,7 +1,8 @@
 // Fake create-area commands. `?create=<scenario>` picks the starting state:
 // busy (default: a running workflow), empty, none (no project), interrupted, blocked.
-// `?plan=planning` shows a planner that has not proposed anything yet.
-import type { Attachment, CreateStatus, PlanReview, ProposedPlan, ProjectChoices } from "$lib/ipc/bindings";
+// `?plan=planning` shows a planner that has not proposed anything yet, `?plan=stopped` one
+// whose agent stopped before proposing, `?plan=revising` a plan the planner is revising.
+import type { Attachment, CreateStatus, PlannerStatus, PlanReview, ProposedPlan, ProjectChoices, SetupQuestion } from "$lib/ipc/bindings";
 import { changed } from "../changed";
 import type { Handler } from "../install";
 import { proposedPlan } from "./create/plan";
@@ -14,8 +15,9 @@ const status: CreateStatus = {
   hasProject: scenario !== "none",
   emptyProject: scenario === "empty",
   workflow: scenario === "busy" || scenario === "interrupted" ? "Reproduce LPL on STL-10" : null,
+  workflowRunning: scenario === "busy" || scenario === "interrupted",
   planBlocked: scenario === "blocked" ? "“Reproduce LPL on STL-10” is still being planned. Approve or discard that plan before starting another." : null,
-  liveAgents: 3,
+  activeAgents: 3,
   interrupted:
     scenario === "interrupted"
       ? [
@@ -27,7 +29,7 @@ const status: CreateStatus = {
 };
 
 const choices: ProjectChoices = {
-  suggestedFolder: "~/research/",
+  suggestedFolder: "~/research/new-project",
   recent: [
     { path: "/data/neuroscience-project", name: "neuroscience-project" },
     { path: "/home/researcher/research/lpl-cifar", name: "LPL on CIFAR-10" },
@@ -35,8 +37,41 @@ const choices: ProjectChoices = {
   ],
 };
 
-let plan: ProposedPlan | null = params.get("plan") === "planning" ? null : proposedPlan();
-let plannerRunning = true;
+const planScenario = params.get("plan");
+let plan: ProposedPlan | null = planScenario === "planning" || planScenario === "stopped" ? null : proposedPlan();
+let plannerRunning = planScenario !== "stopped";
+
+const PLANNING: PlannerStatus = {
+  state: "working",
+  headline: "Planning",
+  detail: "The planner is reading your request and the project. Its proposed workflow appears here for you to review. Nothing runs until you approve it.",
+};
+const IDLE: PlannerStatus = {
+  state: "waiting-for-you",
+  headline: "The planner is waiting for you",
+  detail: "It ended its turn without proposing a workflow. Reply in the chat to tell it what to change or to carry on.",
+};
+const STOPPED: PlannerStatus = {
+  state: "stopped",
+  headline: "The planner stopped before proposing a plan",
+  detail: "Start it again to have it draft the workflow, or discard this plan.",
+};
+let planner: PlannerStatus = planScenario === "stopped" ? STOPPED : planScenario === "planning" || planScenario === "revising" ? PLANNING : IDLE;
+
+/** Folders the fake picker and recent list treat as holding files but no project. */
+const WITH_FILES = new Set(["/home/researcher/code/lpl-scripts", "/home/researcher/research/vit-probing"]);
+
+function question(folder: string): SetupQuestion {
+  return {
+    folder,
+    title: `Set up a research project in “${folder.split("/").pop()}”?`,
+    detail: `rlab adds research/, .rlab/, src/, tests/, pyproject.toml and .gitignore to ${folder}, and leaves the files already there as they are. It then makes the folder a git repository and commits the 14 files already there (apart from data/, models/, artifacts/ and .venv/), with the new project files, as the first commit.`,
+  };
+}
+
+function open(folder: string) {
+  Object.assign(status, { root: folder, hasProject: true, emptyProject: true, workflow: null, workflowRunning: false, planBlocked: null });
+}
 
 /** What the last few commands were asked, for the e2e tests to check. */
 export const calls: { command: string; args: Record<string, unknown> }[] = [];
@@ -60,18 +95,24 @@ function describe(paths: string[]): Attachment[] {
 export const handlers: Record<string, Handler> = {
   create_status: () => status,
   project_choices: () => choices,
-  create_project: ({ folder }) => {
-    record("create_project", { folder });
+  create_project: ({ folder, confirmed }) => {
+    record("create_project", { folder, confirmed });
     const typed = String(folder).trim();
     if (!typed) throw "Enter the folder path for the new project.";
+    if (typed === "~/research" || typed === "~/research/") throw "~/research is where your projects go. Add a name for the new project's folder, such as ~/research/my-project.";
     if (typed === "/data/neuroscience-project") throw "That folder already contains a research project. Open it instead.";
-    Object.assign(status, { root: typed, hasProject: true, emptyProject: true, workflow: null, planBlocked: null });
-    return done();
+    if (WITH_FILES.has(typed) && !confirmed) return question(typed);
+    open(typed);
+    done();
+    return null;
   },
-  open_or_create_project: ({ folder }) => {
-    record("open_or_create_project", { folder });
-    Object.assign(status, { root: String(folder), hasProject: true, emptyProject: false });
-    return done();
+  open_folder: ({ folder }) => {
+    record("open_folder", { folder });
+    const picked = String(folder);
+    if (WITH_FILES.has(picked)) return question(picked);
+    Object.assign(status, { root: picked, hasProject: true, emptyProject: false });
+    done();
+    return null;
   },
   describe_attachments: ({ paths }) => describe(paths as string[]),
   create_plan: ({ prompt, attachments }) => {
@@ -80,7 +121,13 @@ export const handlers: Record<string, Handler> = {
     Object.assign(status, { emptyProject: false, planBlocked: "“New plan” is still being planned. Approve or discard that plan before starting another." });
     return done();
   },
-  plan_review: (): PlanReview => ({ plan, plannerRunning }),
+  plan_review: (): PlanReview => ({ plan, plannerRunning, planner }),
+  restart_planner: ({ plannerId }) => {
+    record("restart_planner", { plannerId });
+    plannerRunning = true;
+    planner = PLANNING;
+    return done();
+  },
   approve_plan: ({ plannerId, revision }) => {
     record("approve_plan", { plannerId, revision });
     status.workflow = plan?.title ?? null;
@@ -91,6 +138,7 @@ export const handlers: Record<string, Handler> = {
     record("discard_plan", { plannerId });
     plan = null;
     plannerRunning = false;
+    planner = STOPPED;
     status.planBlocked = null;
     return done();
   },
@@ -117,14 +165,14 @@ export const handlers: Record<string, Handler> = {
   },
   stop_all_agents: () => {
     record("stop_all_agents", {});
-    const live = status.liveAgents;
-    status.liveAgents = 0;
+    const live = status.activeAgents;
+    status.activeAgents = 0;
     changed();
     return live === 1 ? "Stopped 1 agent." : `Stopped ${live} agents.`;
   },
   abandon_workflow: () => {
     record("abandon_workflow", {});
-    status.workflow = null;
+    status.workflowRunning = false;
     return done();
   },
   about_rlab: () => "rlab 0.2.0: a studio for running coding agents on AI research.",

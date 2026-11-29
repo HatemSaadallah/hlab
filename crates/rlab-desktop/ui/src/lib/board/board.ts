@@ -58,3 +58,8 @@ export function neighbour(order: string[], current: string | null | undefined, s
   if (at === -1) return step === 1 ? order[0] : order[order.length - 1];
   return order[Math.min(order.length - 1, Math.max(0, at + step))];
 }
+
+/** The plan being drafted, if any: the board offers to review it rather than a new prompt. */
+export function draftingPlan(others: BoardCard[]): BoardCard | undefined {
+  return others.find((card) => card.role === "planning");
+}

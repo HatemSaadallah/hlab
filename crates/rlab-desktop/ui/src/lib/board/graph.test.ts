@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GraphTile } from "$lib/ipc/bindings";
-import { canvasSize, clampZoom, dragTo, edgePath, fitZoom, isDrag, tilePositions } from "./graph";
+import { canvasSize, clampZoom, dragTo, edgePath, fitZoom, isDrag, onScrollbar, tilePositions } from "./graph";
 
 const tile = (substepId: string, x: number, y: number): GraphTile => ({
   substepId,
@@ -58,5 +58,13 @@ describe("zoom", () => {
     expect(fitZoom(2000, 1002)).toBe(0.5);
     expect(fitZoom(400, 1000)).toBe(1);
     expect(clampZoom(3)).toBe(1.5);
+  });
+});
+
+describe("onScrollbar", () => {
+  it("tells a press on the scrollbars from one on the canvas", () => {
+    expect(onScrollbar(120, 80, 600, 400)).toBe(false);
+    expect(onScrollbar(604, 80, 600, 400)).toBe(true);
+    expect(onScrollbar(120, 400, 600, 400)).toBe(true);
   });
 });
