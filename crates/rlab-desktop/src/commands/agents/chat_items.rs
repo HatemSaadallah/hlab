@@ -17,6 +17,8 @@ pub enum ToolState {
     Running,
     Done,
     Failed,
+    /// Restored from the trace, which keeps no outcome.
+    Recorded,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -88,6 +90,13 @@ pub fn chat_entry(item: &ChatItem) -> Option<ChatEntry> {
             },
             nested: *nested,
         },
+        ChatItem::RecordedTool { name, .. } if name == ASK_TOOL => return None,
+        ChatItem::RecordedTool { name, summary } => ChatEntry::Tool {
+            description: describe_tool(name, summary),
+            detail: first_line(summary, TOOL_DETAIL_CHARS),
+            state: ToolState::Recorded,
+            nested: false,
+        },
     };
     Some(entry)
 }
@@ -158,10 +167,8 @@ pub enum PendingRequest {
     },
     Permission {
         request_id: String,
-        /// What it wants to do, e.g. "Running a command".
+        /// What it wants to do, e.g. "Running a command". Never the tool's internal name.
         action: String,
-        /// The tool's own name, as a detail.
-        tool: String,
         /// Its input, pretty-printed JSON.
         input: String,
     },
@@ -186,11 +193,11 @@ fn request_view(request: &PermissionRequest) -> PendingRequest {
     let summary = request.input["command"]
         .as_str()
         .or_else(|| request.input["file_path"].as_str())
-        .unwrap_or_default();
+        // A Codex file change names its files only in the change it is about to make.
+        .unwrap_or("files");
     PendingRequest::Permission {
         request_id: request.request_id.clone(),
         action: describe_tool(&request.tool_name, summary),
-        tool: request.display_name.clone(),
         input: serde_json::to_string_pretty(&request.input).unwrap_or_default(),
     }
 }
@@ -280,6 +287,55 @@ mod tests {
     #[test]
     fn the_question_tool_is_shown_as_its_question_only() {
         assert!(chat_entry(&tool(ASK_TOOL, None)).is_none());
+    }
+
+    #[test]
+    fn a_tool_call_restored_from_the_trace_is_neither_done_nor_failed() {
+        let restored = ChatItem::RecordedTool {
+            name: "Bash".to_string(),
+            summary: "pytest".to_string(),
+        };
+        assert!(matches!(
+            chat_entry(&restored),
+            Some(ChatEntry::Tool {
+                state: ToolState::Recorded,
+                ..
+            })
+        ));
+    }
+
+    fn permission(tool: &str, display: &str, input: serde_json::Value) -> PermissionRequest {
+        PermissionRequest {
+            request_id: "p1".to_string(),
+            tool_name: tool.to_string(),
+            display_name: display.to_string(),
+            input,
+        }
+    }
+
+    fn action_of(request: &PermissionRequest) -> String {
+        let PendingRequest::Permission { action, .. } = request_view(request) else {
+            panic!("a permission request");
+        };
+        action
+    }
+
+    #[test]
+    fn a_permission_request_says_what_it_does_in_plain_words() {
+        let rlab_tool = permission(
+            "mcp__rlab__update_eta",
+            "mcp__rlab__update_eta",
+            serde_json::json!({ "minutes": 20 }),
+        );
+        assert_eq!(action_of(&rlab_tool), "Updating its time estimate");
+        let edit = permission("Edit", "Edit files", serde_json::json!({ "itemId": "i1" }));
+        assert_eq!(action_of(&edit), "Editing files");
+        let read = permission(
+            "Read",
+            "Read",
+            serde_json::json!({ "file_path": "src/train.py" }),
+        );
+        assert_eq!(action_of(&read), "Reading train.py");
     }
 
     #[test]

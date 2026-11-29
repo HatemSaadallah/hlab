@@ -32,6 +32,10 @@ const working: ChatEntry[] = [
   { kind: "tool", description: "Running a command", detail: "uv run python scripts/budget.py --steps 60000", state: "running", nested: false },
 ];
 
+// The feed's empty-state text, as substep_feed words it.
+export const STARTING_HINT = "What its agent reads, runs and says shows up here. Send it a note below to start it with your instructions.";
+export const SETTLED_HINT = "No conversation was recorded. You can still ask its agent about the work below.";
+
 function feed(cardId: string, title: string, overrides: Partial<SubstepFeed>): SubstepFeed {
   return {
     cardId,
@@ -47,6 +51,8 @@ function feed(cardId: string, title: string, overrides: Partial<SubstepFeed>): S
     hasSession: false,
     entries: [],
     earlier: 0,
+    historyError: null,
+    emptyHint: STARTING_HINT,
     waitingFirstPrompt: null,
     pending: null,
     morePending: 0,
@@ -74,6 +80,7 @@ export function initialFeeds(): Record<string, SubstepFeed> {
       toggle: null,
       canReopen: true,
       hasSession: true,
+      emptyHint: SETTLED_HINT,
       composerHint: "It answers without changing its files. To change the work, reopen it.",
       entries: [
         { kind: "tool", description: "Completing the step", detail: "step work", state: "done", nested: false },
@@ -85,6 +92,7 @@ export function initialFeeds(): Record<string, SubstepFeed> {
       status: status("done-unchecked", "Done without its check", "Marked done without its independent check. Reopen it to change the work."),
       toggle: null,
       canReopen: true,
+      emptyHint: SETTLED_HINT,
       composerHint: "It answers without changing its files. To change the work, reopen it.",
     }),
     "r0012-layer-probe-analysis": feed("r0012-layer-probe-analysis", "Layer-wise linear probe analysis", {
@@ -102,6 +110,7 @@ export function initialFeeds(): Record<string, SubstepFeed> {
       status: status("waiting-for-check", "Waiting for its check", "Its work is done; the independent check has not run yet."),
       toggle: null,
       check: { error: "Codex reached its usage limit; it resets at 18:40.", running: false },
+      emptyHint: SETTLED_HINT,
       composerHint: "It answers without changing its files while it is being checked.",
     }),
   };
@@ -139,6 +148,7 @@ export function initialPanel(): ChatPanel {
         text: "Two of six substeps are done.\n\n- **Smoke run** is measuring the VRAM budget now (about 25 min left).\n- **Ablate the decorrelation term** waits for its independent check: Codex hit its usage limit, so the check could not run. You can retry after 18:40 or skip it from that substep.\n\nNothing else is blocked. See the [STL-10 paper](https://cs.stanford.edu/~acoates/stl10/) for the split I used.",
       },
     ],
+    historyError: null,
     pending: null,
     morePending: 0,
     composer: { sendLabel: "Send", running: true, canInterrupt: false },

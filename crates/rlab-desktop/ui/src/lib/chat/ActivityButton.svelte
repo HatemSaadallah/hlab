@@ -27,8 +27,10 @@
       return;
     }
     error = undefined;
-    if (result.data === "chat") ui.chatOpen = true;
-    else ui.tab = "playbook";
+    // The create pages stand in for the board, inspector and chat; the agent is behind them.
+    ui.create = "closed";
+    if (result.data !== "card") ui.chatOpen = true;
+    if (result.data !== "chat") ui.tab = "playbook";
   }
 </script>
 

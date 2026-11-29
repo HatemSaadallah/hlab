@@ -10,14 +10,17 @@ mod chat_items;
 mod feed;
 #[cfg(test)]
 mod fixture;
+mod limit_banner;
 mod panel;
+mod saved_chat;
 mod status_card;
 
 use std::path::{Path, PathBuf};
 
-use rlab_app::agents::questions::chosen_answer;
-use rlab_app::agents::{AgentCommand, LEAD_ID};
+use rlab_app::agents::AgentCommand;
+use rlab_app::agents::questions::answer_with_files;
 use rlab_app::workspace::Workspace;
+use rlab_app::workspace::activity::AgentPlace;
 use rlab_core::types::Model;
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -27,6 +30,7 @@ use activity::{ActivitySummary, WaitingQuestionView};
 use chat_items::Backend;
 use feed::SubstepFeed;
 use panel::{ChatPanel, EffortId};
+use saved_chat::off_the_workspace;
 
 /// Run `act` and hand back any error it raised, so the screen shows it next to the
 /// control that caused it instead of in the window's error bar.
@@ -54,16 +58,18 @@ pub async fn substep_feed(
     card_id: String,
     all: bool,
 ) -> Result<SubstepFeed, String> {
-    engine
+    let draft = engine
         .read(move |workspace| feed::substep_feed(workspace, &card_id, all))
-        .await?
+        .await??;
+    off_the_workspace(move || draft.finish()).await
 }
 
 /// The project chat: the lead, or the planner while one is selected.
 #[tauri::command]
 #[specta::specta]
 pub async fn chat_panel(engine: State<'_, Engine>) -> Result<ChatPanel, String> {
-    engine.read(panel::chat_panel).await
+    let draft = engine.read(panel::chat_panel).await?;
+    off_the_workspace(move || draft.finish()).await
 }
 
 /// What the top bar says is going on, and the list behind it.
@@ -144,7 +150,7 @@ pub async fn submit_chat(
         .await?
 }
 
-/// Answer a question: the typed text, else the option picked.
+/// Answer a question: the typed text, else the option picked, with any files attached.
 #[tauri::command]
 #[specta::specta]
 pub async fn answer_question(
@@ -153,8 +159,9 @@ pub async fn answer_question(
     request_id: String,
     typed: String,
     selected: Option<String>,
+    attachments: Vec<String>,
 ) -> Result<(), String> {
-    let answer = chosen_answer(&typed, selected.as_deref())?;
+    let answer = answer_with_files(&typed, selected.as_deref(), &paths(attachments))?;
     engine
         .call(move |workspace| workspace.answer_question(&card_id, &request_id, answer))
         .await?
@@ -298,25 +305,31 @@ pub async fn describe_chat_attachments(paths: Vec<String>) -> Result<Vec<ChatAtt
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "kebab-case")]
 pub enum JumpTarget {
-    /// Open the project chat.
+    /// Open the project chat: the lead.
     Chat,
-    /// The card is selected; show its playbook.
+    /// Its card is selected and its conversation is in the project chat: a planner.
+    ChatAndCard,
+    /// Its card is selected; show its playbook, where its feed is.
     Card,
 }
 
-/// Go to an agent from the activity list: the lead is in the project chat, every other
-/// agent in its card's feed.
+impl From<AgentPlace> for JumpTarget {
+    fn from(place: AgentPlace) -> Self {
+        match place {
+            AgentPlace::Chat => JumpTarget::Chat,
+            AgentPlace::ChatAndCard => JumpTarget::ChatAndCard,
+            AgentPlace::Card => JumpTarget::Card,
+        }
+    }
+}
+
+/// Go to an agent from the activity list: the lead and planners talk in the project
+/// chat, every other agent in its card's feed.
 #[tauri::command]
 #[specta::specta]
 pub async fn jump_to_agent(engine: State<'_, Engine>, agent: String) -> Result<JumpTarget, String> {
-    if agent == LEAD_ID {
-        return Ok(JumpTarget::Chat);
-    }
     engine
-        .call(move |workspace| {
-            workspace.select_card(&agent);
-            JumpTarget::Card
-        })
+        .call(move |workspace| workspace.focus_agent(&agent).into())
         .await
 }
 

@@ -104,8 +104,8 @@ export const commands = {
 	reopenSubstep: (cardId: string, note: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("reopen_substep", { cardId, note }, options)),
 	/**  The project chat's composer. Returns whether anything was sent. */
 	submitChat: (cardId: string, text: string, attachments: string[], options?: InvokeOptions) => typedError<boolean, string>(__TAURI_INVOKE("submit_chat", { cardId, text, attachments }, options)),
-	/**  Answer a question: the typed text, else the option picked. */
-	answerQuestion: (cardId: string, requestId: string, typed: string, selected: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("answer_question", { cardId, requestId, typed, selected }, options)),
+	/**  Answer a question: the typed text, else the option picked, with any files attached. */
+	answerQuestion: (cardId: string, requestId: string, typed: string, selected: string | null, attachments: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("answer_question", { cardId, requestId, typed, selected, attachments }, options)),
 	/**  Allow or deny a permission request; denying a question skips it. */
 	resolveRequest: (cardId: string, requestId: string, allow: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("resolve_request", { cardId, requestId, allow }, options)),
 	agentAction: (cardId: string, action: AgentAction, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("agent_action", { cardId, action }, options)),
@@ -115,8 +115,8 @@ export const commands = {
 	/**  Files picked to send with a message, as chips: their name and whether each is an image. */
 	describeChatAttachments: (paths: string[], options?: InvokeOptions) => typedError<ChatAttachment[], string>(__TAURI_INVOKE("describe_chat_attachments", { paths }, options)),
 	/**
-	 *  Go to an agent from the activity list: the lead is in the project chat, every other
-	 *  agent in its card's feed.
+	 *  Go to an agent from the activity list: the lead and planners talk in the project
+	 *  chat, every other agent in its card's feed.
 	 */
 	jumpToAgent: (agent: string, options?: InvokeOptions) => typedError<JumpTarget, string>(__TAURI_INVOKE("jump_to_agent", { agent }, options)),
 	/**  The selected card's events in plain language, grouped by step, newest first. */
@@ -609,6 +609,8 @@ export type ChatPanel = {
 	efforts: Choice<EffortId>[],
 	limit: LimitView | null,
 	entries: ChatEntry[],
+	/**  Why its saved conversation could not be shown. */
+	historyError: string | null,
 	pending: PendingRequest | null,
 	morePending: number,
 	/**  `None` while it is queued: there is nothing to send to yet. */
@@ -1077,9 +1079,11 @@ export type JobView = {
 };
 
 export type JumpTarget = 
-/**  Open the project chat. */
+/**  Open the project chat: the lead. */
 "chat" | 
-/**  The card is selected; show its playbook. */
+/**  Its card is selected and its conversation is in the project chat: a planner. */
+"chat-and-card" | 
+/**  Its card is selected; show its playbook, where its feed is. */
 "card";
 
 export type KaggleDetail = {
@@ -1266,10 +1270,8 @@ export type Overview = {
 };
 
 export type PendingRequest = { kind: "question"; requestId: string; question: QuestionView } | { kind: "permission"; requestId: string; 
-/**  What it wants to do, e.g. "Running a command". */
+/**  What it wants to do, e.g. "Running a command". Never the tool's internal name. */
 action: string; 
-/**  The tool's own name, as a detail. */
-tool: string; 
 /**  Its input, pretty-printed JSON. */
 input: string };
 
@@ -1740,6 +1742,10 @@ export type SubstepFeed = {
 	entries: ChatEntry[],
 	/**  Earlier items left out of `entries`. */
 	earlier: number,
+	/**  Why its saved conversation could not be shown. */
+	historyError: string | null,
+	/**  What the feed says while there is no conversation yet. */
+	emptyHint: string,
 	/**  The researcher's message that goes out when its agent starts. */
 	waitingFirstPrompt: string | null,
 	pending: PendingRequest | null,
@@ -1869,7 +1875,9 @@ export type TomlProblem = {
 
 export type Tone = "good" | "warn" | "bad" | "neutral" | "busy";
 
-export type ToolState = "running" | "done" | "failed";
+export type ToolState = "running" | "done" | "failed" | 
+/**  Restored from the trace, which keeps no outcome. */
+"recorded";
 
 export type Usage = {
 	usedBytes: number | null,

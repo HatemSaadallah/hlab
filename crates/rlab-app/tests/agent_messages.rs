@@ -10,7 +10,7 @@ use std::time::Instant;
 use rlab_app::agents::live::{AgentBinaries, ChatItem};
 use rlab_app::agents::{AgentCommand, LEAD_ID};
 use rlab_app::workspace::Workspace;
-use rlab_app::workspace::activity::Activity;
+use rlab_app::workspace::activity::{Activity, AgentPlace};
 use rlab_app::workspace::messaging::{SETTLED_NOTE, shown_text};
 use rlab_core::agent::PermissionRequest;
 use rlab_core::agent::session::ASK_USER_TOOL;
@@ -211,4 +211,54 @@ fn the_project_chat_talks_to_the_lead_unless_a_planner_is_selected() {
     let mut fx = fixture(&[("e1", "implement")]);
     fx.workspace.select_card("e1");
     assert_eq!(fx.workspace.chat_target(), LEAD_ID);
+}
+
+fn write_planner(root: &Path, id: &str) {
+    let playbook_id = rlab_core::project::plan::planning::planner_playbook_id(id);
+    let playbook = format!(
+        "id = \"{playbook_id}\"\ntitle = \"Plan\"\nsummary = \"\"\n[[steps]]\nid = \"plan\"\ntitle = \"Plan\"\nkind = \"work\"\nsummary = \"\"\n"
+    );
+    fs::write(
+        root.join(format!(".rlab/generated/{playbook_id}.toml")),
+        playbook,
+    )
+    .unwrap();
+    let card = format!(
+        "---\nid: {id}\nkind: experiment\ntitle: Planning\nplaybook: {playbook_id}\nstep: plan\nstatus: implement\n---\n"
+    );
+    fs::write(root.join(format!(".rlab/cards/{id}.md")), card).unwrap();
+}
+
+fn with_planner() -> Fixture {
+    let mut fx = fixture(&[("e1", "implement")]);
+    let root = fx.workspace.root.clone();
+    write_planner(&root, "p1");
+    fx.workspace.reload();
+    fx
+}
+
+#[test]
+fn going_to_the_lead_lets_go_of_a_selected_planner_so_the_chat_shows_the_lead() {
+    let mut fx = with_planner();
+    fx.workspace.select_card("p1");
+    assert_eq!(fx.workspace.chat_target(), "p1");
+    assert_eq!(fx.workspace.focus_agent(LEAD_ID), AgentPlace::Chat);
+    assert_eq!(fx.workspace.chat_target(), LEAD_ID);
+}
+
+#[test]
+fn going_to_the_lead_keeps_a_selected_substep() {
+    let mut fx = fixture(&[("e1", "implement")]);
+    fx.workspace.select_card("e1");
+    assert_eq!(fx.workspace.focus_agent(LEAD_ID), AgentPlace::Chat);
+    assert_eq!(fx.workspace.selection.card.as_deref(), Some("e1"));
+}
+
+#[test]
+fn going_to_a_planner_opens_its_chat_and_a_substep_its_card() {
+    let mut fx = with_planner();
+    assert_eq!(fx.workspace.focus_agent("p1"), AgentPlace::ChatAndCard);
+    assert_eq!(fx.workspace.chat_target(), "p1");
+    assert_eq!(fx.workspace.focus_agent("e1"), AgentPlace::Card);
+    assert_eq!(fx.workspace.selection.card.as_deref(), Some("e1"));
 }

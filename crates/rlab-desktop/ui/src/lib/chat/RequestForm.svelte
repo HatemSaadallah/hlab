@@ -18,8 +18,8 @@
     busy = undefined;
   }
 
-  const answer = (typed: string, selected: string | null) =>
-    act(() => commands.answerQuestion(cardId, request.requestId, typed, selected));
+  const answer = (typed: string, selected: string | null, attachments: string[]) =>
+    act(() => commands.answerQuestion(cardId, request.requestId, typed, selected, attachments));
 </script>
 
 <section class="rounded-xl border border-warning/35 bg-warning/[0.05] p-3.5" aria-label="Waiting for you">
@@ -43,7 +43,6 @@
       {#if more > 0}<span class="text-faint">· {more} more after this</span>{/if}
     </p>
     <p class="mt-1 text-[13.5px] font-medium">Allow it? {request.action}</p>
-    <p class="text-[12px] text-faint">Tool: {request.tool}</p>
     <pre class="selectable mt-2 max-h-[180px] overflow-auto rounded-lg border border-line bg-bg px-3 py-2 font-mono text-[11.5px] leading-relaxed text-muted">{request.input}</pre>
     {#if error}<p role="alert" class="mt-2 text-[12px] text-danger">{error}</p>{/if}
     <div class="mt-3 flex justify-end gap-2">

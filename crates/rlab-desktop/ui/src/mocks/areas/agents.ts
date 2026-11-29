@@ -137,8 +137,9 @@ function submitChat({ text, attachments }: Record<string, unknown>) {
 }
 
 function settle(cardId: string, requestId: string, answer: string | null) {
-  const question = questions.find((waiting) => waiting.requestId === requestId);
-  questions = questions.filter((waiting) => waiting.requestId !== requestId);
+  const asked = (waiting: WaitingQuestionView) => waiting.card === cardId && waiting.requestId === requestId;
+  const question = questions.find(asked);
+  questions = questions.filter((waiting) => !asked(waiting));
   const holder = cardId === LEAD ? panel : feedOf(cardId);
   if (holder.pending?.requestId !== requestId) throw "That request was already answered.";
   if (answer !== null && question) holder.entries.push({ kind: "question", text: question.question.text, answer });
@@ -148,10 +149,11 @@ function settle(cardId: string, requestId: string, answer: string | null) {
   return null;
 }
 
-function answerQuestion({ cardId, requestId, typed, selected }: Record<string, unknown>) {
-  const answer = String(typed).trim() || (selected as string | null);
-  if (!answer) throw "Pick an option or write an answer first.";
-  return settle(cardId as string, requestId as string, answer);
+function answerQuestion({ cardId, requestId, typed, selected, attachments }: Record<string, unknown>) {
+  const files = attachments as string[];
+  const answer = String(typed).trim() || (selected as string | null) || "";
+  if (!answer && files.length === 0) throw "Pick an option or write an answer first.";
+  return settle(cardId as string, requestId as string, withFiles(answer, files));
 }
 
 function activitySummary(): ActivitySummary {
@@ -178,8 +180,8 @@ function activitySummary(): ActivitySummary {
   };
 }
 
-function ask(card: string, text = "Should the probes use a stratified split?") {
-  const requestId = `q${questions.length + 1}-${card}`;
+/** `requestId` as AGY gives it: numbered from 1 in each session, so two agents can share one. */
+function ask(card: string, text = "Should the probes use a stratified split?", requestId = `q${questions.length + 1}-${card}`) {
   const question = {
     text,
     header: "Evaluation",
@@ -206,7 +208,6 @@ function askPermission(card: string) {
     kind: "permission",
     requestId: `p-${card}`,
     action: "Running a command",
-    tool: "Bash",
     input: JSON.stringify({ command: "rm -rf runs/r3/checkpoints", description: "Free disk space" }, null, 2),
   };
   holder.status = status("needs-you", "Needs your answer", "It asked something only you can decide. Answer it below.");
@@ -234,6 +235,13 @@ function hitLimit() {
   changed();
 }
 
+function breakHistory(card: string) {
+  const holder = card === LEAD ? panel : feedOf(card);
+  holder.entries = [];
+  holder.historyError = "The saved conversation could not be read: line 3: expected value";
+  changed();
+}
+
 function reset() {
   feeds = initialFeeds();
   panel = initialPanel();
@@ -243,10 +251,10 @@ function reset() {
 
 declare global {
   interface Window {
-    rlabAgentsMock?: { ask: typeof ask; askPermission: typeof askPermission; hitLimit: typeof hitLimit; reset: typeof reset };
+    rlabAgentsMock?: { ask: typeof ask; askPermission: typeof askPermission; hitLimit: typeof hitLimit; breakHistory: typeof breakHistory; reset: typeof reset };
   }
 }
-window.rlabAgentsMock = { ask, askPermission, hitLimit, reset };
+window.rlabAgentsMock = { ask, askPermission, hitLimit, breakHistory, reset };
 
 const backendLabel: Record<Backend, string> = { claude: "Claude", codex: "Codex", agy: "AGY" };
 

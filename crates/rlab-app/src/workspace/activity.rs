@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use super::Workspace;
+use super::{Selection, Workspace};
 use crate::agents::LEAD_ID;
 use crate::agents::state::AgentState;
 
@@ -27,6 +27,17 @@ impl Activity {
     pub fn needs_you(&self) -> bool {
         matches!(self, Activity::NeedsYou | Activity::LimitReached)
     }
+}
+
+/// Where the researcher finds an agent picked from the activity list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentPlace {
+    /// Only in the project chat: the lead.
+    Chat,
+    /// In the project chat, with its card selected: a planner.
+    ChatAndCard,
+    /// In its card's feed: a substep.
+    Card,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,5 +111,24 @@ impl Workspace {
                 })
         });
         planner.cloned().unwrap_or_else(|| LEAD_ID.to_string())
+    }
+
+    /// Bring `agent`'s conversation in front. The project chat shows the selected
+    /// planner rather than the lead, so going to the lead lets go of a planner.
+    pub fn focus_agent(&mut self, agent: &str) -> AgentPlace {
+        if agent == LEAD_ID {
+            if self.chat_target() != LEAD_ID {
+                self.selection = Selection::default();
+                self.view = None;
+                self.plan_draft = None;
+            }
+            return AgentPlace::Chat;
+        }
+        self.select_card(agent);
+        if self.chat_target() == agent {
+            AgentPlace::ChatAndCard
+        } else {
+            AgentPlace::Card
+        }
     }
 }

@@ -104,10 +104,11 @@
             Show {view.earlier} earlier {view.earlier === 1 ? "item" : "items"}
           </button>
         {/if}
+        {#if view.historyError}<p role="alert" class="text-[12px] text-danger">{view.historyError}</p>{/if}
         {#if view.entries.length > 0}
           <div class="pt-1"><Conversation entries={view.entries} offset={view.earlier} /></div>
-        {:else if !view.waitingFirstPrompt && !view.pending}
-          <EmptyState icon={MessagesSquare} title="No activity yet" detail="What its agent reads, runs and says shows up here. Send it a note below to start it with your instructions." />
+        {:else if !view.waitingFirstPrompt && !view.pending && !view.historyError}
+          <EmptyState icon={MessagesSquare} title="No activity yet" detail={view.emptyHint} />
         {/if}
 
         {#if view.waitingFirstPrompt}

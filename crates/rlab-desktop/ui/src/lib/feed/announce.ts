@@ -1,16 +1,19 @@
 // A desktop notification for each new question, in case rlab is not in front. Each
-// request is announced once, however often the list of waiting questions is fetched.
+// question is announced once while it waits, however often the list is fetched.
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import type { WaitingQuestionView } from "$lib/ipc/bindings";
+import { forgetSettled, questionKey } from "./waiting";
 
 export type Notify = (title: string, body: string) => void;
 
 export function createAnnouncer(notify: Notify): (waiting: WaitingQuestionView[]) => void {
   const announced = new Set<string>();
   return (waiting) => {
+    forgetSettled(announced, waiting);
     for (const question of waiting) {
-      if (announced.has(question.requestId)) continue;
-      announced.add(question.requestId);
+      const key = questionKey(question);
+      if (announced.has(key)) continue;
+      announced.add(key);
       notify(`${question.from} asks`, question.question.text);
     }
   };

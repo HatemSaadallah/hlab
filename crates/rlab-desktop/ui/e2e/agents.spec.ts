@@ -84,6 +84,7 @@ test.describe("project chat", () => {
     const request = page.getByRole("region", { name: "Waiting for you" });
     await expect(request).toContainText("Allow it? Running a command");
     await expect(request).toContainText("rm -rf runs/r3/checkpoints");
+    await expect(request).not.toContainText("Tool:");
     await page.screenshot({ path: shot("permission") });
     await request.getByRole("button", { name: "Deny" }).click();
     await expect(request).toBeHidden();
@@ -119,6 +120,29 @@ test.describe("activity button", () => {
     await page.screenshot({ path: shot("activity-menu") });
     await page.getByRole("button", { name: "Hide the project chat" }).press("Escape");
     await button.click();
+    await page.getByRole("menuitem", { name: /Smoke run and VRAM/ }).click();
+    await expect(page.locator("aside").first().getByRole("button", { name: /Smoke run/ })).toHaveAttribute("aria-current", "true");
+  });
+
+  test("going to the lead from the plan page closes it and opens the project chat", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.ask('lead')");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Hide the project chat" }).click();
+    await page.getByRole("button", { name: "Plan from prompt" }).click();
+    await expect(page.getByRole("heading", { name: "Project chat" })).toBeHidden();
+    await page.getByRole("button", { name: "What is running" }).click();
+    await page.getByRole("menuitem", { name: /The lead/ }).click();
+    const chat = page.locator("aside").last();
+    await expect(chat.getByRole("heading", { name: "Project chat" })).toBeVisible();
+    await expect(chat.getByRole("region", { name: "Waiting for you" })).toContainText("It asks you");
+  });
+
+  test("going to a substep from the plan page shows it on the board", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Plan from prompt" }).click();
+    await page.getByRole("button", { name: "What is running" }).click();
     await page.getByRole("menuitem", { name: /Smoke run and VRAM/ }).click();
     await expect(page.locator("aside").first().getByRole("button", { name: /Smoke run/ })).toHaveAttribute("aria-current", "true");
   });
@@ -173,6 +197,56 @@ test.describe("question pop-up", () => {
     await mock(page, "window.rlabAgentsMock.ask('lead')");
     await page.getByRole("dialog").getByRole("button", { name: "Answer" }).click();
     await expect(page.getByRole("dialog")).toContainText("Pick an option or write an answer first.");
+  });
+
+  test("Enter on the focused first option answers with it", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.ask('lead')");
+    const popup = page.getByRole("dialog");
+    await expect(popup.getByRole("radio", { name: /Stratified/ })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(popup).toBeHidden();
+    await expect(page.locator("[data-entry=question]").last()).toContainText("You answered: Stratified (Recommended)");
+  });
+
+  test("Enter on Later puts the question off instead of answering it", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.ask('lead')");
+    const popup = page.getByRole("dialog");
+    await popup.getByRole("radio", { name: /Random/ }).click();
+    await popup.getByRole("button", { name: "Later" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(popup).toBeHidden();
+    await expect(page.getByRole("region", { name: "Waiting for you" })).toContainText("It asks you");
+    await expect(page.locator("[data-entry=question]")).toHaveCount(0);
+  });
+
+  test("a question from another agent with the same request id still pops up", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.ask('lead', 'Which split?', 'ask:1')");
+    const popup = page.getByRole("dialog");
+    await expect(popup.getByRole("heading")).toHaveText("Which split?");
+    await popup.getByRole("button", { name: "Later" }).click();
+    await expect(popup).toBeHidden();
+    await mock(page, "window.rlabAgentsMock.ask('r0012-layer-probe-analysis', 'Freeze the encoder?', 'ask:1')");
+    await expect(popup.getByRole("heading")).toHaveText("Freeze the encoder?");
+    expect(await page.evaluate(() => window.sentNotifications)).toEqual(["The lead asks", "Layer-wise linear probe analysis asks"]);
+  });
+
+  test("files can go with an answer", async ({ page }) => {
+    await page.goto("/");
+    await mock(page, "window.rlabAgentsMock.ask('lead')");
+    const popup = page.getByRole("dialog");
+    await popup.getByRole("button", { name: "Attach files" }).click();
+    const files = popup.getByRole("list", { name: "Attached files" });
+    await expect(files).toContainText("table2.png");
+    await files.getByRole("button", { name: "Remove lpl-2023.pdf" }).click();
+    await popup.getByRole("radio", { name: /Random/ }).dblclick();
+    await expect(popup).toBeHidden();
+    const answered = page.locator("[data-entry=question]").last();
+    await expect(answered).toContainText("Random");
+    await expect(answered).toContainText("table2.png");
+    await expect(answered).not.toContainText("lpl-2023.pdf");
   });
 });
 
@@ -249,6 +323,32 @@ test.describe("substep feed", () => {
     await page.screenshot({ path: shot("feed-stopped-early"), fullPage: true });
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("region", { name: "Status" })).toContainText("Thinking");
+  });
+
+  test("a done substep with no conversation does not invite starting it", async ({ page }) => {
+    await page.goto(feedPage("r0008-data-pipeline"));
+    await expect(page.getByText("No conversation was recorded.")).toBeVisible();
+    await expect(page.getByText("start it with your instructions")).toBeHidden();
+  });
+
+  test("a saved conversation that cannot be read says so", async ({ page }) => {
+    await page.goto(feedPage("r0011-full-convnet-reproduction"));
+    await mock(page, "window.rlabAgentsMock.breakHistory('r0011-full-convnet-reproduction')");
+    await expect(page.getByRole("alert")).toContainText("The saved conversation could not be read");
+    await expect(page.getByText("No activity yet")).toBeHidden();
+  });
+
+  test("Enter on Skip skips the question without answering it", async ({ page }) => {
+    await page.goto(feedPage("r0012-layer-probe-analysis"));
+    await mock(page, "window.rlabAgentsMock.ask('r0012-layer-probe-analysis')");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    const request = page.getByRole("region", { name: "Waiting for you" });
+    await request.getByRole("radio", { name: /Random/ }).click();
+    await request.getByRole("button", { name: "Skip" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(request).toBeHidden();
+    await expect(page.locator("[data-entry=question]")).toHaveCount(0);
   });
 
   test("a question in the feed is answered there too", async ({ page }) => {

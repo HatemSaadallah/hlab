@@ -3,6 +3,7 @@
   // selected: the question, its options and a free answer. Later (or Escape) keeps it
   // waiting in its agent's conversation. Each new question also gets a desktop
   // notification, in case rlab is not in front.
+  import { untrack } from "svelte";
   import { Dialog } from "bits-ui";
   import { MessageCircleQuestion } from "@lucide/svelte";
   import QuestionForm from "$lib/chat/QuestionForm.svelte";
@@ -11,25 +12,29 @@
   import Button from "$lib/ui/Button.svelte";
   import { createAnnouncer, desktopNotify } from "./announce";
   import { putOff } from "./later.svelte";
+  import { forgetSettled, questionKey } from "./waiting";
 
   const waiting = new Live(() => commands.waitingQuestions());
   const announce = createAnnouncer(desktopNotify);
 
   $effect(() => {
-    if (waiting.data) announce(waiting.data);
+    const questions = waiting.data;
+    if (!questions) return;
+    announce(questions);
+    untrack(() => forgetSettled(putOff, questions));
   });
 
-  const current = $derived(waiting.data?.find((question) => !putOff.has(question.requestId)));
+  const current = $derived(waiting.data?.find((question) => !putOff.has(questionKey(question))));
   const count = $derived(waiting.data?.length ?? 0);
 
   function later() {
-    if (current) putOff.add(current.requestId);
+    if (current) putOff.add(questionKey(current));
   }
 
-  async function answer(typed: string, selected: string | null) {
+  async function answer(typed: string, selected: string | null, attachments: string[]) {
     if (!current) return undefined;
     const { card, requestId } = current;
-    return act(() => commands.answerQuestion(card, requestId, typed, selected));
+    return act(() => commands.answerQuestion(card, requestId, typed, selected, attachments));
   }
 </script>
 
@@ -55,7 +60,7 @@
         {#if current.question.header}<p class="mt-3 text-[12px] font-medium tracking-wide text-muted uppercase">{current.question.header}</p>{/if}
         <Dialog.Title class="selectable mt-1.5 mb-4 text-[16px] leading-snug font-semibold">{current.question.text}</Dialog.Title>
         <Dialog.Description class="sr-only">An agent waits for your answer.</Dialog.Description>
-        {#key current.requestId}
+        {#key questionKey(current)}
           <QuestionForm question={current.question} onanswer={answer} large hint="The agent waits until you answer. Later keeps it waiting in its chat.">
             {#snippet secondary()}
               <Button variant="ghost" size="sm" onclick={later}>Later</Button>

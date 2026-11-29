@@ -1,11 +1,13 @@
 //! Questions agents ask the researcher with `ask_user`: which are waiting, what they say,
 //! and which answer a reply gives.
 
+use std::path::PathBuf;
+
 use rlab_core::agent::PermissionRequest;
 use serde_json::Value;
 
 use super::Agents;
-use super::live::ASK_TOOL;
+use super::live::{ASK_TOOL, prompt_with_attachments};
 
 const RECOMMENDED: &str = "(Recommended)";
 
@@ -115,6 +117,20 @@ pub fn chosen_answer(typed: &str, selected: Option<&str>) -> Result<String, Stri
         .ok_or_else(|| "Pick an option or write an answer first.".to_string())
 }
 
+/// The answer with files the researcher attached to it, listed for the agent to read.
+/// Files alone answer too: the agent is asked to look at them.
+pub fn answer_with_files(
+    typed: &str,
+    selected: Option<&str>,
+    files: &[PathBuf],
+) -> Result<String, String> {
+    match chosen_answer(typed, selected) {
+        Ok(answer) => Ok(prompt_with_attachments(&answer, files)),
+        Err(_) if !files.is_empty() => Ok(prompt_with_attachments("", files)),
+        Err(err) => Err(err),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -167,5 +183,17 @@ mod tests {
         );
         assert_eq!(chosen_answer("", Some("Random")), Ok("Random".to_string()));
         assert!(chosen_answer("  ", None).is_err());
+    }
+
+    #[test]
+    fn files_attached_to_an_answer_are_listed_for_the_agent() {
+        let files = [PathBuf::from("/data/plot.png")];
+        let answer = answer_with_files("", Some("Random"), &files).unwrap();
+        assert!(answer.starts_with("Random"));
+        assert!(answer.contains("/data/plot.png"));
+        let files_only = answer_with_files(" ", None, &files).unwrap();
+        assert!(files_only.contains("/data/plot.png"));
+        assert_eq!(answer_with_files("Mine", None, &[]), Ok("Mine".to_string()));
+        assert!(answer_with_files("", None, &[]).is_err());
     }
 }

@@ -313,23 +313,16 @@ impl LiveSession {
                         },
                     }
                 }
-                TraceKind::ToolCall { tool, summary, .. } => ChatItem::Tool {
-                    id: String::new(),
+                TraceKind::ToolCall { tool, summary, .. } => ChatItem::RecordedTool {
                     name: tool.clone(),
                     summary: summary.clone(),
-                    result: Some((String::new(), false)),
-                    nested: false,
                 },
                 TraceKind::Question { text, answer } => ChatItem::Question {
                     text: text.clone(),
                     answer: answer.clone().unwrap_or_default(),
                 },
-                TraceKind::StepEntered if event.step != crate::agents::LEAD_ID => {
-                    ChatItem::Notice {
-                        text: format!("Step {}", event.step),
-                        error: false,
-                    }
-                }
+                // Step changes are left out: a live session shows none either, and the
+                // trace names steps only by their playbook ids.
                 _ => continue,
             };
             history.push(item);
