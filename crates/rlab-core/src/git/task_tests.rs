@@ -64,7 +64,7 @@ fn a_checkpoint_the_task_wrote_stays_out_of_its_commit() {
     let project = Project::load(root).unwrap();
     let commit = commit_task(&project, &task, "Finish substep").unwrap();
     assert!(commit.hash.is_some());
-    assert_eq!(commit.too_large, vec!["model.pt".to_string()]);
+    assert_eq!(commit.left_out, vec!["model.pt".to_string()]);
     let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap();
     assert!(committed.contains("notes.md"));
     assert!(!committed.contains("model.pt"));
@@ -155,4 +155,130 @@ fn a_card_with_uncommitted_changes_is_listed() {
     let project = Project::load(root).unwrap();
     commit_task(&project, &task, "Finish substep").unwrap();
     assert!(super::super::uncommitted_cards(root).unwrap().is_empty());
+}
+
+fn write(root: &Path, relative: &str, text: &str) {
+    let path = root.join(relative);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn committed_files(root: &Path) -> String {
+    git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap()
+}
+
+#[test]
+fn files_a_run_wrote_in_the_tasks_experiment_folder_are_committed_with_it() {
+    let (dir, task) = project_with_task();
+    let root = dir.path();
+    let run = format!("research/experiments/{task}/runs/r3");
+    for file in ["env.json", "exit_code", "split_hashes.json", "training_audit.json"] {
+        write(root, &format!("{run}/{file}"), "{}");
+    }
+    let project = Project::load(root).unwrap();
+    commit_task(&project, &task, "Finish substep").unwrap();
+    let committed = committed_files(root);
+    assert!(committed.contains(&format!("{run}/exit_code")), "{committed}");
+    assert!(
+        committed.contains(&format!("{run}/training_audit.json")),
+        "{committed}"
+    );
+}
+
+#[test]
+fn another_tasks_experiment_folder_stays_out_of_a_task_commit() {
+    let (dir, task) = project_with_task();
+    let root = dir.path();
+    write(root, &format!("research/experiments/{task}/result.md"), "mine");
+    write(root, &format!("research/experiments/{task}-b/result.md"), "theirs");
+    let project = Project::load(root).unwrap();
+    commit_task(&project, &task, "Finish substep").unwrap();
+    let committed = committed_files(root);
+    assert!(committed.contains(&format!("{task}/result.md")), "{committed}");
+    assert!(!committed.contains(&format!("{task}-b/")), "{committed}");
+}
+
+#[test]
+fn ignored_files_in_the_experiment_folder_stay_out_of_a_task_commit() {
+    let (dir, task) = project_with_task();
+    let root = dir.path();
+    write(root, ".gitignore", "*.log\n");
+    let run = format!("research/experiments/{task}/runs/r1");
+    write(root, &format!("{run}/exit_code"), "0\n");
+    write(root, &format!("{run}/train.log"), "lines");
+    let project = Project::load(root).unwrap();
+    commit_task(&project, &task, "Finish substep").unwrap();
+    let committed = committed_files(root);
+    assert!(committed.contains("runs/r1/exit_code"), "{committed}");
+    assert!(!committed.contains("train.log"), "{committed}");
+}
+
+#[test]
+fn model_weights_stay_out_of_a_task_commit_whatever_their_size() {
+    let (dir, task) = project_with_task();
+    let root = dir.path();
+    let run = format!("research/experiments/{task}/runs/r1");
+    write(root, &format!("{run}/exit_code"), "0\n");
+    let weights = ["best.pt", "epoch=3.ckpt", "last.PTH", "model.safetensors"];
+    for file in weights {
+        write(root, &format!("{run}/{file}"), "small");
+    }
+    let project = Project::load(root).unwrap();
+    let commit = commit_task(&project, &task, "Finish substep").unwrap();
+    let expected: Vec<String> = weights.iter().map(|file| format!("{run}/{file}")).collect();
+    assert_eq!(commit.left_out, expected);
+    let committed = committed_files(root);
+    assert!(committed.contains("exit_code"), "{committed}");
+    assert!(!committed.contains("best.pt"), "{committed}");
+}
+
+#[test]
+fn a_large_file_that_is_not_weights_stays_out_of_a_task_commit() {
+    let (dir, task) = project_with_task();
+    let root = dir.path();
+    let activations = format!("research/experiments/{task}/activations.npy");
+    write(root, &activations, "");
+    let file = std::fs::File::options()
+        .write(true)
+        .open(root.join(&activations))
+        .unwrap();
+    file.set_len(LARGE_FILE_BYTES + 1).unwrap();
+    let project = Project::load(root).unwrap();
+    let commit = commit_task(&project, &task, "Finish substep").unwrap();
+    assert_eq!(commit.left_out, vec![activations]);
+}
+
+#[test]
+fn a_dropped_task_commit_holds_its_card_trace_and_experiment_folder() {
+    let (dir, task) = project_with_task();
+    let root = dir.path();
+    let run = format!("research/experiments/{task}/runs/r1");
+    write(root, &format!("{run}/exit_code"), "1\n");
+    let project = Project::load(root).unwrap();
+    let commit = commit_dropped_task(&project, &task, "Drop substep").unwrap();
+    assert!(commit.hash.is_some());
+    let committed = committed_files(root);
+    assert!(
+        committed.contains(&format!(".rlab/cards/{task}.md")),
+        "{committed}"
+    );
+    assert!(committed.contains("runs/r1/exit_code"), "{committed}");
+}
+
+#[test]
+fn a_dropped_task_commit_leaves_out_files_it_produced_outside_its_folder() {
+    let (dir, task) = project_with_task();
+    let root = dir.path();
+    // The substep replacing it may be rewriting this file right now.
+    write(root, "src/model.py", "half rewritten");
+    let files = ["src/model.py".to_string()];
+    crate::workflow::record_changed_files(root, &task, "work", &files).unwrap();
+    let project = Project::load(root).unwrap();
+    commit_dropped_task(&project, &task, "Drop substep").unwrap();
+    let committed = committed_files(root);
+    assert!(
+        committed.contains(&format!(".rlab/traces/{task}.jsonl")),
+        "{committed}"
+    );
+    assert!(!committed.contains("src/model.py"), "{committed}");
 }

@@ -16,7 +16,10 @@ pub use changed::changed_since;
 pub use records::{commit_records, uncommitted_cards};
 pub use remote::{create_github_repo, fetch, pull, push, remote_url, set_remote, sync};
 pub use status::{FileChange, Status, parse_status, prefix, staged_outside, status, top_level};
-pub use task::{LARGE_FILE_BYTES, TaskCommit, commit_task, task_paths};
+pub use task::{
+    LARGE_FILE_BYTES, TaskCommit, WEIGHT_EXTENSIONS, commit_dropped_task, commit_task,
+    dropped_task_paths, left_out_of_commits, task_paths,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {

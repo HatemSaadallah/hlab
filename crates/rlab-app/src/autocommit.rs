@@ -142,15 +142,17 @@ fn commit_done(root: &Path, task: &str) -> rlab_core::Result<()> {
             &format!("Committed the substep's work as {hash}"),
         )?;
     }
-    if !commit.too_large.is_empty() {
+    if !commit.left_out.is_empty() {
         let limit_mb = git::LARGE_FILE_BYTES / (1024 * 1024);
+        let weights = git::WEIGHT_EXTENSIONS.map(|extension| format!(".{extension}"));
         decisions::event(
             root,
             Some(task),
             &format!(
-                "Left {} file(s) over {limit_mb} MB out of the commit (add them to .gitignore or commit them yourself): {}",
-                commit.too_large.len(),
-                commit.too_large.join(", ")
+                "Left {} file(s) out of the commit, model weights ({}) or files over {limit_mb} MB (add them to .gitignore or commit them yourself): {}",
+                commit.left_out.len(),
+                weights.join(", "),
+                commit.left_out.join(", ")
             ),
         )?;
     }

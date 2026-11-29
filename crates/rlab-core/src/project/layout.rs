@@ -58,6 +58,12 @@ pub fn workflow_history_dir(root: &Path) -> PathBuf {
     meta_dir(root).join("workflow-history")
 }
 
+/// A task's own experiment folder, `research/experiments/<task>/`: its run scripts,
+/// runs and results.
+pub fn experiment_dir(root: &Path, task_id: &str) -> PathBuf {
+    root.join("research/experiments").join(task_id)
+}
+
 pub fn sessions_path(root: &Path) -> PathBuf {
     state_dir(root).join("sessions.json")
 }
