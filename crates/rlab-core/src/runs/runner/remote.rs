@@ -111,6 +111,34 @@ impl Runner for SshRunner {
     }
 }
 
+/// A Slurm job's state from `squeue` (empty once it left the queue) and, after the
+/// `@@sacct` line, `sacct`'s `State|ExitCode` such as `FAILED|1:0`.
+fn slurm_state(output: &str) -> RunState {
+    let (queued, accounted) = output.split_once("@@sacct").unwrap_or((output, ""));
+    if !queued.trim().is_empty() {
+        return RunState::Running;
+    }
+    let mut fields = accounted.trim().split('|');
+    let state = fields.next().unwrap_or_default();
+    let exit = fields
+        .next()
+        .and_then(|code| code.split(':').next())
+        .and_then(|code| code.parse::<i32>().ok());
+    if state.starts_with("CANCELLED") {
+        return RunState::Finished(130);
+    }
+    if matches!(state, "PENDING" | "RUNNING" | "CONFIGURING" | "COMPLETING") {
+        return RunState::Running;
+    }
+    match (state, exit) {
+        ("COMPLETED", _) => RunState::Finished(exit.unwrap_or(0)),
+        (_, Some(code)) if code != 0 => RunState::Finished(code),
+        // Ended without a code worth trusting (TIMEOUT, NODE_FAIL, OUT_OF_MEMORY, or
+        // purged from accounting): it did not succeed.
+        _ => RunState::Finished(-1),
+    }
+}
+
 /// Signal every process group holding a process of `run`, never the cancelling shell's
 /// own group, then record exit code 130 where the run writes its results.
 fn remote_cancel_script(run: &RunRecord) -> String {
@@ -180,12 +208,12 @@ impl Runner for SlurmRunner {
         let (RunState::Running, Some(job)) = (state, &run.job_id) else {
             return Ok(state);
         };
-        let queued = ssh(&self.remote.host, &format!("squeue -h -j {job} -o %T"))?;
-        Ok(if queued.trim().is_empty() {
-            RunState::Finished(-1)
-        } else {
-            RunState::Running
-        })
+        // squeue fails ("Invalid job id specified") once Slurm has forgotten a job, so its
+        // errors are dropped; sacct then says how the job ended.
+        let script = format!(
+            "squeue -h -j {job} -o %T 2>/dev/null; echo @@sacct; sacct -n -X -P -j {job} -o State,ExitCode 2>/dev/null | head -n 1"
+        );
+        Ok(slurm_state(&ssh(&self.remote.host, &script)?))
     }
 
     fn cancel(&self, _root: &Path, run: &RunRecord) -> Result<()> {
@@ -247,6 +275,29 @@ fn rsync(args: &[String]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::types::{RunKind, TargetKind};
+
+    #[test]
+    fn a_job_slurm_has_forgotten_ends_with_what_accounting_says() {
+        assert_eq!(
+            slurm_state("RUNNING\n@@sacct\nRUNNING|0:0\n"),
+            RunState::Running
+        );
+        assert_eq!(slurm_state("@@sacct\nFAILED|1:0\n"), RunState::Finished(1));
+        assert_eq!(
+            slurm_state("@@sacct\nCOMPLETED|0:0\n"),
+            RunState::Finished(0)
+        );
+        assert_eq!(
+            slurm_state("@@sacct\nCANCELLED by 3191026|0:15\n"),
+            RunState::Finished(130)
+        );
+        assert_eq!(
+            slurm_state("@@sacct\nTIMEOUT|0:0\n"),
+            RunState::Finished(-1)
+        );
+        // Gone from the queue and from accounting.
+        assert_eq!(slurm_state("@@sacct\n"), RunState::Finished(-1));
+    }
 
     /// The script the cluster runs, run here: it must stop the whole run, children
     /// included, and record exit code 130.
