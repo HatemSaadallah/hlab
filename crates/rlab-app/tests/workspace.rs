@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 
 use rlab_app::workspace::Workspace;
@@ -360,4 +361,64 @@ fn a_workflow_substep_still_in_plan_status_is_also_asked_to_carry_on() {
     // Workflow substeps keep `plan` while their agent works; only the checker moves them on.
     let (_folder, mut workspace) = workspace_with_idle_agent("plan");
     assert_eq!(end_turn(&mut workspace), 1);
+}
+
+/// A workflow with two ready substeps whose agents never ran.
+fn two_ready_substeps(root: &Path) {
+    fs::create_dir_all(root.join(".rlab/cards")).unwrap();
+    fs::create_dir_all(root.join(".rlab/generated")).unwrap();
+    let manifest = serde_json::json!({
+        "id": "workflow-1",
+        "prompt": "Test",
+        "cards": { "a": "e0001-a", "b": "e0002-b" },
+        "proposal": {
+            "title": "Test", "kind": "experiment", "summary": "",
+            "phases": [{
+                "id": "main", "title": "Main", "summary": "",
+                "substeps": [
+                    { "id": "a", "title": "A", "kind": "work", "depends_on": [] },
+                    { "id": "b", "title": "B", "kind": "work", "depends_on": [] }
+                ]
+            }]
+        }
+    });
+    fs::write(
+        root.join(".rlab/workflow.json"),
+        serde_json::to_string_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
+    for id in ["e0001-a", "e0002-b"] {
+        let playbook = format!(
+            "id = \"{id}\"\ntitle = \"{id}\"\nsummary = \"\"\n[[steps]]\nid = \"work\"\ntitle = \"Work\"\nkind = \"work\"\nsummary = \"\"\n"
+        );
+        fs::write(root.join(format!(".rlab/generated/{id}.toml")), playbook).unwrap();
+        let card = format!(
+            "---\nid: {id}\nkind: experiment\ntitle: {id}\nplaybook: {id}\nstep: work\nstatus: plan\n---\n"
+        );
+        fs::write(root.join(format!(".rlab/cards/{id}.md")), card).unwrap();
+    }
+}
+
+#[test]
+fn abandoning_holds_the_workflow_agents_until_the_cards_are_written() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    two_ready_substeps(root);
+    let mut workspace = Workspace::open(root, Arc::new(|| {}));
+    // Stand-ins: if anything started, it would show as a live or queued agent.
+    workspace.agents.binaries = rlab_app::agents::live::AgentBinaries {
+        claude: "/bin/false".into(),
+        codex: "/bin/false".into(),
+        agy: "/bin/false".into(),
+    };
+    // The cards are written as abandoned off the workspace thread, maybe after a wait for
+    // the project lock; ticks keep running meanwhile.
+    workspace.discard_workflow_agents();
+    workspace.tick();
+    workspace.tick();
+    assert!(
+        workspace.agents.live.is_empty(),
+        "an abandoned substep started again"
+    );
+    assert!(workspace.agents.queue.is_empty());
 }

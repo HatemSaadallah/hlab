@@ -90,6 +90,11 @@ impl Workspace {
             .flat_map(|workflow| workflow.tasks.values().cloned())
             .collect();
         for task in &tasks {
+            // Held first: the cards are written as abandoned later, off this thread, and
+            // until then the tick must not start their agents again.
+            if let Err(err) = self.agents.held.hold(&self.root, task) {
+                self.error = Some(format!("Cannot record that {task} is stopped: {err}"));
+            }
             self.agents.discard(task);
         }
     }
