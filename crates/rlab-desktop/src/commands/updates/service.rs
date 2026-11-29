@@ -15,7 +15,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Notify;
 
 use super::endpoint::MANIFEST_URL;
-use super::kind::{self, InstallKind, Os};
+use super::kind::{self, InstallKind};
 use super::plan::{self, Decision, Delivery, Trigger};
 use super::state::{Phase, Release, State};
 use super::view::Context;
@@ -34,7 +34,6 @@ pub struct Updates {
     /// "Check now" was clicked: check even with automatic checks off.
     asked: AtomicBool,
     pub kind: InstallKind,
-    pub os: Os,
     pub current: String,
     pub pubkey: String,
     /// `<app cache>/updates`.
@@ -56,7 +55,6 @@ impl Updates {
             wake: Notify::new(),
             asked: AtomicBool::new(false),
             kind: kind::detect(&kind::gather()),
-            os: Os::current(),
             current,
             pubkey: release_key(app),
             dir,
@@ -99,7 +97,6 @@ impl Updates {
         Context {
             current_version: self.current.clone(),
             kind: self.kind,
-            os: self.os,
             check: prefs.check,
             install_automatically: prefs.install_automatically,
             prefs_problem,
@@ -314,10 +311,12 @@ pub fn tell_installed(app: &AppHandle, version: &str) {
 }
 
 /// Whether the decision lets an install go ahead; otherwise the words to show instead.
-pub fn go_ahead(decision: Decision, delivery: Delivery) -> Result<(), String> {
+pub fn go_ahead(decision: Decision, delivery: Delivery, automatic: bool) -> Result<(), String> {
     match decision {
         Decision::InstallNow => Ok(()),
-        Decision::WaitForAgents { working } => Err(plan::waiting_words(working)),
+        Decision::WaitForAgents { working } => {
+            Err(plan::waiting_words(delivery, automatic, working))
+        }
         Decision::AskFirst => Err("Installing asks for your password; click Install when you are ready.".into()),
         Decision::LeaveToResearcher => Err("Automatic installs are off.".into()),
         Decision::OpenPage if delivery == Delivery::DownloadPage => {

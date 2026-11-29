@@ -86,6 +86,11 @@ fn the_package_databases_name_the_owner_of_rlab_in_usr() {
         "%NAME%\nrlab\n\n%VERSION%\n0.3.0-1\n",
     )
     .unwrap();
+    std::fs::write(
+        local.join("rlab-0.3.0-1/files"),
+        "%FILES%\nusr/\nusr/bin/\nusr/bin/rlab\nusr/bin/rlab-desktop\n",
+    )
+    .unwrap();
     std::fs::create_dir_all(local.join("rlabx-1.0-1")).unwrap();
     std::fs::write(local.join("rlabx-1.0-1/desc"), "%NAME%\nrlabx\n").unwrap();
     assert_eq!(
@@ -100,6 +105,24 @@ fn the_package_databases_name_the_owner_of_rlab_in_usr() {
         package_owner(root.path(), exe, || false),
         Some(PackageManager::Apt)
     );
+}
+
+#[test]
+fn a_copy_the_package_does_not_own_is_not_the_package() {
+    let root = tempfile::tempdir().unwrap();
+    let dpkg = root.path().join("var/lib/dpkg/info");
+    std::fs::create_dir_all(&dpkg).unwrap();
+    std::fs::write(
+        dpkg.join("rlab.list"),
+        "/usr/bin/rlab\n/usr/bin/rlab-desktop\n",
+    )
+    .unwrap();
+    let local = root.path().join("var/lib/pacman/local/rlab-0.3.0-1");
+    std::fs::create_dir_all(&local).unwrap();
+    std::fs::write(local.join("desc"), "%NAME%\nrlab\n").unwrap();
+    std::fs::write(local.join("files"), "%FILES%\nusr/bin/rlab-desktop\n").unwrap();
+    let own_build = Path::new("/usr/local/bin/rlab-desktop");
+    assert_eq!(package_owner(root.path(), own_build, || false), None);
 }
 
 #[test]

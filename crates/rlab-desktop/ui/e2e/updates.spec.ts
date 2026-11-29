@@ -41,7 +41,8 @@ test("the update popover reads well in the light theme", async ({ page }) => {
 test("a downloaded update says it waits for working agents", async ({ page }) => {
   await page.goto("/?updates=waiting");
   await badge(page, "Update to 0.4.0").click();
-  await expect(page.getByText("Installs when the 2 working agents finish, or when you quit.")).toBeVisible();
+  await expect(page.getByText("Installs when the 2 working agents finish, or when you quit.")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Install now" })).toBeDisabled();
   await snap(page, "update-waiting");
 });
 

@@ -8,7 +8,6 @@ fn context(kind: InstallKind, working: u32) -> Context {
     Context {
         current_version: "0.3.0".into(),
         kind,
-        os: Os::Linux,
         check: true,
         install_automatically: true,
         prefs_problem: None,
@@ -132,13 +131,19 @@ fn restarting_after_an_install_is_blocked_while_agents_work() {
 }
 
 #[test]
-fn on_windows_install_now_waits_while_agents_work() {
-    let mut windows = context(InstallKind::WindowsInstaller, 1);
-    windows.os = Os::Windows;
-    let view = build(&found(InstallKind::WindowsInstaller), &windows);
+fn install_now_waits_while_agents_work() {
+    let busy = context(InstallKind::WindowsInstaller, 1);
+    let view = build(&found(InstallKind::WindowsInstaller), &busy);
     let action = view.action.unwrap();
     assert_eq!(action.action, UpdateAction::Install);
     assert!(action.blocked.unwrap().contains("working agent finishes"));
+
+    let kind = InstallKind::LinuxPackage(PackageManager::Apt);
+    let package = build(&found(kind), &context(kind, 2)).action.unwrap();
+    assert_eq!(
+        package.blocked.as_deref(),
+        Some("2 agents are working. Install once they finish.")
+    );
 }
 
 #[test]

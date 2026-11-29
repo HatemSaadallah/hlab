@@ -100,7 +100,7 @@
         <Button variant="primary" size="sm" {busy} disabled={view.action.blocked != null} title={view.action.blocked ?? undefined} onclick={act}>
           <Icon size={13} />{view.action.label}
         </Button>
-        {#if view.action.blocked}<span class="text-[12px] text-muted">{view.action.blocked}</span>{/if}
+        {#if view.action.blocked && view.action.blocked !== view.waiting}<span class="text-[12px] text-muted">{view.action.blocked}</span>{/if}
       </div>
     {/if}
     <!-- The manual box already says what happened; a green line under it would read as success. -->

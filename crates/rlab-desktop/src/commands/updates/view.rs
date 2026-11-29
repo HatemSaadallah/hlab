@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use super::endpoint::RELEASE_PAGE_URL;
-use super::kind::{InstallKind, Os};
+use super::kind::InstallKind;
 use super::plan::{self, Decision, Delivery, Trigger};
 use super::state::{Phase, State};
 
@@ -103,7 +103,6 @@ pub struct UpdateBadgeView {
 pub struct Context {
     pub current_version: String,
     pub kind: InstallKind,
-    pub os: Os,
     pub check: bool,
     pub install_automatically: bool,
     pub prefs_problem: Option<String>,
@@ -220,13 +219,16 @@ fn action(state: &State, context: &Context, delivery: Delivery) -> Option<Update
     };
     let clicked = plan::decide(
         delivery,
-        context.os,
         context.install_automatically,
         context.working,
         Trigger::Clicked,
     );
     let blocked = match clicked {
-        Decision::WaitForAgents { working } => Some(plan::waiting_words(working)),
+        Decision::WaitForAgents { working } => Some(plan::waiting_words(
+            delivery,
+            context.install_automatically,
+            working,
+        )),
         _ => None,
     };
     Some(UpdateActionView {
@@ -242,13 +244,16 @@ fn waiting(state: &State, context: &Context, delivery: Delivery) -> Option<Strin
     }
     let background = plan::decide(
         delivery,
-        context.os,
         context.install_automatically,
         context.working,
         Trigger::Background,
     );
     match background {
-        Decision::WaitForAgents { working } => Some(plan::waiting_words(working)),
+        Decision::WaitForAgents { working } => Some(plan::waiting_words(
+            delivery,
+            context.install_automatically,
+            working,
+        )),
         Decision::AskFirst => {
             Some("Downloaded. Installing asks for your password, so it waits for you.".into())
         }

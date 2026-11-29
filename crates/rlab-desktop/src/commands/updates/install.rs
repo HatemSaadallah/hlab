@@ -30,25 +30,19 @@ pub async fn run(
     if background && !background_ready {
         return Ok(String::new());
     }
-    let delivery = updates.kind.delivery();
-    let (prefs, _) = service::read_prefs();
-    let working = service::working_agents(app)
-        .await
-        .ok_or("rlab could not tell whether agents are working, so the update waits.")?;
-    let decision = plan::decide(
-        delivery,
-        updates.os,
-        prefs.install_automatically,
-        working,
-        trigger,
-    );
-    if background && decision != Decision::InstallNow {
+    if !may_install(app, updates, trigger).await? {
         return Ok(String::new());
     }
-    service::go_ahead(decision, delivery)?;
     let file = match ready {
         Some(file) => file,
-        None => downloaded_now(app, updates).await?,
+        None => {
+            let file = downloaded_now(app, updates).await?;
+            // An agent may have started while the update downloaded.
+            if !may_install(app, updates, trigger).await? {
+                return Ok(String::new());
+            }
+            file
+        }
     };
     updates.with(|state| state.phase = Phase::Installing);
     service::announce(app).await;
@@ -59,6 +53,23 @@ pub async fn run(
     .await
     .map_err(|err| format!("The install stopped unexpectedly: {err}"))?;
     settle(app, updates, &release, finished, background).await
+}
+
+/// Whether the rules let the install go ahead now, with the agents working at this
+/// moment. In the background a "not now" is quiet (`Ok(false)`); for a click it is the
+/// words to show.
+async fn may_install(app: &AppHandle, updates: &Updates, trigger: Trigger) -> Result<bool, String> {
+    let (prefs, _) = service::read_prefs();
+    let automatic = prefs.install_automatically;
+    let working = service::working_agents(app)
+        .await
+        .ok_or("rlab could not tell whether agents are working, so the update waits.")?;
+    let delivery = updates.kind.delivery();
+    let decision = plan::decide(delivery, automatic, working, trigger);
+    if trigger == Trigger::Background {
+        return Ok(decision == Decision::InstallNow);
+    }
+    service::go_ahead(decision, delivery, automatic).map(|()| true)
 }
 
 async fn downloaded_now(
@@ -186,13 +197,7 @@ pub fn on_exit(app: &AppHandle) {
     };
     let (prefs, _) = service::read_prefs();
     let delivery = updates.kind.delivery();
-    let decision = plan::decide(
-        delivery,
-        updates.os,
-        prefs.install_automatically,
-        0,
-        Trigger::Quitting,
-    );
+    let decision = plan::decide(delivery, prefs.install_automatically, 0, Trigger::Quitting);
     if decision != Decision::InstallNow {
         return;
     }
@@ -230,11 +235,18 @@ mod tests {
 
     #[test]
     fn only_install_now_lets_an_install_go_ahead() {
-        assert!(service::go_ahead(Decision::InstallNow, Delivery::Bundle).is_ok());
-        let waiting = service::go_ahead(Decision::WaitForAgents { working: 2 }, Delivery::Bundle);
-        assert!(waiting.unwrap_err().contains("2 working agents"));
-        let page = service::go_ahead(Decision::OpenPage, Delivery::DownloadPage);
+        let bundle = Delivery::Bundle;
+        assert!(service::go_ahead(Decision::InstallNow, bundle, true).is_ok());
+        let waiting = service::go_ahead(Decision::WaitForAgents { working: 2 }, bundle, true);
+        assert!(waiting.unwrap_err().contains("2 working agents finish"));
+        let apt = Delivery::SystemPackage(PackageManager::Apt);
+        let package = service::go_ahead(Decision::WaitForAgents { working: 1 }, apt, true);
+        assert_eq!(
+            package.unwrap_err(),
+            "An agent is working. Install once it finishes."
+        );
+        let page = service::go_ahead(Decision::OpenPage, Delivery::DownloadPage, true);
         assert!(page.unwrap_err().contains("release page"));
-        assert!(service::go_ahead(Decision::AskFirst, Delivery::Bundle).is_err());
+        assert!(service::go_ahead(Decision::AskFirst, bundle, true).is_err());
     }
 }

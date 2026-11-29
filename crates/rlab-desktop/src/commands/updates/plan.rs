@@ -2,7 +2,7 @@
 //! agent works (unless the researcher quits), and never with a password prompt nobody
 //! asked for.
 
-use super::kind::{InstallKind, Os, PackageManager};
+use super::kind::{InstallKind, PackageManager};
 
 /// How a new version reaches this install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,12 +92,6 @@ impl Delivery {
     pub fn installs_unasked(self) -> bool {
         matches!(self, Delivery::Bundle | Delivery::UserTarball)
     }
-
-    /// Whether installing closes rlab straight away: the Windows setup program replaces
-    /// the running program, so it closes rlab and opens the new version.
-    pub fn closes_rlab(self, os: Os) -> bool {
-        self == Delivery::Bundle && os == Os::Windows
-    }
 }
 
 /// What started an install.
@@ -126,27 +120,22 @@ pub enum Decision {
     OpenPage,
 }
 
-/// Whether to install a downloaded update now.
-pub fn decide(
-    delivery: Delivery,
-    os: Os,
-    automatic: bool,
-    working: u32,
-    trigger: Trigger,
-) -> Decision {
+/// Whether to install a downloaded update now. Nothing installs while an agent works,
+/// clicked or not (an install replaces the `rlab` CLI agents call, and on Windows closes
+/// rlab); only quitting, which stops the agents anyway, installs regardless.
+pub fn decide(delivery: Delivery, automatic: bool, working: u32, trigger: Trigger) -> Decision {
     match (delivery, trigger) {
         (Delivery::DownloadPage, _) => Decision::OpenPage,
+        (Delivery::SystemPackage(_), Trigger::Clicked) if working > 0 => {
+            Decision::WaitForAgents { working }
+        }
         (Delivery::SystemPackage(_), Trigger::Clicked) => Decision::InstallNow,
         (Delivery::SystemPackage(_), _) => Decision::AskFirst,
         (_, Trigger::Quitting) if automatic => Decision::InstallNow,
         (_, Trigger::Quitting) => Decision::LeaveToResearcher,
-        (_, Trigger::Clicked) if working > 0 && delivery.closes_rlab(os) => {
-            Decision::WaitForAgents { working }
-        }
-        (_, Trigger::Clicked) => Decision::InstallNow,
         (_, Trigger::Background) if !automatic => Decision::LeaveToResearcher,
-        (_, Trigger::Background) if working > 0 => Decision::WaitForAgents { working },
-        (_, Trigger::Background) => Decision::InstallNow,
+        (_, _) if working > 0 => Decision::WaitForAgents { working },
+        (_, _) => Decision::InstallNow,
     }
 }
 
@@ -164,11 +153,17 @@ pub fn restart_allowed(working: u32) -> Result<(), String> {
     }
 }
 
-/// Why an install waits, for the badge and Settings.
-pub fn waiting_words(working: u32) -> String {
-    match working {
-        1 => "Installs when the working agent finishes, or when you quit.".into(),
-        count => format!("Installs when the {count} working agents finish, or when you quit."),
+/// Why an install waits, for the badge and Settings: it installs by itself once the agents
+/// finish, or the researcher clicks Install then.
+pub fn waiting_words(delivery: Delivery, automatic: bool, working: u32) -> String {
+    let by_itself = automatic && delivery.installs_unasked();
+    match (by_itself, working) {
+        (true, 1) => "Installs when the working agent finishes, or when you quit.".into(),
+        (true, count) => {
+            format!("Installs when the {count} working agents finish, or when you quit.")
+        }
+        (false, 1) => "An agent is working. Install once it finishes.".into(),
+        (false, count) => format!("{count} agents are working. Install once they finish."),
     }
 }
 

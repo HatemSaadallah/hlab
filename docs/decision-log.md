@@ -405,7 +405,9 @@ changes; distinguish confirmed requirements from assumptions.
   `latest.json` (Tauri's updater format) at startup and every 6 hours, shows "Update to
   X.Y.Z" in the top bar with the release notes, downloads in the background, and installs
   only when no agent is working (`agents.summary()` working count 0) or when the
-  researcher quits; restarting into the new version is refused while agents work.
+  researcher quits; a click on Install waits for the agents too (an install replaces the
+  `rlab` CLI they call, and on Windows closes rlab), and the count is read again after
+  the download. Restarting into the new version is refused while agents work.
   Settings → Updates has "Check for updates" and "Install updates automatically" (both on,
   in `~/.config/rlab/agent.json` under `updates`) and Check now. How it installs depends
   on how rlab was installed, detected at start (`commands/updates/kind.rs`): Tauri's

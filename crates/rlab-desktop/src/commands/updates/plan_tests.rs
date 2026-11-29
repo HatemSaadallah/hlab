@@ -75,78 +75,62 @@ fn every_kind_has_plain_words_in_settings() {
 
 #[test]
 fn a_background_install_waits_for_working_agents() {
-    let decide_now = |working| {
-        decide(
-            Delivery::Bundle,
-            Os::Mac,
-            true,
-            working,
-            Trigger::Background,
-        )
-    };
+    let decide_now = |working| decide(Delivery::Bundle, true, working, Trigger::Background);
     assert_eq!(decide_now(0), Decision::InstallNow);
     assert_eq!(decide_now(2), Decision::WaitForAgents { working: 2 });
-    let tarball = decide(
-        Delivery::UserTarball,
-        Os::Linux,
-        true,
-        1,
-        Trigger::Background,
-    );
+    let tarball = decide(Delivery::UserTarball, true, 1, Trigger::Background);
     assert_eq!(tarball, Decision::WaitForAgents { working: 1 });
 }
 
 #[test]
 fn quitting_installs_even_while_agents_work() {
     for delivery in [Delivery::Bundle, Delivery::UserTarball] {
-        let decision = decide(delivery, Os::Windows, true, 3, Trigger::Quitting);
+        let decision = decide(delivery, true, 3, Trigger::Quitting);
         assert_eq!(decision, Decision::InstallNow, "{delivery:?}");
     }
 }
 
 #[test]
 fn with_automatic_installs_off_nothing_installs_unless_clicked() {
-    let background = decide(Delivery::Bundle, Os::Linux, false, 0, Trigger::Background);
+    let background = decide(Delivery::Bundle, false, 0, Trigger::Background);
     assert_eq!(background, Decision::LeaveToResearcher);
-    let quitting = decide(
-        Delivery::UserTarball,
-        Os::Linux,
-        false,
-        0,
-        Trigger::Quitting,
-    );
+    let quitting = decide(Delivery::UserTarball, false, 0, Trigger::Quitting);
     assert_eq!(quitting, Decision::LeaveToResearcher);
-    let clicked = decide(Delivery::UserTarball, Os::Linux, false, 2, Trigger::Clicked);
+    let clicked = decide(Delivery::UserTarball, false, 0, Trigger::Clicked);
     assert_eq!(clicked, Decision::InstallNow);
+}
+
+#[test]
+fn a_click_waits_for_working_agents_too() {
+    let deliveries = [
+        Delivery::Bundle,
+        Delivery::UserTarball,
+        Delivery::SystemPackage(PackageManager::Dnf),
+    ];
+    for delivery in deliveries {
+        let decision = decide(delivery, true, 1, Trigger::Clicked);
+        assert_eq!(
+            decision,
+            Decision::WaitForAgents { working: 1 },
+            "{delivery:?}"
+        );
+    }
 }
 
 #[test]
 fn a_package_install_never_prompts_for_a_password_unasked() {
     let apt = Delivery::SystemPackage(PackageManager::Apt);
     for trigger in [Trigger::Background, Trigger::Quitting] {
-        assert_eq!(decide(apt, Os::Linux, true, 0, trigger), Decision::AskFirst);
+        assert_eq!(decide(apt, true, 0, trigger), Decision::AskFirst);
     }
     assert!(!apt.installs_unasked());
-    assert_eq!(
-        decide(apt, Os::Linux, true, 0, Trigger::Clicked),
-        Decision::InstallNow
-    );
-}
-
-#[test]
-fn on_windows_a_click_waits_for_agents_because_the_installer_closes_rlab() {
-    let windows = decide(Delivery::Bundle, Os::Windows, true, 1, Trigger::Clicked);
-    assert_eq!(windows, Decision::WaitForAgents { working: 1 });
-    let mac = decide(Delivery::Bundle, Os::Mac, true, 1, Trigger::Clicked);
-    assert_eq!(mac, Decision::InstallNow);
-    assert!(Delivery::Bundle.closes_rlab(Os::Windows));
-    assert!(!Delivery::UserTarball.closes_rlab(Os::Windows));
+    assert_eq!(decide(apt, true, 0, Trigger::Clicked), Decision::InstallNow);
 }
 
 #[test]
 fn installs_rlab_cannot_replace_only_open_the_download_page() {
     for trigger in [Trigger::Background, Trigger::Clicked, Trigger::Quitting] {
-        let decision = decide(Delivery::DownloadPage, Os::Windows, true, 0, trigger);
+        let decision = decide(Delivery::DownloadPage, true, 0, trigger);
         assert_eq!(decision, Decision::OpenPage);
     }
 }
@@ -154,19 +138,26 @@ fn installs_rlab_cannot_replace_only_open_the_download_page() {
 #[test]
 fn restarting_waits_until_no_agent_works() {
     assert!(restart_allowed(0).is_ok());
-    assert!(
-        restart_allowed(1)
-            .unwrap_err()
-            .starts_with("An agent is working")
-    );
-    assert!(
-        restart_allowed(3)
-            .unwrap_err()
-            .starts_with("3 agents are working")
+    let one = restart_allowed(1).unwrap_err();
+    assert!(one.starts_with("An agent is working"), "{one}");
+    let three = restart_allowed(3).unwrap_err();
+    assert!(three.starts_with("3 agents are working"), "{three}");
+}
+
+#[test]
+fn waiting_words_say_whether_it_installs_by_itself() {
+    assert_eq!(
+        waiting_words(Delivery::Bundle, true, 2),
+        "Installs when the 2 working agents finish, or when you quit."
     );
     assert_eq!(
-        waiting_words(2),
-        "Installs when the 2 working agents finish, or when you quit."
+        waiting_words(Delivery::UserTarball, false, 1),
+        "An agent is working. Install once it finishes."
+    );
+    let apt = Delivery::SystemPackage(PackageManager::Apt);
+    assert_eq!(
+        waiting_words(apt, true, 2),
+        "2 agents are working. Install once they finish."
     );
 }
 

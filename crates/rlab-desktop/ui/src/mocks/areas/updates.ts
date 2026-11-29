@@ -57,7 +57,14 @@ const deb = "/home/researcher/.cache/io.github.hatemsaadallah.rlab/updates/0.4.0
 const scenarios: Record<string, Partial<UpdateView>> = {
   none: {},
   available: { phase: "available", release, badge: update, action: install },
-  waiting: { phase: "ready", release, badge: update, action: install, canCheck: false, waiting: "Installs when the 2 working agents finish, or when you quit." },
+  waiting: {
+    phase: "ready",
+    release,
+    badge: update,
+    action: { ...install, blocked: "Installs when the 2 working agents finish, or when you quit." },
+    canCheck: false,
+    waiting: "Installs when the 2 working agents finish, or when you quit.",
+  },
   downloading: { phase: "downloading", release, badge: update, progress: 0.62, canCheck: false },
   package: {
     installKind: "Debian or Ubuntu package (.deb)",

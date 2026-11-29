@@ -130,25 +130,38 @@ pub fn package_owner(
     if !exe.starts_with("/usr") {
         return None;
     }
+    // The package must own this very file: a build copied to /usr/local while the
+    // package is installed too would otherwise update the package and still run the copy.
     let dpkg = root.join("var/lib/dpkg/info");
-    if dpkg.join("rlab.list").is_file() || dpkg.join("rlab:amd64.list").is_file() {
+    let dpkg_lists = [dpkg.join("rlab.list"), dpkg.join("rlab:amd64.list")];
+    if dpkg_lists.iter().any(|list| lists_file(list, exe)) {
         return Some(PackageManager::Apt);
     }
-    if pacman_has_rlab(&root.join("var/lib/pacman/local")) {
+    if pacman_owns(&root.join("var/lib/pacman/local"), exe) {
         return Some(PackageManager::Pacman);
     }
     rpm_owns().then_some(PackageManager::Dnf)
 }
 
-/// pacman keeps `local/<name>-<version>-<release>/desc` with `%NAME%` then the name.
-fn pacman_has_rlab(local: &Path) -> bool {
+/// Whether a dpkg `.list` (one absolute path per line) names `exe`.
+fn lists_file(list: &Path, exe: &Path) -> bool {
+    let text = std::fs::read_to_string(list).unwrap_or_default();
+    text.lines().any(|line| Path::new(line.trim()) == exe)
+}
+
+/// pacman keeps `local/<name>-<version>-<release>/desc` with `%NAME%` then the name, and
+/// `files` with each path relative to `/`.
+fn pacman_owns(local: &Path, exe: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(local) else {
         return false;
     };
+    let relative = exe.strip_prefix("/").unwrap_or(exe);
     entries.flatten().any(|entry| {
         let desc = std::fs::read_to_string(entry.path().join("desc")).unwrap_or_default();
         let mut lines = desc.lines().map(str::trim);
-        lines.any(|line| line == "%NAME%") && lines.next() == Some("rlab")
+        let named_rlab = lines.any(|line| line == "%NAME%") && lines.next() == Some("rlab");
+        let files = std::fs::read_to_string(entry.path().join("files")).unwrap_or_default();
+        named_rlab && files.lines().any(|line| Path::new(line.trim()) == relative)
     })
 }
 
