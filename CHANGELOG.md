@@ -21,6 +21,10 @@ update notes are taken from the section for that version.
 - **Stall warnings.** A substep queued for a session slot for more than 10 minutes, or
   whose working agent has reported nothing for 20 minutes, says so on its status card,
   with what to do about it.
+- **Reproducibility package.** `rlab package --out study.tar.gz` bundles the tracked
+  code, every run's records and outputs (without model weights or files over 20 MB), the
+  checked claims as LaTeX and JSON, and a REPRODUCIBILITY.md written from the records:
+  the commit, recorded GPUs, each run's fingerprint, each claim's state, and a checklist.
 - **Claims into the write-up.** `rlab claims export --out claims.tex` writes every claim,
   checked again, as LaTeX macros: `\assayclaim{card}{claim}` prints the value (with the
   decimals its tolerance warrants) and `\assayrun{card}{claim}` its run; a claim that no

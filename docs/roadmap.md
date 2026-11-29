@@ -41,7 +41,7 @@ from published findings on research agents, and from profiling the app.
 2. ~~Claims into the write-up~~ (done). `rlab claims export` writes the checked claims as LaTeX
    macros (`\assayclaim{card}{claim}`) and JSON, with the run, seed count and spread.
    *Done:* every number in the thesis text can come from a checked claim.
-3. **Reproducibility package.** `rlab package` bundles the commit, lock file, configs,
+3. ~~Reproducibility package~~ (done). `rlab package` bundles the commit, lock file, configs,
    run records, metrics, figures, decision log and claim table, with a filled-in
    reproducibility checklist (REFORMS / NeurIPS items the records can answer).
    *Done:* one archive answers "how was this number produced".

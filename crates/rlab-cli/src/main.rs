@@ -100,6 +100,14 @@ enum Command {
         #[command(subcommand)]
         action: MetricsAction,
     },
+    /// Bundle the project for others to check: code, runs, claims and a report.
+    Package {
+        /// The archive to write (.tar.gz).
+        #[arg(long, default_value = "reproducibility.tar.gz")]
+        out: PathBuf,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
     /// Claims for the write-up.
     Claims {
         #[command(subcommand)]
@@ -364,6 +372,9 @@ fn main() -> ExitCode {
             actions::report(research::cancel(&project, &card, &run))
         }
         Command::Metrics { action } => actions::report(actions::metrics(action)),
+        Command::Package { out, project } => actions::report(
+            rlab_core::project::package::build(&project, &out).map_err(|err| err.to_string()),
+        ),
         Command::Claims {
             action:
                 ClaimsAction::Export {

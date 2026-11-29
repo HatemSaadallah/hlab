@@ -6,6 +6,7 @@ pub mod card;
 pub mod decisions;
 pub mod flow;
 pub mod layout;
+pub mod package;
 pub mod plan;
 pub mod playbook;
 pub mod rules;
