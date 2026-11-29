@@ -17,11 +17,14 @@ mod settings;
 mod shell;
 mod status;
 
+#[cfg(any(debug_assertions, test))]
 use specta_typescript::Typescript;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
 
 use crate::engine::Changed;
 
+// Only debug builds and tests write the TypeScript bindings.
+#[cfg(any(debug_assertions, test))]
 pub const BINDINGS_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/ui/src/lib/ipc/bindings.ts");
 
 pub fn builder() -> Builder<tauri::Wry> {
@@ -38,7 +41,6 @@ pub fn builder() -> Builder<tauri::Wry> {
             board::toggle_step,
             board::move_graph_tile,
             board::reset_graph_layout,
-
             // create: add this area's commands below this line.
             create::create_status,
             create::project::project_choices,
@@ -83,7 +85,6 @@ pub fn builder() -> Builder<tauri::Wry> {
             history::start_review_check,
             history::decision_log,
             history::open_decision_log,
-
             // git: add this area's commands below this line.
             git::git_overview,
             git::git_diff,
@@ -108,7 +109,6 @@ pub fn builder() -> Builder<tauri::Wry> {
             git::git_start_sign_in,
             git::git_cancel_sign_in,
             git::git_sign_out,
-
             // compute: add this area's commands below this line.
             compute::compute_overview,
             compute::compute_select,
@@ -122,7 +122,6 @@ pub fn builder() -> Builder<tauri::Wry> {
             compute::compute_cancel_job,
             compute::compute_list_files,
             compute::compute_tail_file,
-
             // status: add this area's commands below this line.
             status::status_bar,
             status::work_menu,
@@ -140,7 +139,6 @@ pub fn builder() -> Builder<tauri::Wry> {
             status::set_checker_backend,
             status::set_checker_model,
             status::end_fallback,
-
             // settings: add this area's commands below this line.
             settings::view::settings_load,
             settings::view::settings_usage,
@@ -176,6 +174,7 @@ pub fn builder() -> Builder<tauri::Wry> {
         .disable_serde_phases()
 }
 
+#[cfg(any(debug_assertions, test))]
 pub fn export_bindings(builder: &Builder<tauri::Wry>, path: &str) -> Result<(), String> {
     // View models use u32 or f64, never 64-bit integers: TypeScript numbers cannot hold them.
     let typescript = Typescript::default().header(
