@@ -92,6 +92,8 @@ pub struct LiveSession {
     pub left_open: std::collections::HashSet<String>,
     /// When the current turn started; `None` while the agent waits.
     pub busy_since: Option<std::time::Instant>,
+    /// When the session last reported anything (a message, a tool call, a result).
+    pub last_event: Option<std::time::Instant>,
     /// The model the session reported when it connected.
     pub running_model: Option<String>,
     /// A model asked for but not yet confirmed by the session ("switching…").
@@ -254,6 +256,7 @@ impl LiveSession {
             pending: VecDeque::new(),
             left_open: std::collections::HashSet::new(),
             busy_since: None,
+            last_event: None,
             running_model: None,
             requested_model: None,
             fresh_start: false,

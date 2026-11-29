@@ -20,6 +20,7 @@ impl LiveSession {
         trace_path: &Path,
         step: &str,
     ) -> bool {
+        self.last_event = Some(std::time::Instant::now());
         match event {
             AgentEvent::Init {
                 session_id, model, ..

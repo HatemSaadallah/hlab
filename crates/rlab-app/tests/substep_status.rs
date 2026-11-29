@@ -30,6 +30,8 @@ fn facts(card: &Card, state: AgentState) -> SubstepFacts<'_> {
         worked_on: false,
         runs: Vec::new(),
         nudges: 0,
+        queued_for: None,
+        quiet_for: None,
     }
 }
 
@@ -103,4 +105,41 @@ fn a_running_agent_shows_its_own_state_even_on_a_done_substep() {
     let mut working = facts(&card, state.clone());
     working.running = true;
     assert_eq!(substep_status(working), SubstepStatus::Agent(state));
+}
+
+#[test]
+fn a_substep_queued_for_long_is_pointed_out() {
+    let card = card("implement", "");
+    let mut queued = facts(&card, AgentState::Queued);
+    queued.queued_for = Some(std::time::Duration::from_secs(5 * 60));
+    assert_eq!(
+        substep_status(queued),
+        SubstepStatus::Agent(AgentState::Queued)
+    );
+    let mut long = facts(&card, AgentState::Queued);
+    long.queued_for = Some(std::time::Duration::from_secs(42 * 60));
+    assert_eq!(
+        substep_status(long),
+        SubstepStatus::QueuedLong { minutes: 42 }
+    );
+}
+
+#[test]
+fn a_working_agent_silent_for_long_is_pointed_out() {
+    let card = card("implement", "");
+    let working = || AgentState::Working {
+        activity: "Running a command".to_string(),
+        since: std::time::Instant::now(),
+    };
+    let mut quiet = facts(&card, working());
+    quiet.running = true;
+    quiet.quiet_for = Some(std::time::Duration::from_secs(25 * 60));
+    assert_eq!(substep_status(quiet), SubstepStatus::Quiet { minutes: 25 });
+    let mut busy = facts(&card, working());
+    busy.running = true;
+    busy.quiet_for = Some(std::time::Duration::from_secs(60));
+    assert!(matches!(
+        substep_status(busy),
+        SubstepStatus::Agent(AgentState::Working { .. })
+    ));
 }

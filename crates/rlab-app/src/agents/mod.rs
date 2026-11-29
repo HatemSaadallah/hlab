@@ -135,6 +135,8 @@ pub struct Agents {
     pub live: HashMap<String, LiveSession>,
     /// Cards waiting for a free agent slot (`[agents] max_sessions`).
     pub queue: VecDeque<String>,
+    /// When each queued card joined the queue.
+    pub queued_since: HashMap<String, std::time::Instant>,
     /// First instructions for cards whose agent is about to start.
     pub first_prompts: HashMap<String, FirstPrompt>,
     /// A model chosen in the panel for new sessions, overriding the project setting.
@@ -346,6 +348,24 @@ impl Agents {
         released
     }
 
+    /// How long `card_id` has waited for a session slot, while it is queued.
+    pub fn queued_for(&self, card_id: &str) -> Option<std::time::Duration> {
+        if !self.is_queued(card_id) {
+            return None;
+        }
+        self.queued_since
+            .get(card_id)
+            .map(std::time::Instant::elapsed)
+    }
+
+    /// How long a working agent has been silent: no event since its last one.
+    pub fn quiet_for(&self, card_id: &str) -> Option<std::time::Duration> {
+        let live = self.live.get(card_id)?;
+        live.busy_since?;
+        let since = live.last_event.or(live.busy_since)?;
+        Some(since.elapsed())
+    }
+
     /// Tell a card's agent that one of its runs ended.
     pub fn run_finished(&mut self, card_id: &str, run: &str, code: i32) {
         let Some(live) = self.live.get_mut(card_id) else {
@@ -371,6 +391,9 @@ impl Agents {
             self.first_prompts.insert(card_id.to_string(), prompt);
             if !self.is_queued(card_id) {
                 self.queue.push_back(card_id.to_string());
+                self.queued_since
+                    .entry(card_id.to_string())
+                    .or_insert_with(std::time::Instant::now);
             }
             return;
         }

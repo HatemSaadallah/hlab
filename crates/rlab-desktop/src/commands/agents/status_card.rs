@@ -28,6 +28,10 @@ pub enum StatusKind {
     Paused,
     WaitingForRuns,
     StoppedEarly,
+    /// Waiting long for a session slot.
+    QueuedLong,
+    /// Working but silent for long.
+    Quiet,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -180,6 +184,16 @@ pub fn substep_card(status: &SubstepStatus) -> StatusCard {
             StatusKind::WaitingForRuns,
             waiting_for_runs(runs),
             "Assay tells its agent when the run ends, and it carries on.",
+        ),
+        SubstepStatus::QueuedLong { minutes } => card(
+            StatusKind::QueuedLong,
+            format!("Waiting {minutes} min for a session slot"),
+            "Every session slot is taken by an agent that is working or waiting on its runs. It starts when one frees up; stop another substep, or raise the session limit in Settings, to start it now.",
+        ),
+        SubstepStatus::Quiet { minutes } => card(
+            StatusKind::Quiet,
+            format!("No news from its agent for {minutes} min"),
+            "It may be running a long command, or it may be stuck. Look at its last step below, and interrupt it or send a note if nothing is moving.",
         ),
         SubstepStatus::StoppedEarly => card(
             StatusKind::StoppedEarly,

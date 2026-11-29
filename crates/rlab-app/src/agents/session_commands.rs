@@ -184,7 +184,9 @@ fn restart_when_free(live: &mut LiveSession, ctx: &AgentContext) {
 pub(super) fn restart_now(live: &mut LiveSession, ctx: &AgentContext) {
     let was_blocked = live.limit_hit;
     match live.restart(ctx.wake()) {
-        Ok(()) if was_blocked => live.send_automatic(CONTINUE, "Assay asked the agent to continue."),
+        Ok(()) if was_blocked => {
+            live.send_automatic(CONTINUE, "Assay asked the agent to continue.")
+        }
         Ok(()) => {}
         Err(err) => live.notice(&err, true),
     }

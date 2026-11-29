@@ -2001,7 +2001,11 @@ export type StatusGroup =
 /**  Not started yet. */
 "upcoming" | "finished";
 
-export type StatusKind = "not-started" | "queued" | "working" | "needs-you" | "limit-reached" | "snoozed" | "idle" | "stopped" | "done" | "done-unchecked" | "being-checked" | "waiting-for-check" | "blocked" | "needs-decision" | "abandoned" | "paused" | "waiting-for-runs" | "stopped-early";
+export type StatusKind = "not-started" | "queued" | "working" | "needs-you" | "limit-reached" | "snoozed" | "idle" | "stopped" | "done" | "done-unchecked" | "being-checked" | "waiting-for-check" | "blocked" | "needs-decision" | "abandoned" | "paused" | "waiting-for-runs" | "stopped-early" | 
+/**  Waiting long for a session slot. */
+"queued-long" | 
+/**  Working but silent for long. */
+"quiet";
 
 export type StepEta = {
 	/**  Minutes of its own work left; `None` when nothing is known about it yet. */

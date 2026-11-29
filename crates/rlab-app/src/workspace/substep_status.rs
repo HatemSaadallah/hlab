@@ -29,7 +29,21 @@ pub enum SubstepStatus {
     WaitingForRuns(Vec<String>),
     /// Its agent ended its turn without finishing, even after Assay asked it to carry on.
     StoppedEarly,
+    /// Queued for a session slot for a long time.
+    QueuedLong {
+        minutes: u64,
+    },
+    /// Its agent is in a turn but has reported nothing for a long time.
+    Quiet {
+        minutes: u64,
+    },
 }
+
+/// How long a substep may wait for a session slot before it is pointed out.
+pub const QUEUE_WARNING: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// How long a working agent may be silent before it is pointed out (a long command can
+/// be quiet too, so this only asks the researcher to look).
+pub const QUIET_WARNING: std::time::Duration = std::time::Duration::from_secs(20 * 60);
 
 /// Everything the status depends on, gathered by the workspace.
 pub struct SubstepFacts<'a> {
@@ -40,6 +54,10 @@ pub struct SubstepFacts<'a> {
     pub worked_on: bool,
     pub runs: Vec<String>,
     pub nudges: u32,
+    /// How long it has waited for a session slot, while queued.
+    pub queued_for: Option<std::time::Duration>,
+    /// How long its working agent has been silent.
+    pub quiet_for: Option<std::time::Duration>,
 }
 
 pub fn substep_status(facts: SubstepFacts) -> SubstepStatus {
@@ -55,6 +73,20 @@ pub fn substep_status(facts: SubstepFacts) -> SubstepStatus {
         if facts.nudges >= MAX_NUDGES {
             return SubstepStatus::StoppedEarly;
         }
+    }
+    let minutes = |waited: std::time::Duration| waited.as_secs() / 60;
+    match (&facts.state, facts.queued_for, facts.quiet_for) {
+        (AgentState::Queued, Some(waited), _) if waited >= QUEUE_WARNING => {
+            return SubstepStatus::QueuedLong {
+                minutes: minutes(waited),
+            };
+        }
+        (AgentState::Working { .. }, _, Some(quiet)) if quiet >= QUIET_WARNING => {
+            return SubstepStatus::Quiet {
+                minutes: minutes(quiet),
+            };
+        }
+        _ => {}
     }
     SubstepStatus::Agent(facts.state)
 }
@@ -120,6 +152,8 @@ impl Workspace {
             worked_on: self.worked_on.contains(task),
             runs,
             nudges: self.agents.live.get(task).map_or(0, |live| live.nudges),
+            queued_for: self.agents.queued_for(task),
+            quiet_for: self.agents.quiet_for(task),
         })
     }
 

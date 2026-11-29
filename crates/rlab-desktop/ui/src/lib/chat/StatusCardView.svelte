@@ -42,6 +42,8 @@
     abandoned: Ban,
     paused: Pause,
     "stopped-early": CircleAlert,
+    "queued-long": Hourglass,
+    quiet: CircleAlert,
   };
   const tone = $derived(statusTone[status.kind]);
   const Icon = $derived(icons[status.kind] ?? Circle);

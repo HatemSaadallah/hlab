@@ -18,6 +18,9 @@ update notes are taken from the section for that version.
 - **Cluster submission queue.** A run the cluster refuses only because your per-user job
   limit is reached waits to be submitted instead of failing; Assay submits it when a
   slot frees, and agents no longer report "blocked" over a full queue.
+- **Stall warnings.** A substep queued for a session slot for more than 10 minutes, or
+  whose working agent has reported nothing for 20 minutes, says so on its status card,
+  with what to do about it.
 - **Resizable workflow graph.** Drag the bar under the graph (or use the arrow keys) to
   make it taller or shorter; double-click fits the whole graph. The height is kept.
 - **Open files from the Timeline.** A file an agent wrote or read opens in VS Code,

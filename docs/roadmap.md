@@ -27,7 +27,7 @@ from published findings on research agents, and from profiling the app.
 2. ~~One login per host for agents too~~ (done). Agents' own `ssh`/`scp`/`rsync` calls get the
    same shared connection as Assay's, through an `ssh` shim on the agent's `PATH`.
    *Done:* repeated agent logins to a cluster reuse one connection.
-3. **Stall warnings.** A substep queued for a slot, or working with no new event, for too
+3. ~~Stall warnings~~ (done). A substep queued for a slot, or working with no new event, for too
    long shows as needing attention, with what it is waiting for.
    *Done:* a queued or silent agent is visible within minutes, not hours.
 4. ~~Late answers reach the agent~~ (done: an answer after the turn ended is sent as a message).

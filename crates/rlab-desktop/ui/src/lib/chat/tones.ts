@@ -21,6 +21,8 @@ export const statusTone: Record<StatusKind, Tone> = {
   paused: "neutral",
   "waiting-for-runs": "agent",
   "stopped-early": "warning",
+  "queued-long": "warning",
+  quiet: "warning",
 };
 
 export const activityTone: Record<ActivityKind, Tone> = {
