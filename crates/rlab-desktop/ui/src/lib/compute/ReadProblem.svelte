@@ -16,7 +16,7 @@
     <div class="min-w-0">
       <p class="text-[13.5px] font-medium">Connect the VPN to read {what}</p>
       <p class="mt-1 text-[12.5px] leading-relaxed text-muted">
-        It sits behind its {vpn ?? ""} VPN, which is not connected, so rlab did not try to reach it. Connect the VPN above; rlab reads it as soon as the VPN is up.
+        It sits behind its {vpn ?? ""} VPN, which is not connected, so Assay did not try to reach it. Connect the VPN above; Assay reads it as soon as the VPN is up.
       </p>
     </div>
   </div>
@@ -33,7 +33,7 @@
   <div class="flex items-start gap-3 rounded-panel border border-line bg-surface p-5">
     <div class="min-w-0 flex-1">
       <p class="text-[13.5px] font-medium">Not read yet</p>
-      <p class="mt-1 text-[12.5px] leading-relaxed text-muted">rlab has not read {what}{via ? ` ${via}` : ""} yet.</p>
+      <p class="mt-1 text-[12.5px] leading-relaxed text-muted">Assay has not read {what}{via ? ` ${via}` : ""} yet.</p>
       <Button class="mt-3" size="sm" onclick={onretry}>Read now</Button>
     </div>
   </div>

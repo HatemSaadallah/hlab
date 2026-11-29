@@ -1,4 +1,4 @@
-//! What rlab sends Codex: the `codex app-server` command line and JSON-RPC client
+//! What Assay sends Codex: the `codex app-server` command line and JSON-RPC client
 //! requests (handshake, threads, turns).
 
 use serde_json::{Map, Value, json};

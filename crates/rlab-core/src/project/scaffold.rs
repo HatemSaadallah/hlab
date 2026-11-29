@@ -99,7 +99,7 @@ pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
     // Commit the fresh setup so the project syncs from the start. Without a git
     // identity the files are left for the researcher to commit.
     if new_repository && crate::git::has_identity(root) {
-        crate::git::commit_everything(root, "Set up rlab research project")?;
+        crate::git::commit_everything(root, "Set up Assay research project")?;
     }
     Ok(created)
 }

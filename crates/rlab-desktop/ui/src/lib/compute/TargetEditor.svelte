@@ -86,13 +86,13 @@
 <form class="rounded-panel border border-line bg-surface p-5 shadow-panel" onsubmit={save} oninput={() => (problem = null)} {onkeydown} aria-label={form.editing ? `Edit ${form.editing}` : "Add compute"}>
   <header class="mb-4">
     <h2 class="text-[17px] font-semibold tracking-tight">{form.editing ? `Edit ${form.editing}` : "Add compute"}</h2>
-    <p class="text-[12.5px] text-muted">A machine rlab reaches with your SSH key, to run experiments on.</p>
+    <p class="text-[12.5px] text-muted">A machine Assay reaches with your SSH key, to run experiments on.</p>
   </header>
 
   <div class="grid grid-cols-1 gap-x-4 gap-y-3 @2xl:grid-cols-2">
     <div class="col-span-full"><Segmented bind:value={form.kind} choices={kinds} label="Kind" /></div>
 
-    {@render section("Connection", "How to reach it and where rlab works there.")}
+    {@render section("Connection", "How to reach it and where Assay works there.")}
     {#each connection as spec, index (spec.key)}{@render field(spec, index === 0 && !form.editing)}{/each}
 
     {#if form.kind === "slurm"}
@@ -102,7 +102,7 @@
       </div>
     {/if}
 
-    {@render section("VPN", "The VPN this connection needs. rlab checks it before every ssh call, and never stores VPN passwords.")}
+    {@render section("VPN", "The VPN this connection needs. Assay checks it before every ssh call, and never stores VPN passwords.")}
     <div class="col-span-full"><Segmented bind:value={form.vpn} choices={vpns} label="VPN" /></div>
     {#if form.vpn === "global-protect"}
       {@render field({ key: "vpnPortal", label: "Portal", placeholder: "vpn.university.edu", mono: true })}
@@ -118,7 +118,7 @@
   </div>
 
   <p class="mt-5 flex items-center gap-1.5 text-[11.5px] text-faint">
-    <KeyRound size={12} /> rlab connects with your SSH key through the system ssh; it never stores passwords or keys.
+    <KeyRound size={12} /> Assay connects with your SSH key through the system ssh; it never stores passwords or keys.
   </p>
 
   {#if problem}

@@ -59,7 +59,7 @@ pub enum AgentCommand {
     Start,
     /// Start with the researcher's own first instruction.
     StartWith(String),
-    /// Start (or message, when running) with something rlab wrote; the chat shows `shown`.
+    /// Start (or message, when running) with something Assay wrote; the chat shows `shown`.
     StartAutomatic {
         message: String,
         shown: String,
@@ -103,7 +103,7 @@ pub enum AgentCommand {
 pub enum FirstPrompt {
     /// The researcher's words, shown as theirs.
     Researcher(String),
-    /// rlab's message; the chat shows `shown` as a notice.
+    /// Assay's message; the chat shows `shown` as a notice.
     Automatic { message: String, shown: String },
 }
 
@@ -143,7 +143,7 @@ pub struct Agents {
     pub binaries: AgentBinaries,
     /// The usage-limit fallback and the backend each agent last ran on.
     pub backends: BackendState,
-    /// Substeps stopped on purpose; rlab does not start them by itself.
+    /// Substeps stopped on purpose; Assay does not start them by itself.
     pub held: held::Held,
     /// Agents that gave their slot to a queued one while waiting between turns for their
     /// runs. They count as idle, and the end of one of their runs queues them again.
@@ -225,7 +225,7 @@ impl Agents {
         // A hold that cannot be written is reported, but never keeps a stop from stopping.
         let hold_error = self.update_hold(ctx.root, card_id, &command);
         if self.held.contains(card_id) && matches!(command, AgentCommand::StartAutomatic { .. }) {
-            // rlab's own follow-ups (e.g. check findings) wait for an explicit start.
+            // Assay's own follow-ups (e.g. check findings) wait for an explicit start.
             return hold_error;
         }
         let outcome = match command {
@@ -297,7 +297,7 @@ impl Agents {
             && live.running()
         {
             if live.is_idle() {
-                live.send_automatic(&prompt, "rlab asked the agent to continue.");
+                live.send_automatic(&prompt, "Assay asked the agent to continue.");
             }
             return None;
         }
@@ -337,7 +337,7 @@ impl Agents {
             }
             if parks {
                 live.notice(
-                    "Gave its session slot to a waiting substep while its runs go; rlab starts it again when a run ends.",
+                    "Gave its session slot to a waiting substep while its runs go; Assay starts it again when a run ends.",
                     false,
                 );
                 self.parked.insert(card_id.clone());
@@ -357,7 +357,7 @@ impl Agents {
                 "{finished} Read its log (`rlab logs {card_id} {run}`) and metrics \
                  (`rlab metrics summary {card_id} {run}`), then continue with the current step."
             );
-            let shown = format!("{finished} rlab starts the agent again to carry on.");
+            let shown = format!("{finished} Assay starts the agent again to carry on.");
             let prompt = match self.first_prompts.remove(card_id) {
                 Some(FirstPrompt::Automatic {
                     message: earlier,
@@ -383,7 +383,7 @@ impl Agents {
              (`rlab metrics summary {card_id} {run}`), then continue with the current step."
         );
         let shown = ChatItem::Notice {
-            text: format!("{finished} rlab told the agent."),
+            text: format!("{finished} Assay told the agent."),
             error: code != 0,
         };
         live.send_when_free(message, shown);
@@ -406,7 +406,7 @@ impl Agents {
             if agent_id != LEAD_ID {
                 live.send_automatic(
                     KICKOFF,
-                    "rlab started this task again in a new conversation.",
+                    "Assay started this task again in a new conversation.",
                 );
             }
         }

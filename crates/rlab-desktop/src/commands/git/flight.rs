@@ -1,5 +1,5 @@
 //! One git action at a time. Two at once (a pull while staging, a push while committing,
-//! rlab's automatic commit while the researcher commits) fight over git's index lock and
+//! Assay's automatic commit while the researcher commits) fight over git's index lock and
 //! leave the researcher with a confusing error, so every action that changes the
 //! repository holds the app's one git slot (rlab-app's `git_slot`), and the screen shows
 //! what holds it.
@@ -25,7 +25,7 @@ pub enum GitAction {
     Publish,
     SaveAutomation,
     SignOut,
-    /// rlab committing substeps that passed their check.
+    /// Assay committing substeps that passed their check.
     AutoCommit,
 }
 
@@ -84,7 +84,7 @@ pub struct Busy {
 pub fn begin_on(slot: &'static GitSlot, action: GitAction) -> Result<Held, String> {
     slot.try_begin(action.work()).map_err(|current| {
         format!(
-            "Wait a moment: rlab is still {}.",
+            "Wait a moment: Assay is still {}.",
             current.doing().to_lowercase()
         )
     })
@@ -120,7 +120,7 @@ mod tests {
         let refused = begin_on(&SLOT, GitAction::Stage).err().unwrap();
         assert_eq!(
             refused,
-            "Wait a moment: rlab is still syncing with the remote."
+            "Wait a moment: Assay is still syncing with the remote."
         );
         drop(first);
         assert_eq!(busy_on(&SLOT), None);
@@ -136,7 +136,7 @@ mod tests {
         let refused = begin_on(&SLOT, GitAction::Commit).err().unwrap();
         assert_eq!(
             refused,
-            "Wait a moment: rlab is still committing finished substeps."
+            "Wait a moment: Assay is still committing finished substeps."
         );
     }
 }

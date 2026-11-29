@@ -1,4 +1,4 @@
-//! rlab's desktop app: a Tauri window over the same workspace the CLI and the agents use.
+//! Assay's desktop app: a Tauri window over the same workspace the CLI and the agents use.
 //! The workspace lives on its own thread ([`engine`]); screens call typed commands
 //! ([`commands`]) and refresh when the engine says something changed.
 

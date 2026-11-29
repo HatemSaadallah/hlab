@@ -7,7 +7,7 @@ pub fn parse(text: &str) -> Result<Version, String> {
     let trimmed = text.trim();
     let bare = trimmed.strip_prefix('v').unwrap_or(trimmed);
     Version::parse(bare)
-        .map_err(|_| format!("“{trimmed}” is not a version number rlab understands."))
+        .map_err(|_| format!("“{trimmed}” is not a version number Assay understands."))
 }
 
 /// Whether `offered` is newer than `current`. A pre-release counts as older than its

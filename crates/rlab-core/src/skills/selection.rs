@@ -82,7 +82,7 @@ impl Table {
     }
 }
 
-/// The project's `[skills]` table, or `None` when it has none. A table rlab cannot
+/// The project's `[skills]` table, or `None` when it has none. A table Assay cannot
 /// read is an error: guessing would give agents skills the researcher did not choose.
 pub fn load_saved(root: &Path) -> Result<Option<Saved>> {
     let path = crate::project::layout::config_path(root);

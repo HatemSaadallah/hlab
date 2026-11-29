@@ -1,6 +1,6 @@
 //! The researcher's GitHub account, through the GitHub CLI (`gh`) and its own login: who
 //! is signed in, signing in with the browser (device code), signing out, and listing
-//! their repositories. rlab never sees or stores a token.
+//! their repositories. Assay never sees or stores a token.
 
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -15,7 +15,7 @@ pub const DEVICE_URL: &str = "https://github.com/login/device";
 /// Whether and as whom the researcher is signed in to GitHub.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Account {
-    /// The GitHub CLI is not installed, so rlab cannot sign in or create repositories.
+    /// The GitHub CLI is not installed, so Assay cannot sign in or create repositories.
     NoCli,
     SignedOut,
     SignedIn {
@@ -84,7 +84,7 @@ pub fn start_sign_in() -> Result<SignIn> {
             "--web",
             "--skip-ssh-key",
         ])
-        // rlab opens the page itself, so gh must not launch a browser of its own.
+        // Assay opens the page itself, so gh must not launch a browser of its own.
         .env("BROWSER", "true");
     start_with(login)
 }

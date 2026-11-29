@@ -37,7 +37,7 @@ fn release_tarball(desktop: &[u8]) -> Vec<u8> {
         (
             &format!("{FOLDER}/bin/rlab"),
             0o755,
-            b"#!/bin/sh\necho rlab 0.4.0\n",
+            b"#!/bin/sh\necho Assay 0.4.0\n",
         ),
         (&format!("{FOLDER}/bin/rlab-desktop"), 0o755, desktop),
         (
@@ -58,7 +58,7 @@ struct Home {
 }
 
 impl Home {
-    /// A home folder with rlab 0.3.0 already installed in ~/.local/bin.
+    /// A home folder with Assay 0.3.0 already installed in ~/.local/bin.
     fn with_old_install() -> Home {
         let dir = tempfile::tempdir().unwrap();
         let bin = dir.path().join("bin");
@@ -115,7 +115,7 @@ fn a_signed_tarball_replaces_the_installed_binaries() {
     home.install(&release).unwrap();
 
     assert_eq!(home.bin("rlab-desktop"), b"new desktop");
-    assert_eq!(home.bin("rlab"), b"#!/bin/sh\necho rlab 0.4.0\n");
+    assert_eq!(home.bin("rlab"), b"#!/bin/sh\necho Assay 0.4.0\n");
     let entry = home.dir.path().join("share/applications/rlab.desktop");
     assert!(entry.is_file());
     let leftovers: Vec<_> = std::fs::read_dir(home.dir.path().join("bin"))
@@ -144,7 +144,7 @@ fn a_badly_signed_tarball_is_never_unpacked() {
     )
     .unwrap_err();
     assert!(
-        error.contains("not signed with rlab's release key"),
+        error.contains("not signed with Assay's release key"),
         "{error}"
     );
     assert!(!home.staging().join(FOLDER).exists());

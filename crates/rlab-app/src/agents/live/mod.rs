@@ -95,10 +95,10 @@ pub struct LiveSession {
     /// Claude had no conversation under the saved id (an earlier start ended before
     /// Claude wrote anything): start it again in a new conversation on the next pump.
     pub fresh_start: bool,
-    /// Its last turn ended normally; rlab decides on the next tick whether the agent
+    /// Its last turn ended normally; Assay decides on the next tick whether the agent
     /// stopped before finishing its substep.
     pub turn_ended: bool,
-    /// Times in a row rlab asked it to carry on without the substep moving forward.
+    /// Times in a row Assay asked it to carry on without the substep moving forward.
     pub nudges: u32,
     /// When each running shell command started (Unix ms), by tool call id: files it
     /// changes are credited to this agent when it ends.
@@ -279,12 +279,12 @@ impl LiveSession {
         } else {
             format!("{text}\n\n{note}")
         };
-        // The researcher stepped in, so rlab's own nudges start counting again.
+        // The researcher stepped in, so Assay's own nudges start counting again.
         self.nudges = 0;
         self.deliver(&message, ChatItem::User(text.to_string()));
     }
 
-    /// Send a message rlab wrote on its own (e.g. the kickoff); the chat shows `shown`
+    /// Send a message Assay wrote on its own (e.g. the kickoff); the chat shows `shown`
     /// as a notice, not as the researcher's words.
     pub fn send_automatic(&mut self, message: &str, shown: &str) {
         self.deliver(

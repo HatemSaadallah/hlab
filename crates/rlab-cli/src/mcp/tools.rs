@@ -25,10 +25,10 @@ const BLOCKED_DESCRIPTION: &str = "Report that the card cannot continue as plann
 resources are missing, the budget cannot cover it, or the premise turned out wrong. The card \
 waits for the researcher. Use this instead of improvising: never substitute synthetic or \
 different data, a different metric, or a smaller experiment without asking. Waiting for your \
-runs or for cluster capacity is not a block: end your turn instead, and rlab tells you when \
+runs or for cluster capacity is not a block: end your turn instead, and Assay tells you when \
 each run ends.";
 
-const COMPLETE_DESCRIPTION: &str = "Finish the card's current playbook step. rlab checks the \
+const COMPLETE_DESCRIPTION: &str = "Finish the card's current playbook step. Assay checks the \
 step's required files and, for gate steps, the gate, then moves the card on and tells you \
 what the next step needs. If it refuses, fix what it reports and call it again. You cannot \
 complete the checker step: an independent checker reviews the card.";
@@ -60,7 +60,7 @@ pub fn complete_tool_definition() -> Value {
 pub fn propose_tool_definition() -> Value {
     json!({
         "name": PROPOSE_TOOL,
-        "description": "Submit or revise the workflow while planning a new one. Major steps group substeps; depends_on (required, [] for none) says which substeps must pass their checks first, so independent substeps run in parallel. rlab validates and saves it as a draft; it cannot start work. The researcher approves it in the studio. An approved workflow is never replaced this way: the lead changes it with propose_revision, and a revision planner submits with submit_revision.",
+        "description": "Submit or revise the workflow while planning a new one. Major steps group substeps; depends_on (required, [] for none) says which substeps must pass their checks first, so independent substeps run in parallel. Assay validates and saves it as a draft; it cannot start work. The researcher approves it in the studio. An approved workflow is never replaced this way: the lead changes it with propose_revision, and a revision planner submits with submit_revision.",
         "inputSchema": workflow_schema()
     })
 }
@@ -137,7 +137,7 @@ pub(super) fn propose(context: &Context, params: &Value) -> Value {
             "The workflow is saved for review. Stop here: the researcher will ask for changes or approve it in the studio.",
             false,
         ),
-        Err(err) => tool_text(&format!("rlab could not save the workflow: {err}"), true),
+        Err(err) => tool_text(&format!("Assay could not save the workflow: {err}"), true),
     }
 }
 
@@ -186,7 +186,7 @@ pub(super) fn record_decision(context: &Context, params: &Value) -> Value {
     match decisions::record(root, &entry) {
         Ok(()) => tool_text("Recorded in the decision log.", false),
         Err(err) => tool_text(
-            &format!("rlab could not write the decision log: {err}"),
+            &format!("Assay could not write the decision log: {err}"),
             true,
         ),
     }
@@ -217,7 +217,7 @@ pub(super) fn blocked(context: &Context, params: &Value) -> Value {
             "The card is blocked and waits for the researcher. Stop working on it and explain the problem in your reply.",
             false,
         ),
-        Err(err) => tool_text(&format!("rlab could not update the card: {err}"), true),
+        Err(err) => tool_text(&format!("Assay could not update the card: {err}"), true),
     }
 }
 
@@ -253,12 +253,12 @@ pub(super) fn complete(context: &Context, params: &Value) -> Value {
             );
         }
         Ok(_) => {}
-        Err(err) => return tool_text(&format!("rlab could not record the files: {err}"), true),
+        Err(err) => return tool_text(&format!("Assay could not record the files: {err}"), true),
     }
     match workflow::complete_step(root, card, step) {
         Ok(Ok(advanced)) => tool_text(&next_step_brief(root, card, &advanced), false),
         Ok(Err(refusal)) => tool_text(&format!("Step `{step}` is not complete: {refusal}."), true),
-        Err(err) => tool_text(&format!("rlab could not update the card: {err}"), true),
+        Err(err) => tool_text(&format!("Assay could not update the card: {err}"), true),
     }
 }
 
@@ -309,7 +309,7 @@ pub(super) fn ask(params: &Value) -> Value {
         .unwrap_or_default();
     if answer.is_empty() {
         return tool_text(
-            "No answer came back. Questions only work inside rlab studio; carry on without \
+            "No answer came back. Questions only work inside Assay studio; carry on without \
              deciding for the researcher, and note the open question in the card.",
             true,
         );

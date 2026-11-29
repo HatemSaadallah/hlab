@@ -1,4 +1,4 @@
-//! Which files changed while an agent's shell command ran. rlab sees what an agent's
+//! Which files changed while an agent's shell command ran. Assay sees what an agent's
 //! file tools write, but not what `cat > file`, a script or `uv add` writes; asking git
 //! for changed files touched since the command started fills that gap.
 
@@ -12,7 +12,7 @@ use crate::error::Result;
 const SLACK_MS: u64 = 1000;
 
 /// Project-relative paths git reports as changed or new (not ignored, not removed) and
-/// modified at or after `since_ms` (Unix milliseconds). rlab's own records are left out.
+/// modified at or after `since_ms` (Unix milliseconds). Assay's own records are left out.
 pub fn changed_since(root: &Path, since_ms: u64) -> Result<Vec<String>> {
     let status = git(
         root,

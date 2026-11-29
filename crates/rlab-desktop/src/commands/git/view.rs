@@ -1,5 +1,5 @@
 //! What the Git tab shows, read from git off the engine thread: the branch and its remote,
-//! the changes (the researcher's work apart from rlab's own records), the automation
+//! the changes (the researcher's work apart from Assay's own records), the automation
 //! settings and the recent commits.
 
 use std::hash::{DefaultHasher, Hash, Hasher};

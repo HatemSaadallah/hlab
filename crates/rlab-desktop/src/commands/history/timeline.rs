@@ -66,7 +66,7 @@ pub fn snapshot(workspace: &Workspace, card_id: &str) -> Result<TraceSnapshot, S
     let project = workspace
         .project
         .as_ref()
-        .ok_or("No rlab project is open")?;
+        .ok_or("No Assay project is open")?;
     let card = project
         .card(card_id)
         .ok_or_else(|| format!("There is no card {card_id} in this project"))?;

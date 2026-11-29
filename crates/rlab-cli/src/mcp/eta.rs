@@ -57,7 +57,7 @@ pub(super) fn update_eta(context: &Context, params: &Value) -> Value {
         .to_string();
     match record(root, card_id, minutes, note) {
         Ok(()) => tool_text("Estimate recorded; the studio's ETA uses it now.", false),
-        Err(err) => tool_text(&format!("rlab could not record the estimate: {err}"), true),
+        Err(err) => tool_text(&format!("Assay could not record the estimate: {err}"), true),
     }
 }
 

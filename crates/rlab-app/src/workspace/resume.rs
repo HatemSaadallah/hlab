@@ -1,4 +1,4 @@
-//! Picking work up again: agents cut off when rlab closed, and "Resume all agents" for
+//! Picking work up again: agents cut off when Assay closed, and "Resume all agents" for
 //! stopped, snoozed, idle and ready-but-unstarted substeps; and "Stop all agents".
 
 use rlab_core::types::{AgentBackend, Status};
@@ -17,7 +17,7 @@ pub struct ResumeOutcome {
 }
 
 impl Workspace {
-    /// Resume `cards`, which were working when rlab last closed. Cards that could not be
+    /// Resume `cards`, which were working when Assay last closed. Cards that could not be
     /// started stay on the list.
     pub fn resume_interrupted(&mut self, cards: &[String]) {
         for card in cards {
@@ -215,6 +215,6 @@ impl Workspace {
 fn resume_after_close() -> AgentCommand {
     AgentCommand::StartAutomatic {
         message: crate::interrupted::RESUME_MESSAGE.to_string(),
-        shown: "rlab was closed while this agent worked; rlab resumed it.".to_string(),
+        shown: "Assay was closed while this agent worked; Assay resumed it.".to_string(),
     }
 }

@@ -1,4 +1,4 @@
-//! The researcher's display preferences, shared by every rlab window, in
+//! The researcher's display preferences, shared by every Assay window, in
 //! `~/.config/rlab/appearance.json`: a colour preset with optional custom colours per
 //! preset, and text size, UI scale, spacing and corner radius. The file layout is the
 //! one the GPUI studio writes, so both apps read each other's choices.

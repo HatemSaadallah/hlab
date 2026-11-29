@@ -37,7 +37,7 @@ pub struct QuestionForm {
 const OTHER_SUFFIX: &str = "_other";
 
 impl QuestionForm {
-    /// Read a form request. `None` when it holds no question rlab can ask.
+    /// Read a form request. `None` when it holds no question Assay can ask.
     pub fn parse(params: &Value) -> Option<QuestionForm> {
         if params["mode"].as_str() != Some("form") {
             return None;

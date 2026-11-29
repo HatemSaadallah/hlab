@@ -64,7 +64,7 @@ impl StudioTool {
     }
 }
 
-/// Normalize a bare rlab tool name to the `mcp__rlab__` form used across the studio.
+/// Normalize a bare Assay tool name to the `mcp__rlab__` form used across the studio.
 pub fn prefixed_name(bare_name: &str) -> String {
     if bare_name.starts_with("mcp__") {
         bare_name.to_string()

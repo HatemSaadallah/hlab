@@ -1,8 +1,8 @@
 //! Committing a substep's work on its own once it passes its independent check, and
-//! pushing it, as `[git]` in rlab's project settings asks. A catch-up pass commits any
-//! done substep whose commit was missed (the check finished while rlab was closed, or the
-//! commit failed), so nothing depends on rlab seeing the moment a check passes. It also
-//! commits substeps a workflow revision took out, each on its own. rlab's own records
+//! pushing it, as `[git]` in Assay's project settings asks. A catch-up pass commits any
+//! done substep whose commit was missed (the check finished while Assay was closed, or the
+//! commit failed), so nothing depends on Assay seeing the moment a check passes. It also
+//! commits substeps a workflow revision took out, each on its own. Assay's own records
 //! are committed first on every pass, under the revision's name right after one was
 //! approved.
 
@@ -19,7 +19,7 @@ pub struct Request {
     pub passed: Vec<String>,
     /// Also look for done and dropped substeps whose commit was missed.
     pub catch_up: bool,
-    /// The workflow revision just approved: rlab's records are committed in its name.
+    /// The workflow revision just approved: Assay's records are committed in its name.
     pub approved_revision: Option<u32>,
 }
 
@@ -119,7 +119,7 @@ fn missed(root: &Path) -> rlab_core::Result<Missed> {
     Ok(Missed { done, dropped })
 }
 
-/// Commit rlab's records, then each planned substep's own files, then push when asked.
+/// Commit Assay's records, then each planned substep's own files, then push when asked.
 /// Each step is recorded in the decision log; what failed is returned, and a failed
 /// commit does not stop the others.
 pub fn carry_out(root: &Path, plan: &CommitPlan) -> Vec<Failure> {
@@ -137,7 +137,7 @@ pub fn carry_out(root: &Path, plan: &CommitPlan) -> Vec<Failure> {
     };
     let mut failures = Vec::new();
     if let Err(err) = commit_records(root, plan.approved_revision) {
-        failures.push(failure("rlab's records", &err));
+        failures.push(failure("Assay's records", &err));
     }
     for task in plan
         .tasks
@@ -202,7 +202,7 @@ pub fn catch_up(root: &Path) -> rlab_core::Result<Vec<String>> {
     }
 }
 
-/// Commit rlab's own records, in the name of the revision just approved if there is one.
+/// Commit Assay's own records, in the name of the revision just approved if there is one.
 fn commit_records(root: &Path, approved_revision: Option<u32>) -> rlab_core::Result<()> {
     let hash = match approved_revision {
         Some(revision) => git::commit_approved_revision(root, revision)?,
@@ -213,7 +213,7 @@ fn commit_records(root: &Path, approved_revision: Option<u32>) -> rlab_core::Res
     };
     let what = match approved_revision {
         Some(revision) => format!("Committed revision {revision} of the workflow as {hash}"),
-        None => format!("Committed rlab's workflow and settings as {hash}"),
+        None => format!("Committed Assay's workflow and settings as {hash}"),
     };
     decisions::event(root, None, &what)
 }

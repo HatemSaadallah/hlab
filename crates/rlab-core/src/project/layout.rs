@@ -1,4 +1,4 @@
-//! Canonical on-disk layout for rlab project metadata.
+//! Canonical on-disk layout for Assay project metadata.
 //!
 //! All rlab-managed metadata lives under `<root>/.rlab/`, keeping `<root>/research/`
 //! clean for the researcher's own papers, experiments, datasets, models, and notes.

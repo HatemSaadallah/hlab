@@ -50,7 +50,7 @@
     >
       {#if skills.usingDefaults}
         <p class="rounded-lg bg-info/10 px-3 py-2 text-[12.5px] leading-relaxed text-info">
-          This project has not chosen skills yet, so each role gets rlab's defaults. Saving records them.
+          This project has not chosen skills yet, so each role gets Assay's defaults. Saving records them.
         </p>
       {/if}
       <ul class="space-y-2.5">

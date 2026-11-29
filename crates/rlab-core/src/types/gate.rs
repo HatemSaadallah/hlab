@@ -24,7 +24,7 @@ pub enum Gate {
 impl Gate {
     pub const ALL: [Gate; 6] = [Gate::G0, Gate::G1, Gate::G2, Gate::G3, Gate::G4, Gate::G5];
     /// Gates a planned substep may close with. G1 needs earlier planned steps in the same
-    /// playbook, and G4 belongs to the checker step rlab adds to every substep.
+    /// playbook, and G4 belongs to the checker step Assay adds to every substep.
     pub const PLANNABLE: [Gate; 2] = [Gate::G2, Gate::G3];
 
     pub fn id(self) -> &'static str {

@@ -1,4 +1,4 @@
-//! One Slurm account's jobs: running and waiting ones (rlab's linked to the card whose run
+//! One Slurm account's jobs: running and waiting ones (Assay's linked to the card whose run
 //! they are), and recent finished ones.
 
 use rlab_core::compute::slurm::{FinishedJob, Job};
@@ -47,7 +47,7 @@ pub struct RecentJob {
     pub resources: String,
 }
 
-/// rlab names a Slurm job `<card id>-<run>`; the longest card id that fits wins.
+/// Assay names a Slurm job `<card id>-<run>`; the longest card id that fits wins.
 pub fn card_of<'a>(job_name: &str, cards: &'a [CardRef]) -> Option<&'a CardRef> {
     cards
         .iter()

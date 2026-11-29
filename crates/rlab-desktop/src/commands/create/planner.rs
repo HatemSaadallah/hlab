@@ -2,7 +2,7 @@
 //! approving or discarding its plan (§11).
 //!
 //! Approving and discarding write the project's files under its lock, which can wait
-//! seconds for another rlab process, so that part runs off the workspace thread; only
+//! seconds for another Assay process, so that part runs off the workspace thread; only
 //! the agent and selection updates around it run there.
 
 use std::path::Path;

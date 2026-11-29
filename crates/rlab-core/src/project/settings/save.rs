@@ -1,5 +1,5 @@
 //! Writing single tables of `.rlab/rlab.toml`, keeping every other line and comment.
-//! A file rlab cannot read or parse is an error: rewriting it from defaults would wipe
+//! A file Assay cannot read or parse is an error: rewriting it from defaults would wipe
 //! the researcher's settings.
 
 use std::path::Path;

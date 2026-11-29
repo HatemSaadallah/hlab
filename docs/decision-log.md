@@ -6,7 +6,7 @@ changes; distinguish confirmed requirements from assumptions.
 
 ## Confirmed product decisions
 
-- **Prompt-first planning:** a researcher gives one prompt; rlab drafts a workflow in
+- **Prompt-first planning:** a researcher gives one prompt; Assay drafts a workflow in
   planning mode. No implementation starts until the researcher reviews and explicitly
   approves the proposal. Revisions happen through the planner conversation; after approval,
   changes go through a workflow revision that the researcher reviews and approves the same
@@ -32,7 +32,7 @@ changes; distinguish confirmed requirements from assumptions.
   then it is deleted.
 - **Themes (2026-11-27):** built-in Graphite (neutral dark), Nord, Light and High contrast.
   Every theme is editable: accent, base colours, font size, UI scale, density and corner
-  radius. The researcher's display resolution is left as it is; rlab must look sharp at
+  radius. The researcher's display resolution is left as it is; Assay must look sharp at
   the current 1704×1065.
 - **Claude through the subscription (2026-11-26).** Sessions use the unmodified `claude`
   CLI in stream-json mode, signed in by the researcher. An Anthropic API key is optional,
@@ -84,7 +84,7 @@ changes; distinguish confirmed requirements from assumptions.
   `bypassPermissions`, chosen for the neuroscience project. Questions to the researcher
   still arrive (an ask rule keeps `ask_user` routed in every mode); the remote-run and
   budget approvals are dropped in this mode only.
-- **Brand and releases (2026-11-27):** the rlab logo lives in `assets/brand/`. Linux,
+- **Brand and releases (2026-11-27):** the Assay logo lives in `assets/brand/`. Linux,
   macOS (Apple silicon `.dmg`, unsigned) and Windows (installer and zip) packages are
   built by `.github/workflows/release.yml` on version tags and published as GitHub
   Releases; ordinary pushes run nothing, to save Actions minutes.
@@ -99,7 +99,7 @@ changes; distinguish confirmed requirements from assumptions.
   researcher's answers, the lead's actions and agents' own decisions with reasons.
 - **Questions pop up; interrupted work can be resumed (2026-11-27):** agents' questions
   open a dialog over the studio and a desktop notification; work cut off by closing
-  rlab is offered for resuming on the next start.
+  Assay is offered for resuming on the next start.
 - **The independent check is optional (2026-11-27):** a check can be skipped per
   substep (e.g. when the checker runs out of usage) or turned off per project; a
   skipped check is recorded as skipped, never as passed.
@@ -109,7 +109,7 @@ changes; distinguish confirmed requirements from assumptions.
   Codex is selectable as the agent backend per project (`[agents] runs_on`) or per
   substep (`[agents.substeps]`), driven via `codex app-server` with dynamic tools for
   `ask_user` and lead controls, and shown in the footer. Designs went to Figma first.
-- **Design in Figma first (2026-11-27):** new UI is drawn in the "rlab — Studio design"
+- **Design in Figma first (2026-11-27):** new UI is drawn in the "Assay — Studio design"
   Figma file (dark and light) and reviewed before it is built.
 - **Status bar and folding panels (2026-11-27):** a footer shows the backends and models
   doing the work, running the lead and checking it; clicking Work, Lead or Checker opens
@@ -152,7 +152,7 @@ changes; distinguish confirmed requirements from assumptions.
   and a **required** `depends_on` list; an empty list means it can start independently.
   Unknown fields are rejected. Validation rejects duplicate/unknown ids, uppercase ids,
   self-dependencies, cycles (the error names the cycle), outputs outside the project or
-  on rlab's own records, gates other than G2/G3, and unknown subagents
+  on Assay's own records, gates other than G2/G3, and unknown subagents
   (`rlab-core/src/project/plan/`, 2026-11-27).
 - Each saved draft has a revision (a hash of its contents). Approval names the revision
   the researcher reviewed and is refused if the planner has revised it since. Approval runs
@@ -184,10 +184,10 @@ changes; distinguish confirmed requirements from assumptions.
   unless `[agents] agy_model` is set. The lead can have its own models in
   `[agents.lead]`. Effort applies to Claude and Codex; AGY has none. The checker can use
   Codex CLI, Claude Code, AGY CLI, or a configured custom command, with an optional model
-  ID; when the model comes from `~/.codex/config.toml` the studio warns that rlab cannot
+  ID; when the model comes from `~/.codex/config.toml` the studio warns that Assay cannot
   verify the sign-in accepts it.
   Additional MCP server definitions are personal (`~/.config/rlab/agent.json`) and are
-  merged with rlab's reserved, per-session `rlab` server.
+  merged with Assay's reserved, per-session `rlab` server.
 - Custom MCP server commands run on the researcher's machine when a Claude session starts;
   inspect server definitions before saving them.
 - Attachments are selected locally and sent as local path references in planning prompts
@@ -216,7 +216,7 @@ changes; distinguish confirmed requirements from assumptions.
   decision log, and starts its agent in its own conversation with the notes. A reopened
   substep never keeps its old pass. Substeps already built on the old result are named to
   the agent and the researcher but not redone automatically.
-- **Claude session ids are saved only once Claude confirms them (2026-11-28).** rlab used
+- **Claude session ids are saved only once Claude confirms them (2026-11-28).** Assay used
   to save a new Claude session id before starting Claude; a start that ended before
   Claude wrote anything left an id for a conversation that never existed, and resuming it
   failed with "No conversation found". The id is now saved from Claude's start message,
@@ -235,7 +235,7 @@ changes; distinguish confirmed requirements from assumptions.
 - **Automatic commits hold all of a substep's work (2026-11-28).** Besides the files an
   agent writes with its tools, a substep's commit holds its declared outputs and the
   files it names in `complete_step`'s `files` (lock files, generated figures, downloads);
-  gitignored paths are skipped. rlab's own records get their own commit, and every
+  gitignored paths are skipped. Assay's own records get their own commit, and every
   minute done substeps that were never committed are committed. Failed automatic commits
   go to the decision log as well as the screen.
 - **Files written by shell commands belong to the agent that ran them (2026-11-28).**
@@ -245,7 +245,7 @@ changes; distinguish confirmed requirements from assumptions.
   running at once both get a shared file; it is committed with whichever finishes first.
 - **Remote runs keep their job id; plan-status substeps count as at work (2026-11-28).**
   Checking a remote run copied its whole remote folder back, including the `run.json`
-  uploaded before submission, which overwrote the local record's Slurm job id; rlab then
+  uploaded before submission, which overwrote the local record's Slurm job id; Assay then
   lost the job and its agent waited forever. Fetches now leave `run.json` and `job.sbatch`
   alone. Workflow substeps keep the `plan` status while their agent works, so the
   carry-on nudge and the "Waiting for run" status now apply to `plan` as well as
@@ -256,8 +256,8 @@ changes; distinguish confirmed requirements from assumptions.
   e.g. "Hatem"), this computer, Kaggle and Hugging Face. A Slurm account shows, from one
   read-only ssh call: free GPU slices by type, CPUs and memory per node on its partition,
   the queue and why jobs wait, its QoS limits against what it uses, fair-share, its jobs
-  (rlab's linked to their substep, others marked outside rlab; cancel asked twice),
-  recent jobs, the disk behind home and its rlab folder, and a file browser with log
+  (Assay's linked to their substep, others marked outside Assay; cancel asked twice),
+  recent jobs, the disk behind home and its Assay folder, and a file browser with log
   previews. Accounts on the same machine are read together and shown side by side. Kaggle
   comes from its CLI (its weekly GPU hours are only on its website, so the tab links
   there); Hugging Face from its API with the saved token passed to curl on stdin. Per-user
@@ -269,11 +269,11 @@ changes; distinguish confirmed requirements from assumptions.
   are not on the remote. A project that is not on GitHub yet offers Publish (private or
   public, through `gh repo create`) or Connect an existing repository (the researcher's
   repositories from `gh repo list`, or any URL). Changes list the researcher's work
-  apart from rlab's records, with stage, unstage and discard (asked twice); Commit
+  apart from Assay's records, with stage, unstage and discard (asked twice); Commit
   commits what is staged, or everything when nothing is. "Write the message with the
   lead" hands the commit to the project chat. The GitHub account shows who is signed in
-  through `gh`, with sign-in in the browser (rlab shows the one-time code), switch and
-  sign out; rlab never sees the token.
+  through `gh`, with sign-in in the browser (Assay shows the one-time code), switch and
+  sign out; Assay never sees the token.
 - **The top bar's status opens a list (2026-11-28).** Clicking the working, check and
   queue counts lists each agent with what it is doing; a row jumps to its substep.
 - **Questions answer on double-click (2026-11-28).** One click on an option highlights
@@ -282,8 +282,8 @@ changes; distinguish confirmed requirements from assumptions.
   it needs under `[targets.<name>.vpn]` (GlobalProtect portal, NetworkManager connection
   or a tunnel interface). It is part of the connection, not of the computer, so different
   connections can sit behind different VPNs; GlobalProtect only counts when its gateway
-  is on the portal's site. rlab checks the VPN before reading a cluster or starting a
-  run, and the Compute tab shows its state with Connect VPN and Copy command. rlab never
+  is on the portal's site. Assay checks the VPN before reading a cluster or starting a
+  run, and the Compute tab shows its state with Connect VPN and Copy command. Assay never
   stores VPN credentials. Connections can be saved for all projects or for this project
   only (`research/targets.toml`).
 - **Every Slurm option has its own field (2026-11-28).** A setting with a line break is
@@ -292,7 +292,7 @@ changes; distinguish confirmed requirements from assumptions.
   the cluster reader find no nodes).
 
 - **A stopped substep stays stopped (2026-11-29).** Stopping a substep, by the
-  researcher or the lead, puts it on hold (`.rlab/state/held.json`). rlab no longer starts
+  researcher or the lead, puts it on hold (`.rlab/state/held.json`). Assay no longer starts
   it by itself, neither as a ready substep nor for its own follow-ups (check findings), and
   it is no longer offered for resuming after a restart. Only an explicit start releases
   it: Start, Continue, a message, the lead starting or messaging it, or resuming it. Before,
@@ -316,12 +316,12 @@ changes; distinguish confirmed requirements from assumptions.
   automatic commits wait for it. Read-only git calls set `GIT_OPTIONAL_LOCKS=0`, and the
   Git tab reads git at most every two seconds unless a git action just finished.
 - **Commit all in the Git tab (2026-11-29).** With nothing staged it commits the work and
-  rlab's records but leaves out files over 20 MB, as substep commits do, and says which.
-  When only rlab's records changed, there is nothing for the researcher to commit. Status
+  Assay's records but leaves out files over 20 MB, as substep commits do, and says which.
+  When only Assay's records changed, there is nothing for the researcher to commit. Status
   is read with `-z`, limited to the project folder, so accented names, renames and
   projects inside a larger repository work.
 
-- **Automatic commits leave nothing of rlab's behind (2026-11-29).** On a real project
+- **Automatic commits leave nothing of Assay's behind (2026-11-29).** On a real project
   a substep's "Finish substep" commit left files its runs wrote untracked
   (`runs/r3/env.json`, `exit_code`, …: the run process writes them, no agent tool
   reports them), substeps a revision took out were never committed, and the workflow's
@@ -331,7 +331,7 @@ changes; distinguish confirmed requirements from assumptions.
   decision log with the files over 20 MB. Catch-up commits each abandoned substep whose
   card or trace changed on its own ("Drop substep: …"), with only its records and its
   experiment folder: files it produced elsewhere may be what its replacement is working
-  on. rlab's records now also hold the workflow's and the lead's traces, the decision
+  on. Assay's records now also hold the workflow's and the lead's traces, the decision
   log, cards and traces git tracks that were removed (a planner's
   after approval), and the card and trace of each substep still waiting to start. A
   substep counts as started once its trace shows any activity (its card stays `plan`
@@ -350,7 +350,7 @@ changes; distinguish confirmed requirements from assumptions.
   revision planner reads every substep's status, check and outputs and submits with
   `submit_revision`: the whole workflow after the change, one verdict per current
   substep (keep, redo with a change note, replace with named new substeps, remove), new
-  substeps, and additions to `AGENTS.md`/`CLAUDE.md`. rlab rejects a kept substep whose
+  substeps, and additions to `AGENTS.md`/`CLAUDE.md`. Assay rejects a kept substep whose
   work changed and works out the downstream impact itself: a started substep built on a
   redone or new one is out of date (`stale`) and reruns once that passes. While a
   change is drafted and reviewed, workflow substeps with no running agent are held
@@ -361,7 +361,7 @@ changes; distinguish confirmed requirements from assumptions.
   runs of the rerun work used. Approving runs under the project lock, off the workspace
   thread, as one transaction: the manifest gets `revision: N+1`, the old one goes to
   `.rlab/workflow-history/<id>-r<N>.json` with the change next to it (committed with
-  rlab's records), redone substeps go back to work with their note and are checked
+  Assay's records), redone substeps go back to work with their note and are checked
   again, replaced and removed ones are abandoned and kept as `retired`, new ones get
   tasks, holds are released, and every change goes to the decision log. Every run
   records the revision it started under (old records read as revision 1); run cards
@@ -380,12 +380,12 @@ changes; distinguish confirmed requirements from assumptions.
   checker nothing. using-git-worktrees, finishing-a-development-branch,
   subagent-driven-development, dispatching-parallel-agents, executing-plans,
   using-superpowers and requesting-code-review are off with a "why off" note (they fight
-  rlab's own commits, workflow and checker); writing-skills and diagnosing-superpowers are
+  Assay's own commits, workflow and checker); writing-skills and diagnosing-superpowers are
   off without one. Skills that are not installed are listed as such and not given.
   When superpowers is missing the tab offers `claude plugin install
   superpowers@claude-plugins-official` (user scope).
   - *Assumption, not confirmed:* the researcher's personal skills and the project's own
-    skills (rlab's `project-rules`) default to on for every role but the checker, because
+    skills (Assay's `project-rules`) default to on for every role but the checker, because
     Claude agents saw them before this change.
   - Each session gets its role's skills from one folder, `.rlab/state/skills/<role>/`
     (copies of the chosen skill folders in `.agents/skills/`, a `.claude-plugin/plugin.json`
@@ -399,18 +399,18 @@ changes; distinguish confirmed requirements from assumptions.
     read-only tools; the AGY checker gets `--add-dir`.
   - Limits: AGY always loads the skills in `~/.gemini/config/skills` (user-wide, cannot be
     hidden per session; the tab says so); `codex exec` has no per-run skill folder, so a
-    Codex checker runs without skills; Codex keeps its own built-in skills. rlab never
+    Codex checker runs without skills; Codex keeps its own built-in skills. Assay never
     edits `~/.claude`, `~/.codex` or `~/.gemini` for this.
 - **Automatic updates (2026-11-29; approved design).** The desktop app checks
   `latest.json` (Tauri's updater format) at startup and every 6 hours, shows "Update to
   X.Y.Z" in the top bar with the release notes, downloads in the background, and installs
   only when no agent is working (`agents.summary()` working count 0) or when the
   researcher quits; a click on Install waits for the agents too (an install replaces the
-  `rlab` CLI they call, and on Windows closes rlab), and the count is read again after
+  `rlab` CLI they call, and on Windows closes Assay), and the count is read again after
   the download. Restarting into the new version is refused while agents work.
   Settings → Updates has "Check for updates" and "Install updates automatically" (both on,
   in `~/.config/rlab/agent.json` under `updates`) and Check now. How it installs depends
-  on how rlab was installed, detected at start (`commands/updates/kind.rs`): Tauri's
+  on how Assay was installed, detected at start (`commands/updates/kind.rs`): Tauri's
   updater (`tauri-plugin-updater` 2.14, which still builds on Tauri 2.12) replaces the
   macOS app and the AppImage and runs the Windows NSIS setup program (which replaced Inno
   Setup so it can run silently; the portable zip and old Inno installs only get a link);

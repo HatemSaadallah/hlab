@@ -53,7 +53,7 @@
       return;
     }
     error = undefined;
-    // The folder already holds files: say what rlab will write and commit, then ask.
+    // The folder already holds files: say what Assay will write and commit, then ask.
     if (result.data) return askToSetUp(result.data);
     draft.text = "";
     draft.attachments = [];
@@ -79,7 +79,7 @@
     <div class="min-w-0 flex-1">
       <h1 class="text-[22px] font-semibold tracking-tight">{welcome ? "Welcome to rlab" : "Start a new project"}</h1>
       <p class="mt-1 max-w-xl text-[13.5px] leading-relaxed text-muted">
-        A project is a folder where agents plan, run and check your research. rlab keeps its records in a <code class="font-mono text-[12.5px] text-text">research/</code> folder inside it.
+        A project is a folder where agents plan, run and check your research. Assay keeps its records in a <code class="font-mono text-[12.5px] text-text">research/</code> folder inside it.
       </p>
     </div>
     {#if !welcome}

@@ -53,7 +53,7 @@
   {#if offerInstall}
     <div class="mx-5 mb-4 space-y-3 rounded-lg border border-line bg-surface-2/60 px-4 py-3.5">
       <p class="text-[12.5px] leading-relaxed text-muted">
-        Superpowers is not installed on this computer. It gives rlab's default skills: test-driven development and
+        Superpowers is not installed on this computer. It gives Assay's default skills: test-driven development and
         debugging for substep agents, brainstorming and plan writing for the planner. Installing adds it to your
         Claude Code for all projects; the defaults then apply here.
       </p>

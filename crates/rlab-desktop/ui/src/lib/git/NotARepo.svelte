@@ -17,7 +17,7 @@
   <EmptyState
     icon={FolderGit2}
     title="This project is not in a git repository yet"
-    detail="Git keeps every version of your work, so you can see what changed and go back. Once it is on, rlab commits each substep as it passes its check."
+    detail="Git keeps every version of your work, so you can see what changed and go back. Once it is on, Assay commits each substep as it passes its check."
   >
     <Button variant="primary" class="mt-2" busy={gitUi.pending === "init"} onclick={start}>Start tracking it with git</Button>
   </EmptyState>

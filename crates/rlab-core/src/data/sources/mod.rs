@@ -2,7 +2,7 @@
 //! provenance record (`research/data.toml`) of exactly what was pulled.
 //!
 //! Downloads use the official tools through `uvx` (`hf` from `huggingface_hub`, and
-//! `kaggle`), so their own sign-in (`hf auth login`, `~/.kaggle`) applies and rlab
+//! `kaggle`), so their own sign-in (`hf auth login`, `~/.kaggle`) applies and Assay
 //! never handles the tokens.
 
 use std::path::{Path, PathBuf};

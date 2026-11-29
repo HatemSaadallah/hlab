@@ -209,11 +209,11 @@ impl LiveSession {
             // backend accepts a message mid-turn); the researcher sees that it was sent.
             self.send_automatic(
                 &hint,
-                &format!("Loop detected. rlab told the agent: {hint}"),
+                &format!("Loop detected. Assay told the agent: {hint}"),
             );
         }
         if tool_name == COMPLETE_TOOL && !is_error {
-            // The substep moved on, so rlab's nudges start counting again.
+            // The substep moved on, so Assay's nudges start counting again.
             self.nudges = 0;
         }
         tool_name == COMPLETE_TOOL || tool_name == BLOCKED_TOOL || tool_name == PROPOSE_TOOL
@@ -264,7 +264,7 @@ impl LiveSession {
     }
 
     fn permission(&mut self, request: PermissionRequest) {
-        // Completing a step is checked by rlab itself, and blocking only stops work, so
+        // Completing a step is checked by Assay itself, and blocking only stops work, so
         // neither needs the researcher's approval.
         if (request.tool_name == COMPLETE_TOOL
             || request.tool_name == BLOCKED_TOOL
@@ -387,7 +387,7 @@ impl LiveSession {
     }
 
     /// Credit to this agent the files git sees changed since its shell command started:
-    /// `cat > file`, a script's output or `uv add` never reach rlab as tool results.
+    /// `cat > file`, a script's output or `uv add` never reach Assay as tool results.
     fn record_shell_changes(
         &mut self,
         started_ms: u64,

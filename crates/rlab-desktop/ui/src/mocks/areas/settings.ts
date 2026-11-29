@@ -34,7 +34,7 @@ const state = {
 function renderConfig() {
   const agent = state.agent;
   state.config = [
-    "# Project settings for rlab. Comments are kept when rlab saves.",
+    "# Project settings for rlab. Comments are kept when Assay saves.",
     "[project]",
     `name = "${state.name}"`,
     "",
@@ -62,7 +62,7 @@ function view(): SettingsView {
   const noProject = scenario().noProject;
   const locked = scenario().locked ? "Cannot read the agent settings: .rlab/rlab.toml: TOML parse error at line 5, column 9" : null;
   const personalProblem = scenario().brokenPersonal
-    ? "Cannot read your personal settings in /home/researcher/.config/rlab/agent.json: EOF while parsing an object at line 3 column 0. Fix or remove the file; rlab does not save over it."
+    ? "Cannot read your personal settings in /home/researcher/.config/rlab/agent.json: EOF while parsing an object at line 3 column 0. Fix or remove the file; Assay does not save over it."
     : null;
   return {
     project: noProject ? null : { root, name: state.name, folderName: "neuroscience-project", config: { path: `${root}/.rlab/rlab.toml`, text: state.config, exists: true } },

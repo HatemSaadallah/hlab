@@ -197,7 +197,7 @@ pub fn commit_shared_config(root: &Path, message: &str) -> Result<Option<String>
 }
 
 /// Stage everything in the project folder and commit: for the first commit of a project
-/// rlab just created. Files outside it, in an enclosing repository, are left alone.
+/// Assay just created. Files outside it, in an enclosing repository, are left alone.
 pub fn commit_everything(root: &Path, message: &str) -> Result<String> {
     git(root, &["add", "-A", "--", "."])?;
     commit(root, message)

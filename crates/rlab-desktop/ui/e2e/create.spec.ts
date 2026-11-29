@@ -53,7 +53,7 @@ test.describe("new project", () => {
     expect(await callsTo(page, "create_project")).toHaveLength(1);
   });
 
-  test("a folder that already holds files is set up only after confirming what rlab writes", async ({ page }) => {
+  test("a folder that already holds files is set up only after confirming what Assay writes", async ({ page }) => {
     await page.goto("/?create=none");
     await page.getByPlaceholder("Project folder path").fill("/home/researcher/code/lpl-scripts");
     await page.getByRole("button", { name: "Create project" }).click();
@@ -232,7 +232,7 @@ test.describe("menus and the command palette", () => {
     await expect(page.getByText("Resumed 2 agents. 1 more waits because Codex is at the usage limit.")).toBeVisible();
     await page.keyboard.press("Control+k");
     await page.getByRole("option", { name: /About rlab/ }).click();
-    await expect(page.getByText("rlab 0.2.0: a studio for running coding agents on AI research.")).toBeVisible();
+    await expect(page.getByText("Assay 0.2.0: a studio for running coding agents on AI research.")).toBeVisible();
     await snap(page, "toasts");
   });
 
@@ -250,7 +250,7 @@ test.describe("resume banner", () => {
   test("names what was cut off and resumes one agent or all of them", async ({ page }) => {
     await page.goto("/?create=interrupted");
     const banner = page.getByRole("region", { name: "Interrupted agents" });
-    await expect(banner).toContainText("3 agents were working when rlab closed.");
+    await expect(banner).toContainText("3 agents were working when Assay closed.");
     await banner.getByRole("button", { name: "Choose…" }).click();
     await expect(banner.getByRole("listitem")).toHaveCount(3);
     await snap(page, "resume-banner");

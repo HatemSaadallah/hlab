@@ -112,7 +112,7 @@ fn propose_revision(root: &std::path::Path, request: &str) -> Value {
             ),
             false,
         ),
-        Err(err) => tool_text(&format!("rlab could not start the change: {err}"), true),
+        Err(err) => tool_text(&format!("Assay could not start the change: {err}"), true),
     }
 }
 
@@ -126,7 +126,7 @@ fn text_or_error(result: rlab_core::Result<String>) -> Value {
 fn studio_result(result: &str) -> Value {
     if result.is_empty() {
         return tool_text(
-            "The studio did not carry this out; it only works inside rlab studio.",
+            "The studio did not carry this out; it only works inside Assay studio.",
             true,
         );
     }

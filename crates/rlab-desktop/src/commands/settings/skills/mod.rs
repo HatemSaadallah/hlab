@@ -14,7 +14,7 @@ use tauri::State;
 use crate::engine::Engine;
 pub use view::{SkillsForm, SkillsView, skills_view};
 
-/// Save the form as the project's choice. A saved choice rlab cannot read is refused
+/// Save the form as the project's choice. A saved choice Assay cannot read is refused
 /// and left as it is, like a config file it cannot parse.
 pub fn save_skills(root: &Path, homes: &SkillHomes, form: &SkillsForm) -> Result<String, String> {
     if let Err(error) = skills::load_saved(root) {

@@ -2,7 +2,7 @@
   // Area: feed. A question from any agent pops up over the window, whichever card is
   // selected: the question, its options and a free answer. Later (or Escape) keeps it
   // waiting in its agent's conversation. Each new question also gets a desktop
-  // notification, in case rlab is not in front.
+  // notification, in case Assay is not in front.
   import { untrack } from "svelte";
   import { Dialog } from "bits-ui";
   import { MessageCircleQuestion } from "@lucide/svelte";

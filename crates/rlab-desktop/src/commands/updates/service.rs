@@ -106,7 +106,7 @@ impl Updates {
 }
 
 /// The public key in `tauri.conf.json` (`plugins.updater.pubkey`): one copy for Tauri's
-/// updater and for rlab's own checks.
+/// updater and for Assay's own checks.
 fn release_key(app: &AppHandle) -> String {
     let plugins = &app.config().plugins.0;
     let key = plugins
@@ -179,12 +179,12 @@ async fn fetch_manifest() -> Result<String, String> {
         .user_agent(concat!("rlab/", env!("CARGO_PKG_VERSION")))
         .timeout(FETCH_TIMEOUT)
         .build()
-        .map_err(|err| format!("rlab could not start an update check: {err}"))?;
+        .map_err(|err| format!("Assay could not start an update check: {err}"))?;
     let response = client
         .get(MANIFEST_URL)
         .send()
         .await
-        .map_err(|err| format!("rlab could not reach the update server: {err}"))?;
+        .map_err(|err| format!("Assay could not reach the update server: {err}"))?;
     let status = response.status();
     if status == reqwest::StatusCode::NOT_FOUND {
         return Err("No update information was found (the server answered “not found”). Releases of a private repository cannot be checked.".into());
@@ -255,13 +255,13 @@ pub fn tauri_update(
         .target(key)
         .endpoints(vec![endpoint])
         .and_then(|builder| builder.build())
-        .map_err(|err| format!("rlab's updater could not start: {err}"))?;
+        .map_err(|err| format!("Assay's updater could not start: {err}"))?;
     let manifest: serde_json::Value =
         serde_json::from_str(&release.manifest_json).map_err(|err| err.to_string())?;
     updater
         .restore_update(manifest)
         .map_err(|err| format!("The update could not be prepared: {err}"))?
-        .ok_or_else(|| format!("rlab {} is not newer than this version.", release.version))
+        .ok_or_else(|| format!("Assay {} is not newer than this version.", release.version))
 }
 
 /// Download progress into the state, with the screens told at most twice a second.
@@ -302,8 +302,8 @@ pub fn tell_installed(app: &AppHandle, version: &str) {
     let shown = app
         .notification()
         .builder()
-        .title(format!("rlab {version} is installed"))
-        .body("Restart rlab to use it. Nothing changes until then.")
+        .title(format!("Assay {version} is installed"))
+        .body("Restart Assay to use it. Nothing changes until then.")
         .show();
     if let Err(err) = shown {
         eprintln!("rlab: could not say the update is installed: {err}");
@@ -320,7 +320,7 @@ pub fn go_ahead(decision: Decision, delivery: Delivery, automatic: bool) -> Resu
         Decision::AskFirst => Err("Installing asks for your password; click Install when you are ready.".into()),
         Decision::LeaveToResearcher => Err("Automatic installs are off.".into()),
         Decision::OpenPage if delivery == Delivery::DownloadPage => {
-            Err("This copy of rlab cannot update itself; download the new version from the release page.".into())
+            Err("This copy of Assay cannot update itself; download the new version from the release page.".into())
         }
         Decision::OpenPage => Err("Nothing to install.".into()),
     }

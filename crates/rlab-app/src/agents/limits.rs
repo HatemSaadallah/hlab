@@ -1,5 +1,5 @@
 //! Remembering usage limits per backend. A session that hits its backend's limit marks
-//! only itself; once it ended, or rlab restarted, rlab forgot the limit and moved agents
+//! only itself; once it ended, or Assay restarted, Assay forgot the limit and moved agents
 //! onto a backend that was still out of quota (seen with AGY on 2026-11-28). The limit is
 //! now kept in `.rlab/state/backends.json` until the backend resets.
 

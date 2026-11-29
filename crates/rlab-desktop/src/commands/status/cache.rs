@@ -6,7 +6,7 @@
 //! cache, in case they land within the file system's timestamp resolution.
 //!
 //! The checker's and AGY's default models come from those tools' own config files,
-//! which change rarely and outside rlab, so they are simply read again after a while.
+//! which change rarely and outside Assay, so they are simply read again after a while.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

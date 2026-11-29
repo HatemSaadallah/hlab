@@ -173,7 +173,7 @@ fn open_in_editor(file: &Path, editor: OpenWith) -> Result<(), String> {
 
 fn remember(opener: FileOpener) -> Result<(), String> {
     let path =
-        settings::prefs_path().ok_or("rlab cannot find your home folder to save settings in.")?;
+        settings::prefs_path().ok_or("Assay cannot find your home folder to save settings in.")?;
     let mut prefs = crate::commands::settings::prefs::read_from(&path)?;
     if prefs.file_opener == opener {
         return Ok(());

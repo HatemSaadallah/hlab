@@ -85,7 +85,7 @@ function question(folder: string): SetupQuestion {
   return {
     folder,
     title: `Set up a research project in “${folder.split("/").pop()}”?`,
-    detail: `rlab adds research/, .rlab/, src/, tests/, pyproject.toml and .gitignore to ${folder}, and leaves the files already there as they are. It then makes the folder a git repository and commits the 14 files already there (apart from data/, models/, artifacts/ and .venv/), with the new project files, as the first commit.`,
+    detail: `Assay adds research/, .rlab/, src/, tests/, pyproject.toml and .gitignore to ${folder}, and leaves the files already there as they are. It then makes the folder a git repository and commits the 14 files already there (apart from data/, models/, artifacts/ and .venv/), with the new project files, as the first commit.`,
   };
 }
 
@@ -215,7 +215,7 @@ export const handlers: Record<string, Handler> = {
     status.workflowRunning = false;
     return done();
   },
-  about_rlab: () => "rlab 0.2.0: a studio for running coding agents on AI research.",
+  about_rlab: () => "Assay 0.2.0: a studio for running coding agents on AI research.",
   quit_app: () => {
     record("quit_app", {});
     return null;

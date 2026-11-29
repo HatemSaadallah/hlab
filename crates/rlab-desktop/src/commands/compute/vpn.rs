@@ -95,14 +95,14 @@ fn known(
             VpnStatus::Elsewhere,
             format!("{client} is connected to {gateway}, not this connection's VPN"),
             Some(format!(
-                "rlab will not reach {name} until its own VPN is connected. {how}"
+                "Assay will not reach {name} until its own VPN is connected. {how}"
             )),
         ),
         VpnState::Disconnected => (
             VpnStatus::Disconnected,
             format!("Needs its {client} VPN, which is not connected"),
             Some(format!(
-                "rlab waits for the VPN instead of letting ssh to {name} time out. {how}"
+                "Assay waits for the VPN instead of letting ssh to {name} time out. {how}"
             )),
         ),
     }

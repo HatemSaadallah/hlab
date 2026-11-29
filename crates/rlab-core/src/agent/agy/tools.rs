@@ -3,7 +3,7 @@
 //! `agy` 1.5 sends, on every `tool_call`, `tool_call_update` and permission request,
 //! the ACP fields `toolCallId`, `title` ("Run <tool>"), `kind` and `rawInput`, plus a
 //! non-standard `name` holding the tool's own name (`mcp_rlab_complete_step`,
-//! `run_command`, ...). rlab keys on `name` and falls back to the title.
+//! `run_command`, ...). Assay keys on `name` and falls back to the title.
 
 use serde_json::{Value, json};
 
@@ -11,7 +11,7 @@ use super::protocol::RLAB_SERVER;
 use crate::agent::protocol::{AgentEvent, PermissionRequest};
 use crate::agent::tools::prefixed_name;
 
-/// ACP permission option kinds rlab answers with. `allow_always` / `reject_always`
+/// ACP permission option kinds Assay answers with. `allow_always` / `reject_always`
 /// would change the agent's saved rules, so they are never chosen.
 const ALLOW_ONCE: &str = "allow_once";
 const REJECT_ONCE: &str = "reject_once";
@@ -25,7 +25,7 @@ pub fn tool_name(tool_call: &Value) -> &str {
     title.strip_prefix("Run ").unwrap_or(title)
 }
 
-/// The bare rlab tool name, when `raw_name` is one of rlab's own MCP tools.
+/// The bare Assay tool name, when `raw_name` is one of Assay's own MCP tools.
 pub fn rlab_tool(raw_name: &str) -> Option<&str> {
     raw_name
         .strip_prefix("mcp_")?

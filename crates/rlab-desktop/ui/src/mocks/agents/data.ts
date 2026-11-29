@@ -96,14 +96,14 @@ export function initialFeeds(): Record<string, SubstepFeed> {
       composerHint: "It answers without changing its files. To change the work, reopen it.",
     }),
     "r0012-layer-probe-analysis": feed("r0012-layer-probe-analysis", "Layer-wise linear probe analysis", {
-      status: status("stopped-early", "Stopped before finishing its step", "It ended its turn without finishing, even after rlab asked it to carry on. Read its last message and tell it what to do."),
+      status: status("stopped-early", "Stopped before finishing its step", "It ended its turn without finishing, even after Assay asked it to carry on. Read its last message and tell it what to do."),
       canContinue: true,
       toggle: "stop",
       hasSession: true,
       entries: [
         { kind: "agent", text: "I trained probes on layers 1–4. Layer 3 reaches 71.2% but I'm unsure whether to freeze the encoder." },
-        { kind: "notice", text: "Its turn ended before the substep was finished; rlab asked it to carry on.", error: false },
-        { kind: "notice", text: "Its turn ended before the substep was finished; rlab asked it to carry on.", error: false },
+        { kind: "notice", text: "Its turn ended before the substep was finished; Assay asked it to carry on.", error: false },
+        { kind: "notice", text: "Its turn ended before the substep was finished; Assay asked it to carry on.", error: false },
       ],
     }),
     "r0013-ablate-decorrelation": feed("r0013-ablate-decorrelation", "Ablate the decorrelation term", {

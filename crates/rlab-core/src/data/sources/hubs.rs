@@ -1,4 +1,4 @@
-//! The hubs rlab pulls from. Each [`HubClient`] searches its catalogue and downloads
+//! The hubs Assay pulls from. Each [`HubClient`] searches its catalogue and downloads
 //! with its own official tool, returning where the files came from.
 
 use std::path::{Path, PathBuf};

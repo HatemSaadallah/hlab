@@ -29,26 +29,26 @@ pub fn handle_message(message: &Value, state: &mut AgyState) -> Vec<AgentEvent> 
     }
 }
 
-/// Requests rlab does not implement get "method not found" at once, so AGY never
+/// Requests Assay does not implement get "method not found" at once, so AGY never
 /// waits on an answer that would not come.
 fn unsupported(method: &str, id: &Value, state: &mut AgyState) -> Vec<AgentEvent> {
     let line = protocol::error_reply(
         id,
         METHOD_NOT_FOUND,
-        &format!("rlab does not handle {method}"),
+        &format!("Assay does not handle {method}"),
     );
     if let Err(err) = state.write_line(&line) {
         return state.write_failed(&format!("the reply to {method}"), &err);
     }
     vec![AgentEvent::Notice {
-        text: format!("AGY asked for `{method}`, which rlab does not support; it was refused."),
+        text: format!("AGY asked for `{method}`, which Assay does not support; it was refused."),
         error: false,
     }]
 }
 
 fn permission(id: &Value, params: &Value, state: &mut AgyState) -> Vec<AgentEvent> {
     let ask = tools::parse_permission_request(String::new(), params);
-    // rlab's own tools never need the researcher here: the studio tools among them
+    // Assay's own tools never need the researcher here: the studio tools among them
     // reach the studio through the bridge instead.
     if tools::rlab_tool(&ask.raw_name).is_some() {
         return auto_allow(id, &ask, state);
@@ -78,7 +78,7 @@ fn auto_allow(id: &Value, ask: &PermissionAsk, state: &mut AgyState) -> Vec<Agen
             protocol::permission_cancelled(id),
             Some(AgentEvent::Notice {
                 text: format!(
-                    "AGY offered no allow-once option for `{}`, so rlab cancelled the call.",
+                    "AGY offered no allow-once option for `{}`, so Assay cancelled the call.",
                     ask.raw_name
                 ),
                 error: true,
@@ -98,7 +98,7 @@ fn question(id: &Value, params: &Value, state: &mut AgyState) -> Vec<AgentEvent>
             return state.write_failed("the reply to a form", &err);
         }
         return vec![AgentEvent::Notice {
-            text: "AGY asked for a form rlab cannot show; it was declined.".to_string(),
+            text: "AGY asked for a form Assay cannot show; it was declined.".to_string(),
             error: true,
         }];
     };

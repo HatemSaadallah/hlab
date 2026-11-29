@@ -1,5 +1,5 @@
 //! Tool calls said by what they did: "Decision: …", "Ran a command", "Read budget.md".
-//! rlab's own tools appear as the happening they record; the estimate tool is left out
+//! Assay's own tools appear as the happening they record; the estimate tool is left out
 //! because its Estimate event says the same.
 
 use rlab_app::agents::live::{ASK_TOOL, BLOCKED_TOOL, COMPLETE_TOOL, PROPOSE_TOOL};
@@ -8,7 +8,7 @@ use rlab_core::project::trace::{TraceEvent, TraceKind};
 use super::events::{Class, Context, EventFact, EventKind, EventTone, Item, Lookahead};
 use super::text::{file_name, plain, step_phrase, tool_words, truncate, without_tool_prefixes};
 
-// rlab-app keeps these two private (agents/summaries.rs); the names are rlab's MCP API.
+// rlab-app keeps these two private (agents/summaries.rs); the names are Assay's MCP API.
 const ETA_TOOL: &str = "mcp__rlab__update_eta";
 const DECISION_TOOL: &str = "mcp__rlab__record_decision";
 
@@ -140,7 +140,7 @@ fn file_read(summary: &str, context: &Context) -> Item {
     item
 }
 
-/// Left out when rlab recorded the file the call wrote (that event has its hash).
+/// Left out when Assay recorded the file the call wrote (that event has its hash).
 fn file_written(
     step: &str,
     tool: &str,
@@ -183,7 +183,7 @@ fn other(tool: &str, summary: &str) -> Item {
         "TodoWrite" => quiet("Updated its to-do list".into()),
         "Skill" => {
             let skill = json_field(summary, "skill").unwrap_or_else(|| summary.to_string());
-            // Skills rlab gives a session come from its own plugin, as `rlab:<skill>`.
+            // Skills Assay gives a session come from its own plugin, as `rlab:<skill>`.
             let name = skill.rsplit(':').next().unwrap_or(&skill);
             quiet(format!("Used the {name} skill"))
         }

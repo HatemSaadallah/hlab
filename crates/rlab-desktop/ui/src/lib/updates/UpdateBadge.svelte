@@ -48,7 +48,7 @@
           <UpdateDetails {view} />
         {:else if view.justUpdated}
           <div class="space-y-3">
-            <p class="flex items-center gap-2 text-[13.5px] font-semibold"><CircleCheck size={15} class="text-success" />rlab was updated to {view.justUpdated}</p>
+            <p class="flex items-center gap-2 text-[13.5px] font-semibold"><CircleCheck size={15} class="text-success" />Assay was updated to {view.justUpdated}</p>
             <p class="text-[12.5px] text-muted">Your projects, agents and settings are as you left them.</p>
             <Button size="sm" variant="secondary" onclick={dismiss}>Dismiss</Button>
             {#if error}<p class="text-[12px] text-danger" role="alert">{error}</p>{/if}

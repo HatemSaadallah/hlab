@@ -40,7 +40,7 @@
 {#if release}
   <div class="space-y-3">
     <div class="flex items-baseline gap-2">
-      <h4 class="text-[14px] font-semibold tracking-tight">rlab {release.version}</h4>
+      <h4 class="text-[14px] font-semibold tracking-tight">Assay {release.version}</h4>
       {#if release.publishedAt != null}
         <span class="text-[12px] text-muted" title={exact(release.publishedAt)}>published {ago(release.publishedAt, clock.now)}</span>
       {/if}

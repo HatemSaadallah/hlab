@@ -12,7 +12,7 @@
 //! ---
 //! ```
 //!
-//! rlab recomputes every claim from the run's `metrics.jsonl`. A paper note may link its
+//! Assay recomputes every claim from the run's `metrics.jsonl`. A paper note may link its
 //! numbers to ours with `ours: <card>#<claim>`; the link must resolve.
 
 use std::path::Path;

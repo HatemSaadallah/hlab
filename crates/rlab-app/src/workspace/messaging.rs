@@ -46,7 +46,7 @@ pub fn substep_note(status: Status) -> Option<&'static str> {
     }
 }
 
-/// The researcher's message as the chat shows it: without the note rlab added for the agent.
+/// The researcher's message as the chat shows it: without the note Assay added for the agent.
 pub fn shown_text(text: &str) -> &str {
     [SETTLED_NOTE, CHECKING_NOTE]
         .into_iter()

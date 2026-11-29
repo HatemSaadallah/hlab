@@ -115,7 +115,7 @@ impl Playbook {
         Playbook::bundled(id)
     }
 
-    /// Save a playbook rlab generated (for a planner or a workflow substep). Generated
+    /// Save a playbook Assay generated (for a planner or a workflow substep). Generated
     /// playbooks live apart from the researcher's own overrides, and are committed.
     pub fn save_generated(&self, research_dir: &Path) -> Result<()> {
         let problems = self.problems();

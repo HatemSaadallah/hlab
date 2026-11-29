@@ -27,7 +27,7 @@ pub enum SubstepStatus {
     Paused,
     /// Its agent ended its turn and waits for these runs.
     WaitingForRuns(Vec<String>),
-    /// Its agent ended its turn without finishing, even after rlab asked it to carry on.
+    /// Its agent ended its turn without finishing, even after Assay asked it to carry on.
     StoppedEarly,
 }
 

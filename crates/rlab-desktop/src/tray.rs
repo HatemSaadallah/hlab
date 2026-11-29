@@ -1,8 +1,8 @@
-//! The tray icon (Show rlab, Quit), what the window's close button does, and a second
-//! launch. With a tray, closing hides the window there and rlab keeps its agents running
+//! The tray icon (Show Assay, Quit), what the window's close button does, and a second
+//! launch. With a tray, closing hides the window there and Assay keeps its agents running
 //! (saying so the first time); without one, closing quits, because a hidden window would
-//! have no way back. Launching rlab again shows this window instead of starting a second
-//! rlab whose workspace would run the same project's agents and checks a second time.
+//! have no way back. Launching Assay again shows this window instead of starting a second
+//! Assay whose workspace would run the same project's agents and checks a second time.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::engine::Engine;
 
-/// The rlab logo as raw 32×32 RGBA, rendered by `scripts/render-icons.sh`.
+/// The Assay logo as raw 32×32 RGBA, rendered by `scripts/render-icons.sh`.
 const ICON_RGBA: &[u8] = include_bytes!("../../../assets/brand/rlab-32.rgba");
 const ICON_SIZE: u32 = 32;
 const SHOW: &str = "show-rlab";
@@ -25,7 +25,7 @@ const MAIN_WINDOW: &str = "main";
 
 /// Whether a tray icon is showing, so closing the window should hide it there.
 static IN_TRAY: AtomicBool = AtomicBool::new(false);
-/// Whether the researcher was told that closing left rlab running in the tray.
+/// Whether the researcher was told that closing left Assay running in the tray.
 static TOLD_HIDDEN: AtomicBool = AtomicBool::new(false);
 
 /// Add the tray icon when the desktop shows one.
@@ -102,7 +102,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             .app_handle()
             .notification()
             .builder()
-            .title("rlab is still running")
+            .title("Assay is still running")
             .body("Its agents keep working. Open it from the tray icon, or choose Quit there to stop.")
             .show();
         if let Err(err) = told {
@@ -111,7 +111,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     }
 }
 
-/// rlab was launched again: show this window, and open the folder the launch names when
+/// Assay was launched again: show this window, and open the folder the launch names when
 /// it is another project.
 pub fn second_launch<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>, cwd: String) {
     show_window(app);

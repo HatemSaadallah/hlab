@@ -14,7 +14,7 @@ use super::{
 
 impl Agents {
     /// Model, permissions and billing for a new session, on the backend the card is
-    /// configured for (or the fallback for it). A settings file rlab cannot read stops
+    /// configured for (or the fallback for it). A settings file Assay cannot read stops
     /// the start: falling back to the defaults would silently ignore the researcher's
     /// choices (e.g. the permission mode).
     pub(super) fn session_choice(
@@ -183,7 +183,7 @@ impl Agents {
             }
             let prompt = FirstPrompt::Automatic {
                 message: RESUME_AFTER_LIMIT.to_string(),
-                shown: "The usage limit has reset; rlab resumed this task.".to_string(),
+                shown: "The usage limit has reset; Assay resumed this task.".to_string(),
             };
             self.first_prompts.insert(card_id.clone(), prompt);
             error = self.request_start(ctx, &card_id).or(error);
@@ -210,10 +210,10 @@ fn deliver_first_prompt(
         }
         Some(prompt) => deliver_prompt(live, Some(prompt)),
         None if handed_off => {}
-        None if !live.config.resume => live.send_automatic(KICKOFF, "rlab started this task."),
+        None if !live.config.resume => live.send_automatic(KICKOFF, "Assay started this task."),
         None if matches!(card.meta.status, Status::Plan | Status::Implement) && !planner => {
             let text = resume_prompt_for(root, card);
-            live.send_automatic(&text, "rlab resumed this task.");
+            live.send_automatic(&text, "Assay resumed this task.");
         }
         None => {}
     }

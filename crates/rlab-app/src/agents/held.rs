@@ -1,6 +1,6 @@
-//! Substeps stopped on purpose, by the researcher or the lead. rlab starts ready workflow
+//! Substeps stopped on purpose, by the researcher or the lead. Assay starts ready workflow
 //! substeps by itself; without this record a stopped substep was started again the next
-//! time rlab opened, because nothing said it had been stopped. The record is
+//! time Assay opened, because nothing said it had been stopped. The record is
 //! `.rlab/state/held.json` (not committed). Only an explicit start (Start, a message, the
 //! lead starting or messaging it, resuming it) releases a substep.
 //!

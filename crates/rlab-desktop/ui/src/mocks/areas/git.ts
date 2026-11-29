@@ -1,6 +1,6 @@
 // A fake repository for the Git tab. `?git=<scenario>` picks the starting point:
 // connected (default), unpublished, not-a-repo, signed-out, no-cli, clean, records-only
-// (only rlab's records changed) or staged-new (a staged new file and a staged rename).
+// (only Assay's records changed) or staged-new (a staged new file and a staged rename).
 // Network actions take a moment and show as busy, like the real ones.
 import type {
   AccountNotice,
@@ -110,7 +110,7 @@ function scope(): CommitScope {
 function commitNote(): string | null {
   const kind = scope().kind;
   if (kind !== "only-records") return null;
-  return autoCommit ? "Only rlab's records changed; rlab commits them as substeps finish." : "Only rlab's records changed. Stage them below to commit them yourself.";
+  return autoCommit ? "Only Assay's records changed; Assay commits them as substeps finish." : "Only Assay's records changed. Stage them below to commit them yourself.";
 }
 
 function syncNote(): string | null {
@@ -163,7 +163,7 @@ const LABELS: Partial<Record<GitAction, string>> = {
 
 /** Like the Rust side: one action at a time, announced while it runs. */
 async function network<T>(action: GitAction, work: () => T): Promise<T> {
-  if (busy) throw `Wait a moment: rlab is still ${busy.label.replace("…", "").toLowerCase()}.`;
+  if (busy) throw `Wait a moment: Assay is still ${busy.label.replace("…", "").toLowerCase()}.`;
   busy = { action, label: LABELS[action] ?? "Working…" };
   changed();
   await wait(NETWORK_MS);
@@ -185,7 +185,7 @@ function commit(message: string): string {
   if (!message.trim()) throw "Write a commit message first.";
   if (changes.length === 0) throw "There is nothing to commit.";
   const staged = changes.some((row) => row.staged);
-  if (!staged && changes.every((row) => isRecord(row.path))) throw "Only rlab's records changed; rlab commits them as substeps finish.";
+  if (!staged && changes.every((row) => isRecord(row.path))) throw "Only Assay's records changed; Assay commits them as substeps finish.";
   // Like the Rust side, the commit's decision-log entry is left as a change of its own.
   changes = staged ? changes.filter((row) => !row.staged) : [change("research/decision-log.md", "modified")];
   const hash = "e41c2a9";

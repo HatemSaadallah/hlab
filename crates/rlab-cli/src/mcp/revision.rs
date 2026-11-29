@@ -1,5 +1,5 @@
 //! `submit_revision`: how a revision planner hands in its change to the approved
-//! workflow. rlab checks it against the workflow and saves it for the researcher's review.
+//! workflow. Assay checks it against the workflow and saves it for the researcher's review.
 
 use rlab_core::project::plan::revision::{self, RevisionProposal};
 use rlab_core::types::Verdict;
@@ -14,7 +14,7 @@ const DESCRIPTION: &str = "Submit or revise your proposed change to the approved
 Give the whole workflow after the change (kept and redone substeps keep their ids), exactly \
 one verdict for every substep the approved workflow has (keep, redo with a change note, \
 replace with the new substeps that replace it, or remove), and any additions to the \
-project's AGENTS.md or CLAUDE.md. rlab works out which later substeps go out of date. It \
+project's AGENTS.md or CLAUDE.md. Assay works out which later substeps go out of date. It \
 saves the change as a draft; nothing changes until the researcher approves it in the studio.";
 
 pub fn submit_revision_tool_definition() -> Value {
@@ -75,6 +75,6 @@ pub fn submit_revision(context: &Context, params: &Value) -> Value {
             "The change is saved for review. Stop here: the researcher will ask for changes or approve it in the studio.",
             false,
         ),
-        Err(err) => tool_text(&format!("rlab could not save the change: {err}"), true),
+        Err(err) => tool_text(&format!("Assay could not save the change: {err}"), true),
     }
 }

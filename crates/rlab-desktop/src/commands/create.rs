@@ -2,7 +2,7 @@
 //! (docs/ui-inventory.md §10, §11, §25, §26, §29, §30).
 //!
 //! [`create_status`] is the one view model the area's always-visible parts read: whether
-//! there is a project to plan in, what was cut off when rlab closed, and what the menus
+//! there is a project to plan in, what was cut off when Assay closed, and what the menus
 //! may offer.
 
 pub mod bulk;
@@ -53,7 +53,7 @@ pub struct CreateStatus {
     pub workflow_revision: Option<u32>,
     /// Agents "Stop all agents" would stop: running, or waiting for a session slot.
     pub active_agents: u32,
-    /// Agents that were working when rlab last closed.
+    /// Agents that were working when Assay last closed.
     pub interrupted: Vec<InterruptedAgent>,
 }
 
@@ -159,14 +159,14 @@ fn agent_title(workspace: &Workspace, card: &str) -> String {
 }
 
 /// Run `work` on a blocking thread: writes that take the project lock (which can wait
-/// seconds for another rlab process), git, or walking a folder. None of it may hold up
+/// seconds for another Assay process), git, or walking a folder. None of it may hold up
 /// the workspace thread.
 async fn off_engine<R: Send + 'static>(
     work: impl FnOnce() -> Result<R, String> + Send + 'static,
 ) -> Result<R, String> {
     tauri::async_runtime::spawn_blocking(work)
         .await
-        .map_err(|err| format!("rlab could not finish that: {err}"))?
+        .map_err(|err| format!("Assay could not finish that: {err}"))?
 }
 
 /// An rlab-core error ("the plan changed after you reviewed it; …") as a sentence for

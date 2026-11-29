@@ -1,4 +1,4 @@
-//! Requests Codex sends rlab (dynamic tool calls, approvals, questions) as studio
+//! Requests Codex sends Assay (dynamic tool calls, approvals, questions) as studio
 //! events, and the JSON-RPC replies once the researcher has answered.
 
 use serde_json::{Value, json};
@@ -172,7 +172,7 @@ fn unsupported_error_response(rpc_id: &Value, method: &str) -> String {
     json!({
         "jsonrpc": "2.0",
         "id": rpc_id,
-        "error": { "code": -32601, "message": format!("rlab studio does not handle {method}") }
+        "error": { "code": -32601, "message": format!("Assay studio does not handle {method}") }
     })
     .to_string()
 }

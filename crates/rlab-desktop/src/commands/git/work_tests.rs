@@ -185,7 +185,7 @@ fn after_a_commit_only_rlab_records_are_left_so_there_is_nothing_to_commit() {
     );
     assert_eq!(
         commit(root, "Again").unwrap_err(),
-        "Only rlab's records changed; rlab commits them as substeps finish."
+        "Only Assay's records changed; Assay commits them as substeps finish."
     );
 }
 

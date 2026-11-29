@@ -20,7 +20,7 @@ use crate::engine::Engine;
 #[serde(rename_all = "camelCase")]
 pub struct ProjectView {
     pub root: String,
-    /// The name rlab shows; the folder's own name when none is set.
+    /// The name Assay shows; the folder's own name when none is set.
     pub name: String,
     pub folder_name: String,
     pub config: SettingsFile,

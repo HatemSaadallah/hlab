@@ -1,15 +1,15 @@
 //! The MCP servers a Claude Code session gets: the researcher's own, from their personal
-//! settings, plus rlab's server for the session's project and card.
+//! settings, plus Assay's server for the session's project and card.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-/// The name rlab gives its own MCP server in every session; researchers cannot use it.
+/// The name Assay gives its own MCP server in every session; researchers cannot use it.
 pub const RLAB_SERVER: &str = "rlab";
 
-/// The `--mcp-config` document for a session on `card_id` in `project`. rlab's server
+/// The `--mcp-config` document for a session on `card_id` in `project`. Assay's server
 /// replaces any custom server that tried to take its name.
 pub fn session_servers(
     custom: &BTreeMap<String, Value>,
@@ -29,7 +29,7 @@ pub fn session_servers(
     json!({ "mcpServers": servers })
 }
 
-/// Check servers the researcher typed: non-empty names other than rlab's, each an object
+/// Check servers the researcher typed: non-empty names other than Assay's, each an object
 /// with a string `command` or `url`.
 pub fn validate_servers(servers: &BTreeMap<String, Value>) -> Result<(), String> {
     if let Some(name) = servers

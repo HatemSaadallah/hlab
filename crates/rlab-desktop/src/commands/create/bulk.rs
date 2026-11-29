@@ -9,7 +9,7 @@ use tauri::State;
 
 use crate::engine::Engine;
 
-/// Resume these agents, which were working when rlab closed.
+/// Resume these agents, which were working when Assay closed.
 #[tauri::command]
 #[specta::specta]
 pub async fn resume_interrupted(
@@ -25,7 +25,7 @@ pub async fn resume_interrupted(
         .await?
 }
 
-/// Forget what was working when rlab closed, without resuming it.
+/// Forget what was working when Assay closed, without resuming it.
 #[tauri::command]
 #[specta::specta]
 pub async fn dismiss_interrupted(engine: State<'_, Engine>) -> Result<(), String> {
@@ -107,7 +107,7 @@ pub async fn quit_app(app: tauri::AppHandle) -> Result<(), String> {
 
 fn about() -> String {
     format!(
-        "rlab {}: a studio for running coding agents on AI research.",
+        "Assay {}: a studio for running coding agents on AI research.",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -254,6 +254,6 @@ mod tests {
 
     #[test]
     fn about_names_the_version() {
-        assert!(about().starts_with(&format!("rlab {}:", env!("CARGO_PKG_VERSION"))));
+        assert!(about().starts_with(&format!("Assay {}:", env!("CARGO_PKG_VERSION"))));
     }
 }

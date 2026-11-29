@@ -1,6 +1,6 @@
 <script lang="ts">
   // Independent checks on or off, and the first checker's backend and model, with a
-  // warning when its model is a backend default rlab cannot verify.
+  // warning when its model is a backend default Assay cannot verify.
   import { TriangleAlert } from "@lucide/svelte";
   import { commands, type CheckerMenu } from "$lib/ipc/bindings";
   import { Live } from "$lib/ipc/live.svelte";

@@ -1,4 +1,4 @@
-//! How this copy of rlab was installed, worked out when it starts. Each way of installing
+//! How this copy of Assay was installed, worked out when it starts. Each way of installing
 //! gets updated differently (`plan.rs`), so this decides what an update can do.
 
 use std::path::{Path, PathBuf};
@@ -22,7 +22,7 @@ impl Os {
     }
 }
 
-/// The system package manager that owns rlab's files in /usr.
+/// The system package manager that owns Assay's files in /usr.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageManager {
     /// Debian and Ubuntu (.deb).
@@ -49,7 +49,7 @@ pub enum InstallKind {
     LinuxUser,
     /// A .deb, .rpm or Arch package in /usr.
     LinuxPackage(PackageManager),
-    /// Run from a folder rlab did not install into (an unpacked tarball, a build).
+    /// Run from a folder Assay did not install into (an unpacked tarball, a build).
     Unmanaged,
     /// A debug build.
     Development,

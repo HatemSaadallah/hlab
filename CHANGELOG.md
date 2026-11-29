@@ -1,16 +1,16 @@
 # Changelog
 
-What changed in each rlab release, in plain words. The release page and the in-app
+What changed in each Assay release, in plain words. The release page and the in-app
 update notes are taken from the section for that version.
 
 ## Unreleased
 
 ### New
-- **Automatic updates.** rlab checks for a new version at startup and every 6 hours and
+- **Automatic updates.** Assay checks for a new version at startup and every 6 hours and
   installs it when no agent is working (or when you quit): macOS app, Windows setup
   program, AppImage and `~/.local` installs update themselves; .deb, .rpm and Arch
   packages download in the background and install when you click Install. Settings has
-  the switches and Check now. Every download is checked against rlab's signing key.
+  the switches and Check now. Every download is checked against Assay's signing key.
   Windows now installs with a new setup program: uninstall the old one first.
 - **Change a working agent's model right away.** The Work menu asks whether a new model
   applies now or after the agent's turn. Claude switches from its next step without
@@ -36,14 +36,14 @@ update notes are taken from the section for that version.
 
 ### Fixed
 - **Starting a cluster run no longer overwrites the output of runs still going there.**
-  rlab copied the project to the cluster including every run folder, so the laptop's
+  Assay copied the project to the cluster including every run folder, so the laptop's
   older copies replaced the log and metrics files of jobs that were running; they kept
   writing to the replaced files. Only the run being launched is copied now.
 - An agent that is only waiting for its runs gives its session slot to a substep queued
   for one, and starts again when a run ends. Two agents waiting hours on cluster jobs
   used to keep every other substep from starting.
 - An agent can no longer report its substep "blocked" while its own runs are still going
-  (waiting for runs or cluster slots is not a block); it ends its turn and rlab wakes it
+  (waiting for runs or cluster slots is not a block); it ends its turn and Assay wakes it
   when each run ends.
 - A remote run whose folder on the machine was deleted is settled with Slurm's exit
   code, or recorded as lost, instead of counting as running and being re-synced forever.
@@ -53,7 +53,7 @@ update notes are taken from the section for that version.
   "Waiting for you", and no longer offers a Continue that did nothing.
 - Why an independent check could not run (usage limit, timeout, unreadable answer) is
   written to the decision log, so it is still there after a restart.
-- rlab opens one SSH connection per host and reuses it for every read, sync and poll,
+- Assay opens one SSH connection per host and reuses it for every read, sync and poll,
   instead of logging in for each command (clusters rate-limit repeated logins).
 
 ## 0.3.0
@@ -68,7 +68,7 @@ update notes are taken from the section for that version.
   or out of date, and approve it as one change recorded in the decision log.
 - **Paste images** from the clipboard into the chat or a new plan's prompt.
 - **VPN per connection.** Each compute target can name the VPN it needs (GlobalProtect
-  and others); rlab checks it before using that target and can connect it on demand.
+  and others); Assay checks it before using that target and can connect it on demand.
 - **Packages for Debian (.deb), Fedora (.rpm) and Arch Linux**, each install-tested in CI,
   next to the Linux tarball, macOS and Windows builds.
 - Usage limits are remembered per backend until they reset, and AGY's used-up quota is

@@ -77,9 +77,9 @@ export const commands = {
 	approveRevision: (plannerId: string, draft: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("approve_revision", { plannerId, draft }, options)),
 	/**  Cancel a run of a substep the proposed change would redo, replace or remove. */
 	cancelObsoleteRun: (cardId: string, run: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("cancel_obsolete_run", { cardId, run }, options)),
-	/**  Resume these agents, which were working when rlab closed. */
+	/**  Resume these agents, which were working when Assay closed. */
 	resumeInterrupted: (cardIds: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("resume_interrupted", { cardIds }, options)),
-	/**  Forget what was working when rlab closed, without resuming it. */
+	/**  Forget what was working when Assay closed, without resuming it. */
 	dismissInterrupted: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("dismiss_interrupted", undefined, options)),
 	/**  Resume every stopped, idle or ready agent; returns what to tell the researcher. */
 	resumeAllAgents: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("resume_all_agents", undefined, options)),
@@ -309,7 +309,7 @@ export type AccountRow = {
 	headline: string,
 	/**  Organisation, plan or version, when known. */
 	detail: string | null,
-	/**  AGY signs in through its own CLI; rlab only reads its status. */
+	/**  AGY signs in through its own CLI; Assay only reads its status. */
 	canSignIn: boolean,
 };
 
@@ -766,7 +766,7 @@ export type ClusterView = {
 	jobs: JobView[],
 	recent: RecentJob[],
 	storage: StorageView | null,
-	/**  The size of the rlab work folder, when it exists. */
+	/**  The size of the Assay work folder, when it exists. */
 	workdirBytes: number | null,
 };
 
@@ -789,14 +789,14 @@ export type CommitRow = {
 /**  What the Commit button commits. */
 export type CommitScope = { kind: "nothing" } | 
 /**
- *  Only rlab's records changed (cards, traces, the decision log): not the
+ *  Only Assay's records changed (cards, traces, the decision log): not the
  *  researcher's work, so the tab does not ask them to commit.
  */
 { kind: "only-records"; records: number } | 
 /**  What is staged. */
 { kind: "staged"; files: number } | 
 /**
- *  Nothing is staged: all of the work and rlab's records, apart from files too large
+ *  Nothing is staged: all of the work and Assay's records, apart from files too large
  *  for git.
  */
 { kind: "everything"; work: number; records: number; tooLarge: number };
@@ -845,7 +845,7 @@ export type CreateStatus = {
 	workflowRevision: number | null,
 	/**  Agents "Stop all agents" would stop: running, or waiting for a session slot. */
 	activeAgents: number,
-	/**  Agents that were working when rlab last closed. */
+	/**  Agents that were working when Assay last closed. */
 	interrupted: InterruptedAgent[],
 };
 
@@ -1107,7 +1107,7 @@ export type GateRow = {
 export type GateStatus = "pending" | "passed" | "failed" | "skipped";
 
 export type GitAction = "init" | "stage" | "unstage" | "discard" | "commit" | "commit-and-sync" | "sync" | "pull" | "push" | "fetch" | "set-remote" | "remove-remote" | "publish" | "save-automation" | "sign-out" | 
-/**  rlab committing substeps that passed their check. */
+/**  Assay committing substeps that passed their check. */
 "auto-commit";
 
 export type GitOverview = {
@@ -1587,7 +1587,7 @@ export type ProjectChoices = {
 
 export type ProjectView = {
 	root: string,
-	/**  The name rlab shows; the folder's own name when none is set. */
+	/**  The name Assay shows; the folder's own name when none is set. */
 	name: string,
 	folderName: string,
 	config: SettingsFile,
@@ -1623,7 +1623,7 @@ export type ProposedRevision = {
 	obsoleteAgents: ObsoleteAgent[],
 	obsoleteRuns: ObsoleteRun[],
 	estimate: EstimateChange | null,
-	/**  Workflow substeps on hold while the change is open: rlab starts none of them. */
+	/**  Workflow substeps on hold while the change is open: Assay starts none of them. */
 	held: number,
 	/**  Why the change no longer fits the workflow (it finished or changed meanwhile). */
 	problem: string | null,
@@ -1942,7 +1942,7 @@ export type SkillRow = {
 	name: string,
 	description: string,
 	installed: boolean,
-	/**  Why it is off by default: it conflicts with how rlab works. */
+	/**  Why it is off by default: it conflicts with how Assay works. */
 	whyOff: string | null,
 };
 

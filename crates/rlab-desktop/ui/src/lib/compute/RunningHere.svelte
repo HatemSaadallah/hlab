@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The runs rlab started on the selected compute item: running ones (green), then ones
+  // The runs Assay started on the selected compute item: running ones (green), then ones
   // whose Slurm job still waits in the queue (yellow), oldest first. Each opens its
   // substep's playbook.
   import { ArrowUpRight, Play } from "@lucide/svelte";
@@ -53,7 +53,7 @@
     <RunCounts running={going.length} waiting={queued.length} />
   </header>
   {#if runs.length === 0}
-    <p class="px-4 py-3 text-[12.5px] text-muted">Nothing rlab started is running or waiting here.</p>
+    <p class="px-4 py-3 text-[12.5px] text-muted">Nothing Assay started is running or waiting here.</p>
   {:else}
     <div class="pb-1">
       {#if going.length > 0}{@render list("Running", "bg-success", "for", going)}{/if}

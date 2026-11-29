@@ -1,4 +1,4 @@
-// A desktop notification for each new question, in case rlab is not in front. Each
+// A desktop notification for each new question, in case Assay is not in front. Each
 // question is announced once while it waits, however often the list is fetched.
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import type { WaitingQuestionView } from "$lib/ipc/bindings";

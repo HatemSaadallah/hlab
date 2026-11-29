@@ -65,7 +65,7 @@ impl Workspace {
         }
     }
 
-    /// Every workflow substep that is not finished and has no running agent is held: rlab
+    /// Every workflow substep that is not finished and has no running agent is held: Assay
     /// does not start it by itself while the change is drafted and reviewed. Running
     /// agents keep going; the review names the ones the change would make obsolete.
     fn hold_for_revision(&mut self) -> rlab_core::Result<()> {
@@ -162,7 +162,7 @@ impl Workspace {
         for (task, why) in rerun {
             let command = AgentCommand::StartAutomatic {
                 message: rerun_message(revision, &why),
-                shown: "rlab sent this substep back to work after a change to the workflow."
+                shown: "Assay sent this substep back to work after a change to the workflow."
                     .to_string(),
             };
             self.command(&task, command);

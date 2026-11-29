@@ -150,7 +150,7 @@
         </div>
       {:else if !narrowing}
         <div class="m-1 mb-3 rounded-panel border border-dashed border-line-strong bg-surface-2/60">
-          <EmptyState icon={Sparkles} title="No workflow yet" detail="Describe what you want to find out. rlab plans the steps, and agents work through them.">
+          <EmptyState icon={Sparkles} title="No workflow yet" detail="Describe what you want to find out. Assay plans the steps, and agents work through them.">
             <Button variant="primary" size="sm" class="mt-2" onclick={() => (ui.create = "prompt")}>Plan from a prompt</Button>
           </EmptyState>
         </div>

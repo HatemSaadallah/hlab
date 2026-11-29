@@ -5,13 +5,13 @@ Base path for every `file:line`: `crates/rlab-studio/src/` (removed since; see g
 ## 0. Startup, Workspace wiring, global state
 
 **main() (main.rs:708)**
-- `extend_path()` (main.rs:687) adds `~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin` and `/usr/local/bin` to PATH if they exist. It uses an unsafe `set_var` before any thread starts, so `claude`, `codex` and `uv` are found when rlab is launched from a desktop menu.
+- `extend_path()` (main.rs:687) adds `~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin` and `/usr/local/bin` to PATH if they exist. It uses an unsafe `set_var` before any thread starts, so `claude`, `codex` and `uv` are found when Assay is launched from a desktop menu.
 - Project root (main.rs:710-714): `argv[1]`, else `rlab_app::projects::recent().first()`, else `"."`.
 - Window: `app_id = "rlab"` (APP_ID, main.rs:51) matches `rlab.desktop`. `build.rs` embeds `assets/brand/rlab.ico` on Windows. `windows_subsystem = "windows"` (main.rs:3).
 - Tray (main.rs:729-745): calls `tray::host_available()` then `tray::create(sender)` over `async_channel::bounded(16)`.
   - On success: `studio.tray_icon = Some(icon)`.
   - On failure: `eprintln!("rlab runs without a tray icon: …")`.
-- Window close (main.rs:748-756): with a tray, the window minimizes and is not closed; without one, rlab quits.
+- Window close (main.rs:748-756): with a tray, the window minimizes and is not closed; without one, Assay quits.
 - Tray action loop (main.rs:757-771): `Show` calls `window.activate_window()`; `Quit` calls `cx.quit()`.
 
 **Studio::new (main.rs:83)**
@@ -373,7 +373,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 **Changes card**
 - `is_record()` (changes.rs:22) puts `.rlab/*` and `research/decision-log.md` into the records group.
 - "Your work" with a count, or "Nothing to commit."
-- Folded "rlab records" group with the hint "cards, traces and checks; rlab commits them as substeps finish".
+- Folded "Assay records" group with the hint "cards, traces and checks; Assay commits them as substeps finish".
 - Row: file name, folder, "staged" tag, and a U/A/D/R/M letter from `change.describe()`.
 - Click toggles the selection and runs `git::diff(root, change)` synchronously; shown monospace, max 360px.
 - Actions on the selected row:
@@ -436,7 +436,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
     - detail for running or waiting jobs;
     - "Cancel" → confirm "Cancel job"/"Keep" → background `rlab_core::compute::files::cancel_job(host, id)` → "Cancelled the job." This drops the snapshot, so `ensure_loaded` reads again;
     - Recent list: state (COMPLETED green, else red), name, "id · elapsed".
-  - Storage: mount bar "{used} of {size} used", "Your rlab folder: X" or "The rlab work folder is not there yet.", and a note that per-user quotas aren't read.
+  - Storage: mount bar "{used} of {size} used", "Your Assay folder: X" or "The Assay work folder is not there yet.", and a note that per-user quotas aren't read.
 
 **Files (remote_files.rs)**
 - Breadcrumbs start at `workdir` (or "~"). "Copy SSH command" copies `ssh {host}`.
@@ -454,7 +454,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Title "Add compute" or "Edit compute". Kind: Slurm cluster or SSH server.
 - 11 fields (form.rs:17-44): name, label, host, workdir, env_setup, plus Slurm-only partition, qos, gres, time, mem, cpus.
 - VPN client: No VPN, GlobalProtect (Portal field), NetworkManager (connection field), Interface (tunnel interface field, shown for all clients).
-- Scope: "Save for: All my projects | This project only". Note: "rlab connects with your SSH key through the system ssh; it never stores passwords or keys."
+- Scope: "Save for: All my projects | This project only". Note: "Assay connects with your SSH key through the system ssh; it never stores passwords or keys."
 - "Test connection": empty host → "Enter the SSH login first."; otherwise "Connecting to {host}…" and background `rlab_core::compute::ssh(&host, "hostname")` → "Connected: {name}".
 - "Save":
   - cpus must parse as a whole number ("CPUs must be a whole number.");
@@ -600,7 +600,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
   - parse as `BTreeMap<String, Value>` ("Invalid MCP JSON: …");
   - `validate_servers` (mcp.rs:19): name not empty and not "rlab"; value is an object with a string `command` or `url`;
   - `settings::save_prefs`, reverting on error → "Saved personal Claude MCP settings."
-- Preview "rlab's generated session configuration", built in the UI: `rlab_app::agents::live::rlab_binary()`, args `["mcp"]`, env `RLAB_PROJECT` and `RLAB_CARD` (selected card, or "selected-substep").
+- Preview "Assay's generated session configuration", built in the UI: `rlab_app::agents::live::rlab_binary()`, args `["mcp"]`, env `RLAB_PROJECT` and `RLAB_CARD` (selected card, or "selected-substep").
 
 **Project tab (settings/project.rs)**
 - No project: "Open a research project to edit project settings."
@@ -653,7 +653,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Agents:
   - Resume All Agents → `ws.resume_all_agents()`, then a notification from `resume_message` (menus.rs:169): "No stopped or ready agents to resume." or "Resumed N agent(s). M more wait because X is at its usage limit.";
   - Stop All Agents → `Stop` to every key of `ws.agents.live`, including the lead and planner, with no confirmation.
-- Help: About rlab → notification "rlab {CARGO_PKG_VERSION}: a studio for running coding agents on AI research."
+- Help: About Assay → notification "Assay {CARGO_PKG_VERSION}: a studio for running coding agents on AI research."
 
 ## 26. Keyboard shortcuts (complete list)
 - Ctrl/Cmd+= and Ctrl/Cmd+Shift+=: larger text. Ctrl/Cmd+-: smaller text. Ctrl/Cmd+0: reset (main.rs:84-98).
@@ -679,7 +679,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Used by: chat composer attachments, plan prompt attachments, new-project Browse, Open Project.
 
 ## 30. Resume banner (resume_banner.rs)
-- Shown when `ws.interrupted.pending` is not empty. Headline: "“{title}” was working when rlab closed." or "{n} agents were working when rlab closed."; names joined with " · ".
+- Shown when `ws.interrupted.pending` is not empty. Headline: "“{title}” was working when Assay closed." or "{n} agents were working when Assay closed."; names joined with " · ".
 - "Choose…"/"Hide" expands one row per agent with "Resume" → `ws.resume_interrupted(&[card])`.
 - "Dismiss" → `ws.dismiss_interrupted()`. "Resume all" → `ws.resume_interrupted(&all)`.
 

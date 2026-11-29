@@ -42,8 +42,8 @@ describe("commitLabel", () => {
   it("names what the button commits", () => {
     expect(commitLabel({ kind: "staged", files: 2 })).toBe("Commit 2 staged");
     expect(commitLabel({ kind: "everything", work: 5, records: 0, tooLarge: 0 })).toBe("Commit all 5");
-    expect(commitLabel({ kind: "everything", work: 5, records: 3, tooLarge: 1 })).toBe("Commit all 5 + 3 rlab records");
-    expect(commitLabel({ kind: "everything", work: 2, records: 1, tooLarge: 0 })).toBe("Commit all 2 + 1 rlab record");
+    expect(commitLabel({ kind: "everything", work: 5, records: 3, tooLarge: 1 })).toBe("Commit all 5 + 3 Assay records");
+    expect(commitLabel({ kind: "everything", work: 2, records: 1, tooLarge: 0 })).toBe("Commit all 2 + 1 Assay record");
     expect(commitLabel({ kind: "only-records", records: 2 })).toBe("Commit");
     expect(commitLabel({ kind: "nothing" })).toBe("Commit");
   });

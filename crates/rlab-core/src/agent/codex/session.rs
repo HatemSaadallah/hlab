@@ -152,7 +152,7 @@ fn read_events(
     wake: &Wake,
 ) {
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        // A line rlab cannot parse is skipped: Codex adds message kinds over time.
+        // A line Assay cannot parse is skipped: Codex adds message kinds over time.
         let Ok(message) = serde_json::from_str::<Value>(&line) else {
             continue;
         };

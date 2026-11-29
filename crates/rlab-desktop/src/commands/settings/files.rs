@@ -71,7 +71,7 @@ pub fn check_toml(text: &str) -> Option<TomlProblem> {
     })
 }
 
-/// A targets file must be TOML and hold targets rlab can use.
+/// A targets file must be TOML and hold targets Assay can use.
 pub fn check_targets(text: &str) -> Option<TomlProblem> {
     if let Some(problem) = check_toml(text) {
         return Some(problem);

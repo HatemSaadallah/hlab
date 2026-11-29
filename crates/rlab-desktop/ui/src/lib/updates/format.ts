@@ -20,20 +20,20 @@ export function statusText(view: UpdateView, now: number): string {
     case "checking":
       return "Checking for updates…";
     case "up-to-date":
-      return `rlab ${view.currentVersion} is the newest version${checked}`;
+      return `Assay ${view.currentVersion} is the newest version${checked}`;
     case "available":
-      return `rlab ${version} is available${checked}`;
+      return `Assay ${version} is available${checked}`;
     case "downloading":
-      return `${downloadText(view.progress)} rlab ${version}`;
+      return `${downloadText(view.progress)} Assay ${version}`;
     case "ready":
-      return `rlab ${version} is downloaded and ready to install`;
+      return `Assay ${version} is downloaded and ready to install`;
     case "installing":
-      return `Installing rlab ${version}…`;
+      return `Installing Assay ${version}…`;
     case "installed":
-      return `rlab ${version} is installed. Restart rlab to use it.`;
+      return `Assay ${version} is installed. Restart Assay to use it.`;
     case "manual":
-      return `rlab ${version} is downloaded; install it with the command below`;
+      return `Assay ${version} is downloaded; install it with the command below`;
     case "failed":
-      return version ? `rlab ${version} is available, but the last step failed` : `The last check failed${checked}`;
+      return version ? `Assay ${version} is available, but the last step failed` : `The last check failed${checked}`;
   }
 }

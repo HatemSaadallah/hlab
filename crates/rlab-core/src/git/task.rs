@@ -1,5 +1,5 @@
 //! Committing one task on its own: only the files it produced, its own experiment folder
-//! and its rlab records, so work other agents still have in progress never ends up in
+//! and its Assay records, so work other agents still have in progress never ends up in
 //! the commit.
 
 use std::path::{Path, PathBuf};

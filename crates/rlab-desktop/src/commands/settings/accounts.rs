@@ -24,7 +24,7 @@ pub struct AccountRow {
     pub headline: String,
     /// Organisation, plan or version, when known.
     pub detail: Option<String>,
-    /// AGY signs in through its own CLI; rlab only reads its status.
+    /// AGY signs in through its own CLI; Assay only reads its status.
     pub can_sign_in: bool,
 }
 

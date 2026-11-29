@@ -364,7 +364,7 @@ fn a_stopped_substep_stays_stopped_until_someone_starts_it() {
     fx.pump();
     fx.apply("e1", AgentCommand::Stop);
     assert!(!fx.live("e1").running());
-    // rlab's own follow-ups (check findings, a run that ended) do not wake it...
+    // Assay's own follow-ups (check findings, a run that ended) do not wake it...
     let automatic = AgentCommand::StartAutomatic {
         message: "Checker failed the card.".into(),
         shown: "Checker failed the card.".into(),
@@ -385,7 +385,7 @@ fn a_backend_limit_outlives_its_session_and_a_restart() {
     fx.start_between_turns("e1");
     fx.hit_limit("e1", far_future());
     fx.pump();
-    // The session that hit the limit is gone, and rlab starts again from its files.
+    // The session that hit the limit is gone, and Assay starts again from its files.
     fx.agents.live.clear();
     let restarted = Agents {
         backends: BackendState::load(&fx.root()).unwrap(),

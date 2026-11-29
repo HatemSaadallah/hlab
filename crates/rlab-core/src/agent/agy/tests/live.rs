@@ -8,7 +8,7 @@ use super::*;
 
 fn live_config(project: &std::path::Path) -> SessionConfig {
     let rlab = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/debug/rlab");
-    assert!(rlab.exists(), "build rlab first: {}", rlab.display());
+    assert!(rlab.exists(), "build Assay first: {}", rlab.display());
     let mut config = config(
         project.to_path_buf(),
         PathBuf::from("agy"),

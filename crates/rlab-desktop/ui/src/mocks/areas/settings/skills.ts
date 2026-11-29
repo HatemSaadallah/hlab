@@ -1,4 +1,4 @@
-// Fake Skills tab data: superpowers 7.0.2 and the project's rules skill, with rlab's
+// Fake Skills tab data: superpowers 7.0.2 and the project's rules skill, with Assay's
 // defaults until the researcher saves. Scenarios: `window.__settingsScenario =
 // { noSuperpowers: true }` (offer the install) or `{ skillsLocked: true }`.
 import type { BackendNote, RoleView, SkillPack, SkillRow, SkillsForm, SkillsView } from "$lib/ipc/bindings";
@@ -25,13 +25,13 @@ const superpowers: [string, string][] = [
 ];
 
 const whyOff: Record<string, string> = {
-  "using-git-worktrees": "rlab gives each substep its place to work and commits for it.",
-  "finishing-a-development-branch": "It offers merges and pull requests; rlab commits each passed substep and merges nothing.",
-  "subagent-driven-development": "rlab already splits the work into substeps, each with its own agent and check.",
+  "using-git-worktrees": "Assay gives each substep its place to work and commits for it.",
+  "finishing-a-development-branch": "It offers merges and pull requests; Assay commits each passed substep and merges nothing.",
+  "subagent-driven-development": "Assay already splits the work into substeps, each with its own agent and check.",
   "dispatching-parallel-agents": "rlab runs independent substeps side by side itself.",
-  "executing-plans": "rlab carries out the approved workflow substep by substep.",
-  "using-superpowers": "It tells agents to invoke skills before any reply, which fights rlab's own flow.",
-  "requesting-code-review": "rlab has its own independent checker for every substep.",
+  "executing-plans": "Assay carries out the approved workflow substep by substep.",
+  "using-superpowers": "It tells agents to invoke skills before any reply, which fights Assay's own flow.",
+  "requesting-code-review": "Assay has its own independent checker for every substep.",
 };
 
 const sp = (name: string) => `superpowers/${name}`;
@@ -55,7 +55,7 @@ const roles: RoleView[] = [
 
 function backends(): BackendNote[] {
   return [
-    { backend: "Claude Code", limited: false, text: "Gets exactly these skills. In rlab's sessions your installed plugins with skills are switched off and the personal and project skills you did not choose are hidden; your own Claude settings are not changed." },
+    { backend: "Claude Code", limited: false, text: "Gets exactly these skills. In Assay's sessions your installed plugins with skills are switched off and the personal and project skills you did not choose are hidden; your own Claude settings are not changed." },
     { backend: "Codex", limited: false, text: "Gets the chosen skills in each session, next to Codex's own built-in skills." },
     { backend: "AGY", limited: true, text: "Gets the chosen skills, but also always loads the 15 skills installed for all of Antigravity on this computer (brainstorming, diagnosing-superpowers, dispatching-parallel-agents and 12 more). AGY cannot hide them for one role." },
     { backend: "Codex checker", limited: true, text: "Runs without skills: `codex exec` cannot load a skill folder for one run, so the Checker column only applies when Claude Code or AGY checks." },

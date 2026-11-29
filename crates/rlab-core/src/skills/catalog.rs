@@ -2,7 +2,7 @@
 //! skills (listed in `~/.claude/plugins/installed_plugins.json`), the researcher's own
 //! skills in `~/.claude/skills`, and the project's in `<project>/.claude/skills`.
 //!
-//! Discovery never fails: a pack rlab cannot read is left out and named in `problems`,
+//! Discovery never fails: a pack Assay cannot read is left out and named in `problems`,
 //! so one broken plugin does not hide the rest.
 
 use std::collections::BTreeMap;
@@ -126,7 +126,7 @@ impl Catalog {
             .into_iter()
             .filter_map(|(key, installs)| pick_install(installs, project).map(|i| (key, i)))
             .collect();
-        // Superpowers leads: rlab's defaults come from it.
+        // Superpowers leads: Assay's defaults come from it.
         plugins.sort_by_key(|(key, _)| (pack_id(key) != SUPERPOWERS_PACK, pack_id(key)));
         for (key, install) in plugins {
             let skills = scan_skills(&install.install_path.join("skills"), &mut self.problems);

@@ -8,7 +8,7 @@ use std::str::FromStr;
 pub const PERSONAL_PACK: &str = "personal";
 /// The pack of the project's own skills in `<project>/.claude/skills`.
 pub const PROJECT_PACK: &str = "project";
-/// The Claude Code plugin whose skills rlab picks defaults from.
+/// The Claude Code plugin whose skills Assay picks defaults from.
 pub const SUPERPOWERS_PACK: &str = "superpowers";
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

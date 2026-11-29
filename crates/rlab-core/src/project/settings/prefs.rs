@@ -23,7 +23,7 @@ pub struct AgentPrefs {
     /// Command that prints the API key (Claude Code's `apiKeyHelper`).
     #[serde(default)]
     pub api_key_command: String,
-    /// Additional Claude Code MCP servers, merged with rlab's session-specific server.
+    /// Additional Claude Code MCP servers, merged with Assay's session-specific server.
     #[serde(default)]
     pub mcp_servers: BTreeMap<String, serde_json::Value>,
     /// Whether the desktop app looks for and installs new versions.

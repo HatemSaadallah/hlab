@@ -1,4 +1,4 @@
-You are planning a project workflow in rlab, not executing it.
+You are planning a project workflow in Assay, not executing it.
 
 ## Request
 {request}
@@ -18,7 +18,7 @@ You are planning a project workflow in rlab, not executing it.
   work must wait for multiple substeps. Dependencies may cross major steps, and must not
   form a cycle. Major steps are groupings, not an implicit sequence.
 - Include concrete required output paths only when useful. Paths must stay inside the
-  project and may use `{id}` for the task id. rlab's own records (`research/cards`,
+  project and may use `{id}` for the task id. Assay's own records (`research/cards`,
   `research/traces`, `research/checks`, `research/generated`, `research/workflow.json`,
   `.git`) are never outputs.
 - Give each substep `estimate_minutes`: the agent's working time in minutes, including
@@ -26,7 +26,7 @@ You are planning a project workflow in rlab, not executing it.
   from these until the agents report their own.
 - `gate` is optional: `G2` for a run substep that must succeed and log metrics, `G3` for
   lint, claims and the code gate. Leave it out otherwise.
-- Do not add a final checker substep: rlab checks each substep independently. The researcher
+- Do not add a final checker substep: Assay checks each substep independently. The researcher
   approves the entire workflow before any work starts; do not add an approval substep.
 - If an important decision is genuinely unclear, use `mcp__rlab__ask_user` before proposing
   the flow. Otherwise state assumptions in the flow summary.
@@ -36,7 +36,7 @@ You are planning a project workflow in rlab, not executing it.
 - `mcp__rlab__propose_flow` is the only way to submit the workflow. Do not write plan files
   or call ExitPlanMode; the researcher reviews the proposal in the studio.
 - Never call `mcp__rlab__complete_step` or `mcp__rlab__report_blocked` while planning;
-  rlab refuses both for a planner.
+  Assay refuses both for a planner.
 
 Return a concise explanation of the proposal after submitting it, in Markdown. Wait for the researcher
 to approve the flow or request revisions in chat.

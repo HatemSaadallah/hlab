@@ -1,7 +1,7 @@
-//! Committing rlab's own project records that belong to no single substep: the approved
+//! Committing Assay's own project records that belong to no single substep: the approved
 //! workflow and its history, the project settings and generated playbooks, the workflow's
 //! and the lead's traces, the decision log, the rule files a revision just approved wrote,
-//! substeps that have not started yet, and the move of rlab's files from `research/` to
+//! substeps that have not started yet, and the move of Assay's files from `research/` to
 //! `.rlab/`. Session ids, locks and other state under `.rlab/state/` stay out (they are
 //! gitignored), and so does everything of a substep whose agent has started: other
 //! agents may be working on it.
@@ -14,7 +14,7 @@ use crate::project::plan::{revision, store};
 use crate::project::{Project, layout};
 use crate::types::Status;
 
-/// Where rlab kept its records before they moved to `.rlab/`. Tracked files still listed
+/// Where Assay kept its records before they moved to `.rlab/`. Tracked files still listed
 /// there are committed as removed once they are gone.
 const LEGACY: [&str; 8] = [
     "research/rlab.toml",
@@ -130,13 +130,13 @@ fn removed_records(root: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
-/// Commit rlab's own records if any changed. Returns the new commit's hash, if any.
+/// Commit Assay's own records if any changed. Returns the new commit's hash, if any.
 pub fn commit_records(root: &Path) -> Result<Option<String>> {
     let paths = record_paths(root, None)?;
-    commit_paths(root, &paths, "Update rlab's workflow and project records")
+    commit_paths(root, &paths, "Update Assay's workflow and project records")
 }
 
-/// Commit rlab's records right after revision `revision` of the workflow was approved,
+/// Commit Assay's records right after revision `revision` of the workflow was approved,
 /// so the change is in the history before any agent works on it.
 pub fn commit_approved_revision(root: &Path, revision: u32) -> Result<Option<String>> {
     let paths = record_paths(root, Some(revision))?;

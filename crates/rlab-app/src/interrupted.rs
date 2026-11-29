@@ -1,7 +1,7 @@
-//! Remembering which agents were working, so that work cut off by closing rlab can be
+//! Remembering which agents were working, so that work cut off by closing Assay can be
 //! resumed when it opens again. The record is `research/.rlab/working.json` (not
 //! committed); it is left alone until the researcher resumes or dismisses it, so
-//! closing rlab twice loses nothing.
+//! closing Assay twice loses nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -9,7 +9,7 @@ use rlab_core::util::fs;
 
 /// The message a resumed agent receives.
 pub const RESUME_MESSAGE: &str =
-    "rlab was closed while you were working. Continue the current step where you stopped.";
+    "Assay was closed while you were working. Continue the current step where you stopped.";
 
 pub fn path(root: &Path) -> PathBuf {
     rlab_core::project::layout::working_path(root)
@@ -17,14 +17,14 @@ pub fn path(root: &Path) -> PathBuf {
 
 #[derive(Debug, Default)]
 pub struct Interrupted {
-    /// Agents that were working when rlab last closed, waiting for a decision.
+    /// Agents that were working when Assay last closed, waiting for a decision.
     pub pending: Vec<String>,
     /// What the record on disk says now.
     saved: Vec<String>,
 }
 
 impl Interrupted {
-    /// What was working when rlab last closed.
+    /// What was working when Assay last closed.
     pub fn load(root: &Path) -> rlab_core::Result<Interrupted> {
         let pending: Vec<String> = fs::read_json(&path(root))?.unwrap_or_default();
         Ok(Interrupted {
@@ -34,7 +34,7 @@ impl Interrupted {
     }
 
     /// Record the agents working now, plus the earlier work still waiting for the
-    /// researcher's decision, so closing rlab twice loses nothing and an agent stopped
+    /// researcher's decision, so closing Assay twice loses nothing and an agent stopped
     /// since is no longer offered.
     pub fn track(&mut self, root: &Path, working: Vec<String>) -> rlab_core::Result<()> {
         let mut record: Vec<String> = self.pending.iter().cloned().chain(working).collect();

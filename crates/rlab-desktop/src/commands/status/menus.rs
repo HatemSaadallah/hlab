@@ -84,7 +84,7 @@ fn blocked(snapshot: &SettingsSnapshot) -> Option<String> {
     snapshot
         .error
         .as_ref()
-        .map(|err| format!("rlab cannot read the project settings, so nothing here can be changed until the file is fixed: {err}"))
+        .map(|err| format!("Assay cannot read the project settings, so nothing here can be changed until the file is fixed: {err}"))
 }
 
 pub fn work_menu(facts: &WorkspaceFacts, snapshot: &SettingsSnapshot) -> WorkMenu {

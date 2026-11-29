@@ -19,7 +19,7 @@
     { id: "mcp", icon: Plug, detail: "Extra tools for Claude Code sessions." },
     { id: "project", icon: FolderCog, detail: "This project's name and its full config file." },
     { id: "targets", icon: Server, detail: "Where runs can go: clusters, servers and this computer." },
-    { id: "appearance", icon: Palette, detail: "Colours, text size and spacing for every rlab window." },
+    { id: "appearance", icon: Palette, detail: "Colours, text size and spacing for every Assay window." },
     { id: "updates", icon: RefreshCw, detail: "New versions of rlab: when to look for them and how they install." },
   ];
 

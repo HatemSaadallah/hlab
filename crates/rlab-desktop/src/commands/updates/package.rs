@@ -1,4 +1,4 @@
-//! Updating rlab installed as a .deb, .rpm or Arch package. Its files in /usr belong to
+//! Updating Assay installed as a .deb, .rpm or Arch package. Its files in /usr belong to
 //! the package manager, so only root can replace them: rlab runs the package manager
 //! through pkexec (the system's password prompt), and only after the researcher clicks
 //! Install. Without pkexec, or when the prompt is refused, it shows the command to run.

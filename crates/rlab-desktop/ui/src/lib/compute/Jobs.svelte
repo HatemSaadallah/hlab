@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The account's running and waiting jobs (rlab's open their card), cancelling one after
+  // The account's running and waiting jobs (Assay's open their card), cancelling one after
   // asking, and the jobs that finished in the last three days.
   import { ArrowUpRight, ChevronDown, Clock, X } from "@lucide/svelte";
   import { commands, type JobView, type RecentJob } from "$lib/ipc/bindings";
@@ -41,7 +41,7 @@
     {/if}
   {/snippet}
   {#if jobs.length === 0}
-    <p class="text-[12.5px] text-muted">No jobs running or waiting. Runs that rlab sends here show up as they start.</p>
+    <p class="text-[12.5px] text-muted">No jobs running or waiting. Runs that Assay sends here show up as they start.</p>
   {:else}
     <ul class="-my-1 divide-y divide-line">
       {#each jobs as job (job.id)}
@@ -59,7 +59,7 @@
                   {job.cardTitle} <ArrowUpRight size={12} />
                 </button>
               {:else}
-                <span class="text-faint">started outside rlab</span>
+                <span class="text-faint">started outside Assay</span>
               {/if}
               {#if job.gpus}<span class="text-faint">·</span><span>{job.gpus}</span>{/if}
               <span class="text-faint">·</span><span class="tabular-nums">{count(job.cpus, "CPU")}</span>

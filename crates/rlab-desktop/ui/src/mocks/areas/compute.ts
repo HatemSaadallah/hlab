@@ -32,7 +32,7 @@ let opened = false;
 export const outside = { copied: [] as string[], opened: [] as string[] };
 (window as unknown as { computeOutside: typeof outside }).computeOutside = outside;
 
-/** What happens outside rlab, for the tests: the researcher connects the VPN in its own app. */
+/** What happens outside Assay, for the tests: the researcher connects the VPN in its own app. */
 (window as unknown as { computeWorld: { connectVpnElsewhere: () => void } }).computeWorld = {
   connectVpnElsewhere: () => (vpn.up = true),
 };
@@ -86,7 +86,7 @@ function vpnView(): VpnView {
     disconnected: {
       status: "disconnected",
       headline: "Needs its GlobalProtect VPN, which is not connected",
-      detail: "rlab waits for the VPN instead of letting ssh to hpc time out. Connect it here, or copy the command into a terminal.",
+      detail: "Assay waits for the VPN instead of letting ssh to hpc time out. Connect it here, or copy the command into a terminal.",
       canConnect: true,
     },
   };

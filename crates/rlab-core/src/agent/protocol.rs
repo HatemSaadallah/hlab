@@ -234,7 +234,7 @@ pub fn decline(request_id: &str, subtype: &str) -> String {
     json!({
         "type": "control_response",
         "response": { "subtype": "error", "request_id": request_id,
-                      "error": format!("rlab studio does not handle {subtype}") }
+                      "error": format!("Assay studio does not handle {subtype}") }
     })
     .to_string()
 }

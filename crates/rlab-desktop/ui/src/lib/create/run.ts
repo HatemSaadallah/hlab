@@ -73,7 +73,7 @@ export async function openProject(): Promise<void> {
 
 /**
  * Open `folder` as a project. A folder that is not one yet is only set up after the
- * researcher confirms what rlab will write and commit there. Returns an error to show.
+ * researcher confirms what Assay will write and commit there. Returns an error to show.
  */
 export async function openFolder(folder: string): Promise<string | undefined> {
   const result = await commands.openFolder(folder);
@@ -86,7 +86,7 @@ export async function openFolder(folder: string): Promise<string | undefined> {
   return undefined;
 }
 
-/** Ask before rlab writes its files into a folder that already holds something. */
+/** Ask before Assay writes its files into a folder that already holds something. */
 export function askToSetUp(question: SetupQuestion) {
   confirmFirst({
     title: question.title,

@@ -107,7 +107,7 @@ pub struct ProposedRevision {
     pub obsolete_agents: Vec<ObsoleteAgent>,
     pub obsolete_runs: Vec<ObsoleteRun>,
     pub estimate: Option<EstimateChange>,
-    /// Workflow substeps on hold while the change is open: rlab starts none of them.
+    /// Workflow substeps on hold while the change is open: Assay starts none of them.
     pub held: u32,
     /// Why the change no longer fits the workflow (it finished or changed meanwhile).
     pub problem: Option<String>,

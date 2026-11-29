@@ -13,7 +13,7 @@ use std::process::{Command, Stdio};
 use crate::error::{Error, Result};
 
 /// Run `script` with bash on `host` over the system ssh (the researcher's keys and agent;
-/// rlab never handles them). `BatchMode` makes a missing key fail instead of prompting.
+/// Assay never handles them). `BatchMode` makes a missing key fail instead of prompting.
 pub fn ssh(host: &str, script: &str) -> Result<String> {
     let output = Command::new("ssh")
         .args(crate::util::ssh::shared_connection_options())

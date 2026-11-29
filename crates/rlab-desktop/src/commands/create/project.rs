@@ -1,6 +1,6 @@
 //! Creating a project in a new folder, and opening a folder as a project (§10, §25).
 //!
-//! Setting a project up writes rlab's files into the folder and, outside a git repository,
+//! Setting a project up writes Assay's files into the folder and, outside a git repository,
 //! makes it one and commits everything in it. That only happens in a folder the
 //! researcher asked to create, or after they confirmed the question these commands
 //! return. The writes and git run off the workspace thread.
@@ -103,7 +103,7 @@ fn open_in(workspace: &mut Workspace, folder: PathBuf) -> Result<(), String> {
         return Ok(());
     }
     super::new_error(workspace, before)?;
-    Err(format!("rlab could not open {}.", folder.display()))
+    Err(format!("Assay could not open {}.", folder.display()))
 }
 
 /// Where new projects go by default, written the way the researcher would type it, with

@@ -16,7 +16,7 @@ fn git(root: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// A project in git with rlab's settings, `auto_commit` as asked.
+/// A project in git with Assay's settings, `auto_commit` as asked.
 fn repo(auto_commit: bool) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

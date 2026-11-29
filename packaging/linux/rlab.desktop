@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=rlab
+Name=Assay
 GenericName=AI research studio
 Comment=Run coding agents on AI research: plan, run, check and present
 Exec=rlab-desktop %f

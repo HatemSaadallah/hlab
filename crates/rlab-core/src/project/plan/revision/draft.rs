@@ -1,6 +1,6 @@
 //! A proposed change to the approved workflow, as the revision planner submits it: the
 //! whole workflow after the change, one verdict for every substep the workflow has now,
-//! and any rule files to edit. rlab checks it against the approved manifest before the
+//! and any rule files to edit. Assay checks it against the approved manifest before the
 //! researcher sees it, and again when it is approved.
 
 use std::collections::{HashMap, HashSet};

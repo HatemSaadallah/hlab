@@ -14,7 +14,7 @@
 <header class="flex min-w-0 items-center gap-3 overflow-hidden border-b border-line bg-surface px-3" data-tauri-drag-region>
   <div class="flex items-center gap-2">
     <RlabLogo class="size-6 shrink-0" />
-    <span class="text-[13px] font-semibold tracking-tight">rlab</span>
+    <span class="text-[13px] font-semibold tracking-tight">Assay</span>
   </div>
   <span class="text-faint">/</span>
   <span class="truncate text-[13px] font-medium" title={overview?.root}>{overview?.name ?? "…"}</span>

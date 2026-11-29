@@ -1,4 +1,4 @@
-//! The changed files as the Git tab lists them: the researcher's work apart from rlab's
+//! The changed files as the Git tab lists them: the researcher's work apart from Assay's
 //! own records, what discarding each one would do, and what the Commit button takes.
 
 use std::path::Path;
@@ -50,7 +50,7 @@ pub struct ChangeRow {
 )]
 pub enum CommitScope {
     Nothing,
-    /// Only rlab's records changed (cards, traces, the decision log): not the
+    /// Only Assay's records changed (cards, traces, the decision log): not the
     /// researcher's work, so the tab does not ask them to commit.
     OnlyRecords {
         records: u32,
@@ -59,7 +59,7 @@ pub enum CommitScope {
     Staged {
         files: u32,
     },
-    /// Nothing is staged: all of the work and rlab's records, apart from files too large
+    /// Nothing is staged: all of the work and Assay's records, apart from files too large
     /// for git.
     Everything {
         work: u32,
@@ -68,7 +68,7 @@ pub enum CommitScope {
     },
 }
 
-/// rlab's own records: listed apart so they do not bury the researcher's work.
+/// Assay's own records: listed apart so they do not bury the researcher's work.
 pub fn is_record(path: &str) -> bool {
     path.starts_with(".rlab/") || path == "research/decision-log.md"
 }
@@ -131,9 +131,9 @@ pub fn commit_note(root: &Path, changes: &[FileChange], auto_commit: bool) -> Op
     let sorted = everything(root, changes);
     if sorted.work.is_empty() && !sorted.records.is_empty() {
         return Some(if auto_commit {
-            "Only rlab's records changed; rlab commits them as substeps finish.".to_string()
+            "Only Assay's records changed; Assay commits them as substeps finish.".to_string()
         } else {
-            "Only rlab's records changed. Stage them below to commit them yourself.".to_string()
+            "Only Assay's records changed. Stage them below to commit them yourself.".to_string()
         });
     }
     let limit_mb = LARGE_FILE_BYTES / (1024 * 1024);
@@ -302,7 +302,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let records = [change("research/decision-log.md", " M")];
         let note = commit_note(dir.path(), &records, true).unwrap();
-        assert!(note.contains("rlab commits them"), "{note}");
+        assert!(note.contains("Assay commits them"), "{note}");
         let by_hand = commit_note(dir.path(), &records, false).unwrap();
         assert!(by_hand.contains("Stage them below"), "{by_hand}");
         assert_eq!(commit_note(dir.path(), &[change("a.py", " M")], true), None);

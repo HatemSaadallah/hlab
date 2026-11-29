@@ -214,7 +214,7 @@ impl Workspace {
             return;
         };
         let prompt = rlab_core::agent::harness_policy::remediation_prompt(card_id, &step, record);
-        let shown = format!("Checker failed the card ({report}); rlab sent the findings.");
+        let shown = format!("Checker failed the card ({report}); Assay sent the findings.");
         if let Some(live) = self.agents.live.get_mut(card_id)
             && live.running()
         {

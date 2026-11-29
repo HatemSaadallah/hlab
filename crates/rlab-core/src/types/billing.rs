@@ -7,6 +7,6 @@ pub enum Billing {
     /// billed to the API by accident.
     Subscription,
     /// An API key printed by a command (Claude Code's `apiKeyHelper`), so the key itself
-    /// never passes through rlab or lands in the project.
+    /// never passes through Assay or lands in the project.
     Api { key_command: String },
 }

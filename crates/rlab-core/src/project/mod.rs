@@ -42,7 +42,7 @@ impl Project {
         })
     }
 
-    /// Directory holding rlab's project metadata (`.rlab/`): cards, traces, checks,
+    /// Directory holding Assay's project metadata (`.rlab/`): cards, traces, checks,
     /// generated playbooks, and overrides.
     pub fn research_dir(&self) -> PathBuf {
         layout::meta_dir(&self.root)

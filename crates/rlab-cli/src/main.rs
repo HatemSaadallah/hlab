@@ -21,7 +21,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Serve rlab's agent tools (ask_user, complete_step) over MCP on stdio.
+    /// Serve Assay's agent tools (ask_user, complete_step) over MCP on stdio.
     /// Started by Claude Code.
     Mcp,
     /// Run the independent checker on a card waiting for review.

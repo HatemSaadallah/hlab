@@ -95,7 +95,7 @@ pub struct SkillRow {
     pub name: String,
     pub description: String,
     pub installed: bool,
-    /// Why it is off by default: it conflicts with how rlab works.
+    /// Why it is off by default: it conflicts with how Assay works.
     pub why_off: Option<String>,
 }
 
@@ -289,7 +289,7 @@ fn backend_notes(root: &Path, homes: &SkillHomes) -> Vec<BackendNote> {
     let mut notes = vec![
         note(
             "Claude Code",
-            "Gets exactly these skills. In rlab's sessions your installed plugins with skills are switched off and the personal and project skills you did not choose are hidden; your own Claude settings are not changed.".into(),
+            "Gets exactly these skills. In Assay's sessions your installed plugins with skills are switched off and the personal and project skills you did not choose are hidden; your own Claude settings are not changed.".into(),
             false,
         ),
         note(

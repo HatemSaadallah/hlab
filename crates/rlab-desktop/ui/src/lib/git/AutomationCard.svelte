@@ -15,7 +15,7 @@
     {
       id: "auto-commit",
       label: "Commit each substep that passes",
-      detail: "When a substep passes its check, rlab commits its files with a message saying what was done.",
+      detail: "When a substep passes its check, Assay commits its files with a message saying what was done.",
       checked: repo.autoCommit,
       change: (on: boolean) => save(on, repo.autoPush),
     },

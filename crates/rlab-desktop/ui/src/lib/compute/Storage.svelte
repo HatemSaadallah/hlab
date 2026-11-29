@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The disk the account's home folder is on, and how much rlab's work folder holds.
+  // The disk the account's home folder is on, and how much Assay's work folder holds.
   import { HardDrive } from "@lucide/svelte";
   import type { StorageView } from "$lib/ipc/bindings";
   import Panel from "$lib/ui/Panel.svelte";
@@ -28,10 +28,10 @@
   {/if}
   <p class="mt-3 text-[12.5px]">
     {#if workdirBytes != null}
-      Your rlab folder holds <span class="font-medium tabular-nums">{bytes(workdirBytes)}</span>.
+      Your Assay folder holds <span class="font-medium tabular-nums">{bytes(workdirBytes)}</span>.
     {:else}
-      <span class="text-muted">The rlab work folder is not there yet; the first run creates it.</span>
+      <span class="text-muted">The Assay work folder is not there yet; the first run creates it.</span>
     {/if}
   </p>
-  <p class="mt-1 text-[11.5px] text-faint">This is the whole disk, shared with other users; rlab does not read per-user quotas yet.</p>
+  <p class="mt-1 text-[11.5px] text-faint">This is the whole disk, shared with other users; Assay does not read per-user quotas yet.</p>
 </Panel>

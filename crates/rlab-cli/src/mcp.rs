@@ -212,7 +212,7 @@ fn through_bridge(
             run_tool(context, name, &answered)
         }
         Ok(BridgeReply::Denied { message }) => tool_text(&message, true),
-        Err(err) => tool_text(&format!("rlab could not reach the studio: {err}"), true),
+        Err(err) => tool_text(&format!("Assay could not reach the studio: {err}"), true),
     }
 }
 

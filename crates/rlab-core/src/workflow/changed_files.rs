@@ -1,5 +1,5 @@
 //! Files an agent changed outside its file tools (a lock file from `uv add`, figures a
-//! script wrote, a downloaded paper). rlab sees only what the file tools write, so the
+//! script wrote, a downloaded paper). Assay sees only what the file tools write, so the
 //! agent names the rest when it completes a step; they then go into the substep's trace,
 //! its commit and the checker's view like any other file it produced.
 
@@ -47,7 +47,7 @@ fn problem(root: &Path, file: &str) -> Option<&'static str> {
         .next()
         .map(|part| part.as_os_str().to_string_lossy());
     if matches!(first.as_deref(), Some(".git" | ".rlab")) {
-        return Some("is rlab's or git's own record, not your work");
+        return Some("is Assay's or git's own record, not your work");
     }
     if std::fs::symlink_metadata(root.join(path)).is_err() {
         return Some("does not exist; list only files that are there now");

@@ -192,7 +192,7 @@ pub fn with_primary_checker(
 }
 
 /// Point the project's first checker at `backend` and `model` in `.rlab/rlab.toml`. A
-/// file rlab cannot read or parse is an error and is left as it is.
+/// file Assay cannot read or parse is an error and is left as it is.
 pub fn save_primary_checker(
     root: &Path,
     name: &str,
@@ -211,14 +211,14 @@ pub fn save_primary_checker(
 pub enum ModelSource {
     /// The project names it in `[checkers.<name>] model`.
     Project,
-    /// The backend's own configuration file, which rlab only reads: whether the
+    /// The backend's own configuration file, which Assay only reads: whether the
     /// researcher's sign-in accepts that model is not known until a check runs.
     BackendDefault(PathBuf),
     /// Nothing says; the backend picks.
     Unknown,
 }
 
-/// The model a checker runs and its reasoning effort, as far as rlab can tell.
+/// The model a checker runs and its reasoning effort, as far as Assay can tell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EffectiveModel {
     pub model: Option<String>,

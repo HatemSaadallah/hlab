@@ -66,7 +66,7 @@ fn installed_packs_are_listed_with_the_defaults_and_why_some_stay_off() {
             .why_off
             .as_deref()
             .unwrap()
-            .contains("rlab's own flow")
+            .contains("Assay's own flow")
     );
     assert_eq!(
         view.form.planner,

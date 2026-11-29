@@ -366,7 +366,7 @@ impl Agents {
     }
 }
 
-/// The researcher made the change, or rlab did on its own.
+/// The researcher made the change, or Assay did on its own.
 fn author_for(reason: &SwitchReason) -> Author {
     match reason {
         SwitchReason::Researcher => Author::Researcher,

@@ -1,6 +1,6 @@
 //! Runs on another machine over SSH, or as Slurm jobs submitted through a login node.
 //! Code goes over with rsync; logs, metrics and the exit code come back the same way.
-//! rlab uses the system `ssh` and `rsync`, so keys stay with OpenSSH.
+//! Assay uses the system `ssh` and `rsync`, so keys stay with OpenSSH.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -99,7 +99,7 @@ impl SshRunner {
         match after_failed_fetch(slurm, gone) {
             Some((code, why)) => {
                 let line = format!(
-                    "rlab could not bring this run's folder back from {}: {why}",
+                    "Assay could not bring this run's folder back from {}: {why}",
                     self.host
                 );
                 run.record_ended(root, &line, code)
@@ -155,7 +155,7 @@ fn settle_fetched(root: &Path, run: &RunRecord, slurm: Option<RunState>) -> Resu
         (RunState::Finished(code), _) => Ok(RunState::Finished(code)),
         (RunState::Running, Some(RunState::Finished(code))) => run.record_ended(
             root,
-            "rlab recorded the exit code Slurm gave: the job ended without writing its own",
+            "Assay recorded the exit code Slurm gave: the job ended without writing its own",
             code,
         ),
         (RunState::Running, _) => Ok(RunState::Running),
@@ -317,7 +317,7 @@ pub fn ssh(host: &str, command: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Files rlab writes locally for a run and keeps as the truth: the remote copies are the
+/// Files Assay writes locally for a run and keeps as the truth: the remote copies are the
 /// ones pushed before the job was submitted, so they lack the Slurm job id. Fetching them
 /// back would overwrite the record and lose track of the job.
 const LOCAL_RECORDS: [&str; 3] = ["run.json", "job.sbatch", record::QUEUE_STATE];
@@ -342,7 +342,7 @@ fn push_args(root: &Path, host: &str, project: &str, run: &RunRecord) -> Vec<Str
     args
 }
 
-/// `rsync` arguments that bring a run's remote folder back, leaving rlab's records alone.
+/// `rsync` arguments that bring a run's remote folder back, leaving Assay's records alone.
 fn fetch_args(host: &str, remote: &str, local: &Path) -> Vec<String> {
     let mut args = vec!["-az".to_string()];
     args.extend(

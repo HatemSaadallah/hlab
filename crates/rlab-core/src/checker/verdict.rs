@@ -1,4 +1,4 @@
-//! What a checker returns, and how rlab writes it down.
+//! What a checker returns, and how Assay writes it down.
 
 use crate::types::Severity;
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ pub struct Verdict {
 }
 
 impl Verdict {
-    /// rlab decides, not the model: a pass with a blocker or major finding is a fail.
+    /// Assay decides, not the model: a pass with a blocker or major finding is a fail.
     pub fn passed(&self) -> bool {
         self.verdict == "pass"
             && self

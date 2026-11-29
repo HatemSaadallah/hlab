@@ -1,4 +1,4 @@
-//! Automatic commits, off the workspace thread: substeps that passed their check, rlab's
+//! Automatic commits, off the workspace thread: substeps that passed their check, Assay's
 //! records right after a workflow revision is approved, and a catch-up pass for done and
 //! dropped substeps that were never committed. Committing runs the
 //! project's git hooks and pushing goes over the network, either of which can take
@@ -42,7 +42,7 @@ impl Committer {
         self.passed.push(card.to_string());
     }
 
-    /// Commit rlab's records in the name of `revision` on the next pass, and catch up
+    /// Commit Assay's records in the name of `revision` on the next pass, and catch up
     /// on the substeps it took out: the workflow was just changed.
     pub fn revision_approved(&mut self, revision: u32) {
         self.approved_revision = Some(revision);

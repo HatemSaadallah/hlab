@@ -13,7 +13,7 @@
   import { runSummary } from "$lib/compute/format";
   import { ui, type InspectorTab } from "$lib/shell/ui.svelte";
 
-  // How many runs rlab started are running or waiting anywhere, over the Compute tab's name.
+  // How many runs Assay started are running or waiting anywhere, over the Compute tab's name.
   const running = new Live(() => commands.computeRunning());
   const computeSummary = $derived(running.data ? runSummary(running.data.running, running.data.waiting) : undefined);
 

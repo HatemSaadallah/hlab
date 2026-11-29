@@ -75,7 +75,7 @@ test("staging and unstaging changes what Commit takes", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Commit 2 staged" })).toBeVisible();
   await page.getByRole("button", { name: "Unstage src/train.py" }).click();
   await page.getByRole("button", { name: "Unstage src/model/lpl_layer.py" }).click();
-  await expect(page.getByRole("button", { name: "Commit all 5 + 3 rlab records" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Commit all 5 + 3 Assay records" })).toBeVisible();
   await page.getByRole("button", { name: "Stage all" }).click();
   await expect(page.getByRole("button", { name: "Commit 5 staged" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Unstage all" })).toBeVisible();
@@ -92,7 +92,7 @@ test("Ctrl+Enter commits the message, and an empty message is caught first", asy
   await message.press("Control+Enter");
   await expect(page.getByRole("status").getByText("Committed e41c2a9.")).toBeVisible();
   await expect(message).toHaveValue("");
-  await expect(page.getByRole("button", { name: "Commit all 4 + 3 rlab records" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Commit all 4 + 3 Assay records" })).toBeVisible();
   await expect(page.getByText("Train with the decorrelation term on")).toBeVisible();
 });
 
@@ -229,10 +229,10 @@ test("discarding a staged new file or a rename says what really happens", async 
   await expect(page.getByText("Undid the rename: src/eval_probe.py is back.")).toBeVisible();
 });
 
-test("when only rlab's records changed there is nothing of yours to commit", async ({ page }) => {
+test("when only Assay's records changed there is nothing of yours to commit", async ({ page }) => {
   await openGit(page, "records-only");
   await expect(page.getByText("Nothing to commit. Your work is all in git.")).toBeVisible();
-  await expect(page.getByText("Only rlab's records changed; rlab commits them as substeps finish.")).toBeVisible();
+  await expect(page.getByText("Only Assay's records changed; Assay commits them as substeps finish.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Commit", exact: true })).toBeDisabled();
   await shot(page, "records-only");
 });
@@ -287,10 +287,10 @@ test("automatic commit settings are saved when switched", async ({ page }) => {
   await expect(page.getByText("Git settings saved.")).toBeVisible();
 });
 
-test("rlab's records are folded away until asked for", async ({ page }) => {
+test("Assay's records are folded away until asked for", async ({ page }) => {
   await openGit(page);
   await expect(row(page, "research/decision-log.md")).toHaveCount(0);
-  await page.getByRole("button", { name: /rlab records/ }).click();
+  await page.getByRole("button", { name: /Assay records/ }).click();
   await expect(row(page, "research/decision-log.md")).toBeVisible();
 });
 

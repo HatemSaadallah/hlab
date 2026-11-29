@@ -1,4 +1,4 @@
-//! Where rlab looks for new versions. The release workflow publishes `latest.json` with
+//! Where Assay looks for new versions. The release workflow publishes `latest.json` with
 //! every tagged release; GitHub serves the newest one at `…/releases/latest/download/`.
 //! The repository is private for now, so a check fails until releases are public or move
 //! (docs/decision-log.md, "Automatic updates"): change the one address below.
@@ -12,7 +12,7 @@ macro_rules! releases {
 /// The update manifest (Tauri's static updater format).
 pub const MANIFEST_URL: &str = concat!(releases!(), "/latest/download/latest.json");
 
-/// The page with every download, for installs rlab cannot update itself.
+/// The page with every download, for installs Assay cannot update itself.
 pub const RELEASE_PAGE_URL: &str = concat!(releases!(), "/latest");
 
 #[cfg(test)]

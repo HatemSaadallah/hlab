@@ -45,7 +45,7 @@ pub fn agent_badge(
         return badge(live.backend, model, origin);
     }
     if snapshot.agents.is_none() {
-        // The settings say which backend and model; with them unreadable, rlab does not know.
+        // The settings say which backend and model; with them unreadable, Assay does not know.
         let backend = backend_to_start(facts, snapshot, agent);
         return AgentBadge {
             backend_label: "Unknown".to_string(),

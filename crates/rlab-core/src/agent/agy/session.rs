@@ -1,7 +1,7 @@
 //! One running Antigravity CLI (`agy acp`) session, attached to one card or the lead.
 //! A reader thread handles the ACP handshake (`initialize` → `session/new`, or
 //! `session/resume` falling back to `session/load` → `session/set_mode` &
-//! `session/set_model`), buffers streamed text per turn, auto-allows rlab's own MCP
+//! `session/set_model`), buffers streamed text per turn, auto-allows Assay's own MCP
 //! tools, and emits [`AgentEvent`]s. Studio tool calls from `rlab mcp` arrive through
 //! the [`StudioBridge`].
 
@@ -234,7 +234,7 @@ fn bridge_failed(reason: &str) -> AgentEvent {
 fn bridge_unavailable(err: &std::io::Error) -> AgentEvent {
     AgentEvent::Notice {
         text: format!(
-            "rlab could not open its studio bridge ({err}), so AGY's `ask_user` and the \
+            "Assay could not open its studio bridge ({err}), so AGY's `ask_user` and the \
              lead's substep tools are unavailable; AGY's own questions still reach you."
         ),
         error: true,
@@ -248,7 +248,7 @@ fn skipped_server_notices(config: &SessionConfig) -> Vec<AgentEvent> {
         .filter(|name| name.as_str() != protocol::RLAB_SERVER && protocol::clashes_with_rlab(name))
         .map(|name| AgentEvent::Notice {
             text: format!(
-                "MCP server `{name}` was not given to AGY: its tools would look like rlab's own."
+                "MCP server `{name}` was not given to AGY: its tools would look like Assay's own."
             ),
             error: true,
         })

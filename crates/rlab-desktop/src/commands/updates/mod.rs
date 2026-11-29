@@ -1,4 +1,4 @@
-//! Automatic updates: the top-bar badge and Settings → Updates. rlab checks at startup
+//! Automatic updates: the top-bar badge and Settings → Updates. Assay checks at startup
 //! and every six hours, downloads a newer version in the background, and installs it when
 //! no agent is working or when the researcher quits. How it installs depends on how this
 //! copy was installed (`kind.rs`, `plan.rs`).
@@ -57,7 +57,7 @@ pub async fn update_status(
 pub async fn update_check_now(updates: State<'_, Arc<Updates>>) -> Result<(), String> {
     let state = updates.snapshot();
     if state.is_busy() {
-        return Err("rlab is already checking or updating.".into());
+        return Err("Assay is already checking or updating.".into());
     }
     if !state.can_check() {
         return Err("A new version is already downloaded; install it first.".into());
@@ -74,7 +74,7 @@ pub async fn update_install(
     updates: State<'_, Arc<Updates>>,
 ) -> Result<String, String> {
     if updates.snapshot().is_busy() {
-        return Err("rlab is already downloading or installing the update.".into());
+        return Err("Assay is already downloading or installing the update.".into());
     }
     let updates = updates.inner().clone();
     install::run(&app, &updates, plan::Trigger::Clicked).await
@@ -92,7 +92,7 @@ pub async fn update_restart(
     }
     let working = service::working_agents(&app)
         .await
-        .ok_or("rlab could not tell whether agents are working.")?;
+        .ok_or("Assay could not tell whether agents are working.")?;
     plan::restart_allowed(working)?;
     app.restart()
 }
@@ -111,7 +111,7 @@ pub async fn update_save_prefs(
         install_automatically,
     };
     let path =
-        settings::prefs_path().ok_or("rlab cannot find your home folder to save settings in.")?;
+        settings::prefs_path().ok_or("Assay cannot find your home folder to save settings in.")?;
     tauri::async_runtime::spawn_blocking(move || save_switches(&path, switches))
         .await
         .map_err(|err| format!("Saving the update settings stopped unexpectedly: {err}"))??;

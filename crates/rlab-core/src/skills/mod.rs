@@ -1,4 +1,4 @@
-//! Agent skills (folders with a `SKILL.md`, the Agent Skills format) that rlab gives
+//! Agent skills (folders with a `SKILL.md`, the Agent Skills format) that Assay gives
 //! each kind of agent in a project: the lead, the planner, the substep agents and the
 //! checker. The researcher picks them per role; `.rlab/rlab.toml` records the choice
 //! (`[skills]`), and each session gets its role's skills from one folder in

@@ -87,7 +87,7 @@ impl Runner for LocalRunner {
 }
 
 /// The process groups of the processes whose command line contains `pattern`, never
-/// rlab's own group.
+/// Assay's own group.
 fn process_groups(pattern: &str) -> Result<std::collections::BTreeSet<u32>> {
     let found = Command::new("pgrep")
         .args(["-f", pattern])

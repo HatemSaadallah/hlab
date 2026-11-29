@@ -1,6 +1,6 @@
 //! AGY reports a used-up quota only in words ("⚠ Individual quota reached. … Resets in
 //! 3h50…", or a failed prompt "quota exhausted"). Turn those into the same usage event
-//! Claude sends, so rlab knows AGY is at its limit (and when it resets) and does not move
+//! Claude sends, so Assay knows AGY is at its limit (and when it resets) and does not move
 //! agents onto it.
 
 use std::time::{SystemTime, UNIX_EPOCH};

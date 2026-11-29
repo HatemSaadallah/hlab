@@ -95,7 +95,7 @@ function checkerChip() {
   const label = `${labels[backend]} · ${model || (fromConfig ? "gpt-6.1-sol" : "default model")}`;
   const detail = fromConfig ? "Codex's own default · reasoning high · ChatGPT sign-in" : backend === "codex" ? "ChatGPT sign-in" : null;
   const warning = fromConfig
-    ? "This model is Codex's own default, from ~/.codex/config.toml. rlab cannot tell whether your ChatGPT sign-in accepts it; if checks fail with “model not found”, choose a model here."
+    ? "This model is Codex's own default, from ~/.codex/config.toml. Assay cannot tell whether your ChatGPT sign-in accepts it; if checks fail with “model not found”, choose a model here."
     : null;
   return { label, detail, warning };
 }
@@ -137,7 +137,7 @@ function statusBar(): StatusBarView {
   };
 }
 
-const blocked = () => (scenario === "broken" ? `rlab cannot read the project settings, so nothing here can be changed until the file is fixed: ${BROKEN}` : null);
+const blocked = () => (scenario === "broken" ? `Assay cannot read the project settings, so nothing here can be changed until the file is fixed: ${BROKEN}` : null);
 const picker = (list: ModelPreset[], current: string) => ({ presets: list, current, currentIsPreset: list.some((preset) => preset.id === current) });
 
 function workMenu(): WorkMenu {

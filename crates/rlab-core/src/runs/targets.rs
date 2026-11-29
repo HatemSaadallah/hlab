@@ -22,7 +22,7 @@
 //! cpus = 8
 //! ```
 //!
-//! `local` always exists. rlab uses the system `ssh` and `rsync`, so keys and agents
+//! `local` always exists. Assay uses the system `ssh` and `rsync`, so keys and agents
 //! stay with OpenSSH and never pass through rlab.
 
 use std::collections::BTreeMap;
@@ -106,7 +106,7 @@ pub fn parse_file(text: &str) -> Result<TargetsFile> {
     Ok(file)
 }
 
-/// The checks every target passes before rlab uses it: each setting on one line, and an
+/// The checks every target passes before Assay uses it: each setting on one line, and an
 /// ssh login ssh cannot mistake for one of its own options.
 pub fn check(name: &str, target: &Target) -> Result<()> {
     check_one_line(name, target)?;

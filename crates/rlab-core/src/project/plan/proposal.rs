@@ -1,5 +1,5 @@
 //! A proposed workflow: major steps that group substeps, and the dependency graph
-//! between substeps. The planner writes it; rlab validates it before the researcher
+//! between substeps. The planner writes it; Assay validates it before the researcher
 //! sees it, and again before it is approved.
 
 use std::collections::{HashMap, HashSet};
@@ -14,7 +14,7 @@ pub const MAX_MAJOR_STEPS: usize = 12;
 pub const MAX_SUBSTEPS: usize = 24;
 const MAX_TITLE: usize = 120;
 
-/// Records rlab keeps for itself. A substep may never be asked to produce them, or the
+/// Records Assay keeps for itself. A substep may never be asked to produce them, or the
 /// gate that checks its outputs would push the agent to forge them.
 const RESERVED_OUTPUTS: [&str; 8] = [
     ".rlab",
@@ -188,7 +188,7 @@ fn validate_substep(substep: &Substep) -> Result<()> {
     }
     if substep.kind == StepKind::Check {
         return Err(invalid(format!(
-            "substep `{}` cannot be a checker step; rlab checks every substep independently",
+            "substep `{}` cannot be a checker step; Assay checks every substep independently",
             substep.id
         )));
     }
@@ -251,7 +251,7 @@ fn output_problem(output: &str) -> Option<&'static str> {
     let reserved = RESERVED_OUTPUTS
         .iter()
         .any(|record| normalised == *record || normalised.starts_with(&format!("{record}/")));
-    reserved.then_some("is one of rlab's own records")
+    reserved.then_some("is one of Assay's own records")
 }
 
 fn validate_dependencies(substeps: &HashMap<&str, &Substep>) -> Result<()> {
@@ -439,7 +439,7 @@ pub(crate) mod tests {
             let mut step = substep("a", &[]);
             step.produces = vec![path.to_string()];
             assert!(
-                error_of(&proposal(vec![step])).contains("rlab's own records"),
+                error_of(&proposal(vec![step])).contains("Assay's own records"),
                 "{path}"
             );
         }

@@ -1,7 +1,7 @@
 //! Driving Codex via `codex app-server` (JSON-RPC 2.0 on stdio).
 //!
-//! - [`requests`]: what rlab sends (launch arguments, client requests).
-//! - [`server_requests`], [`user_input`], [`pending`]: requests Codex sends rlab, and
+//! - [`requests`]: what Assay sends (launch arguments, client requests).
+//! - [`server_requests`], [`user_input`], [`pending`]: requests Codex sends Assay, and
 //!   the replies to them.
 //! - [`notifications`], [`items`], [`rate_limits`]: Codex notifications as [`AgentEvent`]s.
 //! - [`state`], [`handshake`], [`turns`]: the handshake and turn state machine.

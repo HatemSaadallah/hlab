@@ -1,7 +1,7 @@
 //! One git action at a time in the whole app. Two at once (a pull while staging, an
 //! automatic commit while the researcher commits) fight over git's index lock and leave a
 //! confusing error, so every action that changes the repository holds the one slot: the
-//! researcher's actions ask for it and are told to wait when it is taken, rlab's automatic
+//! researcher's actions ask for it and are told to wait when it is taken, Assay's automatic
 //! commits wait their turn.
 
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
@@ -24,7 +24,7 @@ pub enum GitWork {
     Publish,
     SaveAutomation,
     SignOut,
-    /// rlab committing (and maybe pushing) substeps that passed their check.
+    /// Assay committing (and maybe pushing) substeps that passed their check.
     AutoCommit,
 }
 

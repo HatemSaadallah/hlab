@@ -1,4 +1,4 @@
-//! What one AGY session remembers between messages: the requests rlab has sent and is
+//! What one AGY session remembers between messages: the requests Assay has sent and is
 //! waiting on, the requests AGY (or the studio bridge) sent that the studio has not
 //! answered yet, and the current turn.
 
@@ -20,7 +20,7 @@ use crate::agent::session::{ASK_USER_TOOL, SessionConfig};
 /// What a studio tool call hears when its turn was cancelled.
 pub const INTERRUPTED: &str = "The researcher interrupted the turn.";
 
-/// A request rlab sent to AGY, by what its response means.
+/// A request Assay sent to AGY, by what its response means.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Sent {
     Initialize,

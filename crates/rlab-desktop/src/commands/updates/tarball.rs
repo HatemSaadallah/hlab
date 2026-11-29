@@ -2,7 +2,7 @@
 //! signature, unpack the tarball next to the download, then run its own install.sh as the
 //! researcher (no sudo). Nothing is unpacked before the signature passes, and the
 //! unpacked folder only appears once it is complete, so a failed update leaves the
-//! installed rlab as it was.
+//! installed Assay as it was.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ fn release_folder(partial: &Path) -> Result<PathBuf, String> {
         .map(|entry| entry.path())
         .collect();
     let [folder] = entries.as_slice() else {
-        return Err("The downloaded update is not an rlab release folder.".into());
+        return Err("The downloaded update is not an Assay release folder.".into());
     };
     let missing: Vec<&str> = REQUIRED
         .into_iter()

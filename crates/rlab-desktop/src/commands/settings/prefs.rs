@@ -23,7 +23,7 @@ pub fn read_from(path: &Path) -> Result<AgentPrefs, String> {
     };
     serde_json::from_str(&text).map_err(|err| {
         format!(
-            "Cannot read your personal settings in {}: {err}. Fix or remove the file; rlab does not save over it.",
+            "Cannot read your personal settings in {}: {err}. Fix or remove the file; Assay does not save over it.",
             path.display()
         )
     })

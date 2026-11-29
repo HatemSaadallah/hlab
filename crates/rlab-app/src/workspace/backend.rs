@@ -61,7 +61,7 @@ impl Workspace {
     }
 
     /// The project's agent settings, or `None` with the error shown: saving over a file
-    /// rlab cannot read would wipe the researcher's other settings.
+    /// Assay cannot read would wipe the researcher's other settings.
     fn agent_settings(&mut self) -> Option<settings::AgentSettings> {
         match settings::load(&self.root) {
             Ok(current) => Some(current),

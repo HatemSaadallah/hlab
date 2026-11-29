@@ -63,7 +63,7 @@
           <p class="text-[12px] text-muted">Signed in with the GitHub CLI (gh)</p>
         {:else if status.kind === "signed-out"}
           <p class="text-[13.5px] font-semibold">Not signed in to GitHub</p>
-          <p class="text-[12px] leading-snug text-muted">Sign in to publish, push and pull. rlab uses the GitHub CLI; your token stays in its keyring.</p>
+          <p class="text-[12px] leading-snug text-muted">Sign in to publish, push and pull. Assay uses the GitHub CLI; your token stays in its keyring.</p>
         {:else if status.kind === "no-cli"}
           <p class="text-[13.5px] font-semibold">The GitHub CLI (gh) is not installed</p>
           <p class="text-[12px] leading-snug text-muted">Install gh to publish, push and pull with your GitHub account, then check again.</p>

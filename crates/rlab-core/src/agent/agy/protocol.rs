@@ -1,4 +1,4 @@
-//! ACP (Agent Client Protocol) JSON-RPC 2.0 messages rlab writes to `agy acp`.
+//! ACP (Agent Client Protocol) JSON-RPC 2.0 messages Assay writes to `agy acp`.
 
 use std::path::Path;
 
@@ -8,12 +8,12 @@ use super::bridge::STUDIO_SOCKET_ENV;
 use crate::agent::session::SessionConfig;
 use crate::types::{AgentBackend, PermissionMode};
 
-/// JSON-RPC "method not found", for agent requests rlab does not implement.
+/// JSON-RPC "method not found", for agent requests Assay does not implement.
 pub const METHOD_NOT_FOUND: i64 = -32601;
 /// ACP "resource not found": `agy` answers `session/load` of an unknown id with it.
 pub const RESOURCE_NOT_FOUND: i64 = -32002;
 
-/// The MCP server name rlab's own tools live under. AGY exposes them as
+/// The MCP server name Assay's own tools live under. AGY exposes them as
 /// `mcp_rlab_<tool>`, so no other server may use this name or prefix.
 pub const RLAB_SERVER: &str = "rlab";
 
@@ -23,7 +23,7 @@ pub enum OpenMethod {
     New,
     /// Restore without replaying history.
     Resume,
-    /// Restore by replaying history; rlab drops the replayed updates.
+    /// Restore by replaying history; Assay drops the replayed updates.
     Load,
 }
 
@@ -37,7 +37,7 @@ impl OpenMethod {
     }
 }
 
-/// `initialize`. rlab advertises form elicitation so AGY's own `ask_question` tool
+/// `initialize`. Assay advertises form elicitation so AGY's own `ask_question` tool
 /// reaches the studio as an `elicitation/create` request.
 pub fn initialize_request(id: u64) -> String {
     rpc_request(
@@ -158,7 +158,7 @@ pub fn error_reply(rpc_id: &Value, code: i64, message: &str) -> String {
     .to_string()
 }
 
-/// Whether a user-configured MCP server would be mistaken for rlab's own tools.
+/// Whether a user-configured MCP server would be mistaken for Assay's own tools.
 pub fn clashes_with_rlab(server_name: &str) -> bool {
     server_name == RLAB_SERVER || server_name.starts_with(&format!("{RLAB_SERVER}_"))
 }

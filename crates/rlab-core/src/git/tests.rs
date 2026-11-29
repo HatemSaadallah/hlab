@@ -144,7 +144,7 @@ fn shared_config_is_committed_and_nothing_else() {
     std::fs::write(root.join(".rlab/rlab.toml"), "[agents]\n").unwrap();
     std::fs::write(root.join("scratch.py"), "x = 1\n").unwrap();
     assert!(
-        commit_shared_config(root, "Update rlab settings")
+        commit_shared_config(root, "Update Assay settings")
             .unwrap()
             .is_some()
     );

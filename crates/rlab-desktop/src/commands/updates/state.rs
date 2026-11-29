@@ -8,7 +8,7 @@ use super::manifest::{Download, Manifest};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Phase {
-    /// Not checked since rlab started.
+    /// Not checked since Assay started.
     Idle,
     Checking,
     UpToDate,
@@ -25,7 +25,7 @@ pub enum Phase {
     Installing,
     /// Installed; the new version runs after a restart.
     Installed,
-    /// rlab could not run the package install; the researcher runs `command` instead.
+    /// Assay could not run the package install; the researcher runs `command` instead.
     Manual {
         file: PathBuf,
         command: String,
@@ -54,7 +54,7 @@ pub struct State {
     pub phase: Phase,
     pub release: Option<Release>,
     pub checked_at: Option<f64>,
-    /// The version rlab was updated to since it last ran, until the researcher dismisses it.
+    /// The version Assay was updated to since it last ran, until the researcher dismisses it.
     pub just_updated: Option<String>,
 }
 
@@ -155,7 +155,7 @@ fn newer_release(text: &str, current: &str, key: Option<&str>) -> Result<Option<
     let download = key.and_then(|key| manifest.download(key)).cloned();
     if key.is_some() && download.is_none() {
         return Err(format!(
-            "rlab {} is out, but it has no download for this kind of install yet.",
+            "Assay {} is out, but it has no download for this kind of install yet.",
             manifest.version
         ));
     }

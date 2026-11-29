@@ -105,7 +105,7 @@ fn describe(name: &str, checker: &CheckerConfig, effective: &EffectiveModel) -> 
 }
 
 /// A Codex model taken from `~/.codex/config.toml` may be one the researcher's ChatGPT
-/// sign-in refuses; rlab only finds out when a check runs.
+/// sign-in refuses; Assay only finds out when a check runs.
 fn unverified_default(backend: CheckerBackend, source: &ModelSource) -> Option<String> {
     let ModelSource::BackendDefault(path) = source else {
         return None;
@@ -114,7 +114,7 @@ fn unverified_default(backend: CheckerBackend, source: &ModelSource) -> Option<S
         return None;
     }
     Some(format!(
-        "This model is Codex's own default, from {}. rlab cannot tell whether your ChatGPT \
+        "This model is Codex's own default, from {}. Assay cannot tell whether your ChatGPT \
          sign-in accepts it; if checks fail with “model not found”, choose a model here.",
         home_relative(path)
     ))

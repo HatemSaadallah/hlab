@@ -155,7 +155,7 @@ pub fn describe_tool(name: &str, summary: &str) -> String {
     }
 }
 
-/// rlab's own tools (whatever prefix a backend gives them), which the researcher should
+/// Assay's own tools (whatever prefix a backend gives them), which the researcher should
 /// never see by their internal names.
 fn describe_rlab_tool(tool: &str) -> Option<&'static str> {
     let phrase = match tool {

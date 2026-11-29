@@ -41,7 +41,7 @@ pub fn pretty(value: &impl Serialize) -> String {
     serde_json::to_string_pretty(value).expect("JSON values serialize")
 }
 
-/// The configuration rlab builds for a session, from the same code the sessions use.
+/// The configuration Assay builds for a session, from the same code the sessions use.
 fn preview(places: &Places, servers: &BTreeMap<String, Value>) -> String {
     let project = places.project.clone().unwrap_or_default();
     let card = places.selected_card.as_deref().unwrap_or(ANY_CARD);

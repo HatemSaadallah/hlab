@@ -140,7 +140,7 @@ test("the checker warns about an unverified default and can be changed or turned
   await page.goto("/");
   await chip(page, "Checker").click();
   const popover = page.getByRole("dialog");
-  await expect(popover.getByRole("note")).toContainText("rlab cannot tell whether your ChatGPT sign-in accepts it");
+  await expect(popover.getByRole("note")).toContainText("Assay cannot tell whether your ChatGPT sign-in accepts it");
   await shootBottom(page, "status-checker.png", 700);
   await popover.getByRole("group", { name: "Checker model presets" }).getByRole("radio", { name: "gpt-6.1-sol" }).click();
   await expect(popover.getByRole("note")).toHaveCount(0);

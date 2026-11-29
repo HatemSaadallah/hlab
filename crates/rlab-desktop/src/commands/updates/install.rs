@@ -63,7 +63,7 @@ async fn may_install(app: &AppHandle, updates: &Updates, trigger: Trigger) -> Re
     let automatic = prefs.install_automatically;
     let working = service::working_agents(app)
         .await
-        .ok_or("rlab could not tell whether agents are working, so the update waits.")?;
+        .ok_or("Assay could not tell whether agents are working, so the update waits.")?;
     let delivery = updates.kind.delivery();
     let decision = plan::decide(delivery, automatic, working, trigger);
     if trigger == Trigger::Background {
@@ -99,13 +99,13 @@ async fn settle(
                 service::tell_installed(app, &release.version);
             }
             Ok(format!(
-                "rlab {} is installed. Restart rlab to use it.",
+                "Assay {} is installed. Restart Assay to use it.",
                 release.version
             ))
         }
         Ok(phase) => {
             updates.with(|state| state.phase = phase);
-            Ok("rlab could not install the package itself; run the command shown.".into())
+            Ok("Assay could not install the package itself; run the command shown.".into())
         }
         Err(message) => {
             updates.with(|state| state.failed(message.clone()));
@@ -116,7 +116,7 @@ async fn settle(
     result
 }
 
-/// Install `file` now (blocking). On Windows the setup program closes rlab, so this does
+/// Install `file` now (blocking). On Windows the setup program closes Assay, so this does
 /// not return when it starts.
 pub fn install_file(
     app: &AppHandle,
@@ -157,7 +157,7 @@ pub fn install_file(
                 package::install_with_pkexec(manager, file),
             ))
         }
-        Delivery::DownloadPage => Err("This copy of rlab cannot update itself.".into()),
+        Delivery::DownloadPage => Err("This copy of Assay cannot update itself.".into()),
     }
 }
 
@@ -186,7 +186,7 @@ fn read(file: &Path) -> Result<Vec<u8>, String> {
     })
 }
 
-/// rlab is quitting: install a downloaded update now when the rules allow it.
+/// Assay is quitting: install a downloaded update now when the rules allow it.
 pub fn on_exit(app: &AppHandle) {
     let Some(updates) = app.try_state::<Arc<Updates>>() else {
         return;

@@ -1,5 +1,5 @@
 //! One Slurm account's view of its cluster: free capacity with a tone for each figure, the
-//! account's limits as meters, the nodes, its jobs (rlab's linked to their card), recent
+//! account's limits as meters, the nodes, its jobs (Assay's linked to their card), recent
 //! jobs, storage, and the other accounts on the same machine.
 
 use rlab_core::compute::slurm::Snapshot;
@@ -97,7 +97,7 @@ pub struct ClusterView {
     pub jobs: Vec<JobView>,
     pub recent: Vec<RecentJob>,
     pub storage: Option<StorageView>,
-    /// The size of the rlab work folder, when it exists.
+    /// The size of the Assay work folder, when it exists.
     pub workdir_bytes: Option<f64>,
 }
 

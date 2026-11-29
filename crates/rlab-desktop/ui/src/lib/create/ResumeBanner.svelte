@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Area: create. Offers to resume agents that were working when rlab closed. It is
+  // Area: create. Offers to resume agents that were working when Assay closed. It is
   // always on screen, so it also hosts the area's window-wide parts (CreateHost).
   import { ChevronDown, Play, RotateCcw } from "@lucide/svelte";
   import { slide } from "svelte/transition";
@@ -16,7 +16,7 @@
   let error = $state<string>();
 
   const headline = $derived(
-    pending.length === 1 ? `“${pending[0]?.title}” was working when rlab closed.` : `${pending.length} agents were working when rlab closed.`,
+    pending.length === 1 ? `“${pending[0]?.title}” was working when Assay closed.` : `${pending.length} agents were working when Assay closed.`,
   );
 
   async function resume(cardIds: string[], which: string) {

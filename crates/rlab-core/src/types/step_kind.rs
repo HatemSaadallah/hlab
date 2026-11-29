@@ -12,7 +12,7 @@ pub enum StepKind {
     Ask,
     /// A training or evaluation run, started detached through `rlab run`.
     Run,
-    /// A mechanical gate checked by rlab itself.
+    /// A mechanical gate checked by Assay itself.
     Gate,
     /// The independent checker agent reviews the card.
     Check,

@@ -63,7 +63,7 @@ impl Checks {
     }
 
     /// Checks that could not run since the last call, as (card, why), to be recorded
-    /// where the researcher can read them after rlab restarts.
+    /// where the researcher can read them after Assay restarts.
     pub fn take_failures(&mut self) -> Vec<(String, String)> {
         std::mem::take(&mut self.failures)
     }

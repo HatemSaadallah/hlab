@@ -1,6 +1,6 @@
 # Porting the studio to Tauri 2 + Svelte 5
 
-`crates/rlab-desktop` is rlab's desktop app: a Tauri 2 window whose screens are
+`crates/rlab-desktop` is Assay's desktop app: a Tauri 2 window whose screens are
 Svelte 5 + TypeScript. The logic crates (`rlab-core`, `rlab-app`) stay; the old GPUI
 studio (`crates/rlab-studio`) has been removed.
 

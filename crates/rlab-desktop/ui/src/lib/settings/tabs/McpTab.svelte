@@ -43,7 +43,7 @@
     {#if problem}
       <p class="flex items-center gap-1.5 text-[12px] text-danger" role="alert"><CircleAlert size={13} />{problem}</p>
     {:else}
-      <p class="text-[12px] text-muted">The name <code class="font-mono text-text">rlab</code> is reserved for rlab's own server.</p>
+      <p class="text-[12px] text-muted">The name <code class="font-mono text-text">Assay</code> is reserved for Assay's own server.</p>
     {/if}
     {#snippet footer()}
       <SaveBar
@@ -63,8 +63,8 @@
   <Section
     title="What a session gets"
     detail={view.mcp.card
-      ? `The MCP configuration rlab gives a session on ${view.mcp.card}, with your servers as typed above.`
-      : "The MCP configuration rlab gives a session, with your servers as typed above. Select a card to see its own."}
+      ? `The MCP configuration Assay gives a session on ${view.mcp.card}, with your servers as typed above.`
+      : "The MCP configuration Assay gives a session, with your servers as typed above. Select a card to see its own."}
   >
     <pre class="selectable max-h-72 overflow-auto rounded-lg border border-line bg-bg px-3.5 py-3 font-mono text-[12px] leading-5 text-muted">{preview}</pre>
   </Section>

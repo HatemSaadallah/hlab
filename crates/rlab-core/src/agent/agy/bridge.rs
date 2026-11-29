@@ -1,6 +1,6 @@
 //! The studio bridge: how `rlab mcp`, which AGY starts, reaches the studio.
 //!
-//! Claude Code and Codex hand rlab's studio tools (`ask_user` and the lead's
+//! Claude Code and Codex hand Assay's studio tools (`ask_user` and the lead's
 //! `message_substep`, `start_substep`, `stop_substep`) to the studio themselves, with
 //! the answer travelling back in the tool input. ACP cannot carry an answer back in a
 //! permission reply, so for AGY the driver listens on a private Unix socket instead and

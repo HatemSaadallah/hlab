@@ -1,5 +1,5 @@
 //! The skills each role gets before the researcher chooses (a project with no `[skills]`
-//! table), and why some superpowers skills stay off: they fight how rlab works.
+//! table), and why some superpowers skills stay off: they fight how Assay works.
 
 use std::collections::BTreeSet;
 
@@ -24,32 +24,32 @@ fn superpowers_defaults(role: SkillRole) -> &'static [&'static str] {
     }
 }
 
-/// Why a skill is off by default because it conflicts with rlab, if it does.
+/// Why a skill is off by default because it conflicts with Assay, if it does.
 pub fn why_off(id: &SkillId) -> Option<&'static str> {
     if id.pack != SUPERPOWERS_PACK {
         return None;
     }
     let reason = match id.name.as_str() {
-        "using-git-worktrees" => "rlab gives each substep its place to work and commits for it.",
+        "using-git-worktrees" => "Assay gives each substep its place to work and commits for it.",
         "finishing-a-development-branch" => {
-            "It offers merges and pull requests; rlab commits each passed substep and merges nothing."
+            "It offers merges and pull requests; Assay commits each passed substep and merges nothing."
         }
         "subagent-driven-development" => {
-            "rlab already splits the work into substeps, each with its own agent and check."
+            "Assay already splits the work into substeps, each with its own agent and check."
         }
         "dispatching-parallel-agents" => "rlab runs independent substeps side by side itself.",
-        "executing-plans" => "rlab carries out the approved workflow substep by substep.",
+        "executing-plans" => "Assay carries out the approved workflow substep by substep.",
         "using-superpowers" => {
-            "It tells agents to invoke skills before any reply, which fights rlab's own flow."
+            "It tells agents to invoke skills before any reply, which fights Assay's own flow."
         }
-        "requesting-code-review" => "rlab has its own independent checker for every substep.",
+        "requesting-code-review" => "Assay has its own independent checker for every substep.",
         _ => return None,
     };
     Some(reason)
 }
 
 /// The defaults for the skills installed now. Skills that are not installed are simply
-/// not chosen. The researcher's own and the project's skills (such as rlab's generated
+/// not chosen. The researcher's own and the project's skills (such as Assay's generated
 /// `project-rules`) stay on for every role but the checker, as agents saw them before.
 pub fn default_selection(catalog: &Catalog) -> Selection {
     let mut selection = Selection::default();
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn conflicting_skills_say_why_they_are_off() {
         let off = SkillId::new("superpowers", "using-superpowers");
-        assert!(why_off(&off).unwrap().contains("rlab's own flow"));
+        assert!(why_off(&off).unwrap().contains("Assay's own flow"));
         assert!(why_off(&SkillId::new("superpowers", "brainstorming")).is_none());
         assert!(why_off(&SkillId::new("personal", "using-git-worktrees")).is_none());
     }

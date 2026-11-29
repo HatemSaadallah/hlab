@@ -68,12 +68,12 @@ pub struct Workspace {
     pub agents: Agents,
     pub checks: Checks,
     pub monitor: Option<crate::monitor::Monitor>,
-    /// Work cut off when rlab last closed, offered for resuming.
+    /// Work cut off when Assay last closed, offered for resuming.
     pub interrupted: crate::interrupted::Interrupted,
     /// Ready substeps already found to have a saved session, so the sessions file is not
     /// read again for them on every tick.
     saved_sessions: std::collections::HashSet<String>,
-    /// Revision planners this run of rlab has started, so the tick never starts one twice.
+    /// Revision planners this run of Assay has started, so the tick never starts one twice.
     revisions_started: std::collections::HashSet<String>,
     /// The workflow's ETA, kept current on the tick.
     pub eta: EtaState,

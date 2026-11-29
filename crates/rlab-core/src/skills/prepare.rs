@@ -37,7 +37,7 @@ pub struct SessionSkills {
     pub names: Vec<String>,
     /// Chosen skills that are not installed, so not given.
     pub missing: Vec<SkillId>,
-    /// Installed Claude Code plugins with skills (`name@marketplace`). rlab's Claude
+    /// Installed Claude Code plugins with skills (`name@marketplace`). Assay's Claude
     /// sessions switch them off, so agents see only the skills chosen here.
     pub claude_plugins_off: Vec<String>,
     /// Personal and project skill names Claude Code would load on its own; hidden, as
@@ -173,7 +173,7 @@ fn build(dir: &Path, role: SkillRole, copies: &[Copy]) -> Result<()> {
     let manifest = json!({
         "name": PLUGIN_NAME,
         "version": "1.0.0",
-        "description": format!("The skills rlab gives the {} in this project.", role.label()),
+        "description": format!("The skills Assay gives the {} in this project.", role.label()),
         "skills": ["./.agents/skills/"],
     });
     crate::util::fs::write_json(&fresh.join(".claude-plugin/plugin.json"), &manifest)?;

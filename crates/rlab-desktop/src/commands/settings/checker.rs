@@ -88,7 +88,7 @@ pub fn set_checks_enabled(root: &Path, enabled: bool) -> Result<String, String> 
     })
 }
 
-/// Save the form into the checker the project selects first; a file rlab cannot parse is
+/// Save the form into the checker the project selects first; a file Assay cannot parse is
 /// refused and left as it is.
 pub fn save_checker(root: &Path, form: &CheckerForm) -> Result<String, String> {
     let view = checker_view(root);

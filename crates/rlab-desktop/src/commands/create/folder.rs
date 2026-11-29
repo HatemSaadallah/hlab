@@ -55,7 +55,7 @@ pub fn refuse_setup(folder: &Path) -> Result<(), String> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     if folder.parent().is_none() || home.as_deref().is_some_and(|home| same(home, folder)) {
         return Err(format!(
-            "rlab will not turn {} into a project. Choose or create a folder inside it.",
+            "Assay will not turn {} into a project. Choose or create a folder inside it.",
             folder.display()
         ));
     }
@@ -97,11 +97,11 @@ pub fn set_up(
 pub fn question(folder: &Path) -> SetupQuestion {
     let name = projects::folder_name(folder);
     let adds = format!(
-        "rlab adds research/, .rlab/, src/, tests/, pyproject.toml and .gitignore to {}, and leaves the files already there as they are.",
+        "Assay adds research/, .rlab/, src/, tests/, pyproject.toml and .gitignore to {}, and leaves the files already there as they are.",
         folder.display()
     );
     let git = if rlab_core::git::is_repo(folder) {
-        "The folder is already in a git repository: rlab adds its commit hook there and commits nothing.".to_string()
+        "The folder is already in a git repository: Assay adds its commit hook there and commits nothing.".to_string()
     } else if rlab_core::git::has_identity(folder) {
         format!(
             "It then makes the folder a git repository and commits {} as the first commit.",

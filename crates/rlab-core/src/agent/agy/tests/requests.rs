@@ -1,5 +1,5 @@
 //! Requests that need the studio: permissions, questions, studio tool calls, and
-//! requests rlab does not handle.
+//! requests Assay does not handle.
 
 use serde_json::json;
 

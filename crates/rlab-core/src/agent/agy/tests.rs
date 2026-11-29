@@ -1,4 +1,4 @@
-//! The AGY driver against a scripted fake `agy acp`, which asserts on what rlab sends.
+//! The AGY driver against a scripted fake `agy acp`, which asserts on what Assay sends.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

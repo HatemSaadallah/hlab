@@ -128,7 +128,7 @@ struct File {
     git: GitSettings,
 }
 
-/// `[git]` in `.rlab/rlab.toml`: what rlab commits and pushes on its own.
+/// `[git]` in `.rlab/rlab.toml`: what Assay commits and pushes on its own.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct GitSettings {
     /// Commit a substep's files when it passes its check.

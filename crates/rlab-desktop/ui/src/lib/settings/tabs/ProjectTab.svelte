@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Project tab: the name rlab shows, and the whole project config as text.
+  // Project tab: the name Assay shows, and the whole project config as text.
   import { CircleAlert, FileCog, FolderPen } from "@lucide/svelte";
   import { commands, type SettingsView } from "$lib/ipc/bindings";
   import { Check } from "../check.svelte";
@@ -36,7 +36,7 @@
 {:else}
   {@const project = view.project}
   <div class="space-y-4">
-    <Section title="Name" icon={FolderPen} detail="How rlab shows this project. The folder keeps its name ({project.folderName}).">
+    <Section title="Name" icon={FolderPen} detail="How Assay shows this project. The folder keeps its name ({project.folderName}).">
       <Field label="Display name" for="project-name" error={session.dirty("projectName") ? nameProblem.result : null}>
         <TextInput id="project-name" bind:value={session.drafts!.projectName.value} invalid={Boolean(nameProblem.result)} onsubmit={saveName} />
       </Field>

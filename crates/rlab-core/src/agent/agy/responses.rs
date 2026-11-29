@@ -1,4 +1,4 @@
-//! AGY's responses to the requests rlab sent, by what each request was for.
+//! AGY's responses to the requests Assay sent, by what each request was for.
 
 use serde_json::Value;
 
@@ -28,7 +28,7 @@ impl RpcError {
 pub fn handle_response(id: &Value, message: &Value, state: &mut AgyState) -> Vec<AgentEvent> {
     let Some(kind) = id.as_u64().and_then(|num| state.sent.remove(&num)) else {
         return vec![AgentEvent::Notice {
-            text: format!("AGY answered request {id}, which rlab did not send."),
+            text: format!("AGY answered request {id}, which Assay did not send."),
             error: true,
         }];
     };

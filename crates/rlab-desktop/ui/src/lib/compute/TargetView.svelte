@@ -81,7 +81,7 @@
 <Confirm
   bind:open={removing}
   title="Remove {target.name}?"
-  detail="rlab forgets this connection ({target.scopeLabel.toLowerCase()}). Runs that used it keep their records, and nothing on the server is touched."
+  detail="Assay forgets this connection ({target.scopeLabel.toLowerCase()}). Runs that used it keep their records, and nothing on the server is touched."
   confirm="Remove"
   keep="Keep it"
   onconfirm={remove}

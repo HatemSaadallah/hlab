@@ -44,7 +44,7 @@
     <header class="flex flex-wrap items-center gap-3">
       <div class="min-w-0 flex-1">
         <h2 class="truncate text-[15px] font-semibold tracking-tight" title={view.cardTitle}>Review of {view.cardTitle}</h2>
-        <p class="text-[12px] text-muted">Gates rlab checks, and the independent checker's latest verdict.</p>
+        <p class="text-[12px] text-muted">Gates Assay checks, and the independent checker's latest verdict.</p>
       </div>
       {#if view.status}<Badge tone={cardStatus[view.status].tone}>{cardStatus[view.status].label}</Badge>{/if}
     </header>

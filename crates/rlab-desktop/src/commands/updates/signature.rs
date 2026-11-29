@@ -1,4 +1,4 @@
-//! Checking a download against rlab's release key before anything is installed. The key
+//! Checking a download against Assay's release key before anything is installed. The key
 //! and the signatures are minisign files, base64-encoded the way Tauri writes them
 //! (`tauri signer generate`, `tauri signer sign`).
 
@@ -7,7 +7,7 @@ use base64::engine::general_purpose::STANDARD;
 use minisign_verify::{PublicKey, Signature};
 
 const NOT_SIGNED: &str =
-    "The download is not signed with rlab's release key, so it was not installed.";
+    "The download is not signed with Assay's release key, so it was not installed.";
 
 /// Whether `data` carries a valid signature for release `version`.
 ///
@@ -20,9 +20,9 @@ pub fn verify(
     version: &str,
 ) -> Result<(), String> {
     let pubkey_text = decode(pubkey_b64)
-        .map_err(|_| "rlab's release key in this build is damaged.".to_string())?;
+        .map_err(|_| "Assay's release key in this build is damaged.".to_string())?;
     let public_key = PublicKey::decode(&pubkey_text)
-        .map_err(|_| "rlab's release key in this build is damaged.".to_string())?;
+        .map_err(|_| "Assay's release key in this build is damaged.".to_string())?;
     let signature_text = decode(signature_b64).map_err(|_| NOT_SIGNED.to_string())?;
     let signature = Signature::decode(&signature_text).map_err(|_| NOT_SIGNED.to_string())?;
     public_key
@@ -32,7 +32,7 @@ pub fn verify(
     match signed_version(signature.trusted_comment()) {
         Some(signed) if same_version(signed, version) => Ok(()),
         Some(signed) => Err(format!(
-            "The download is signed as rlab {signed}, not {version}, so it was not installed."
+            "The download is signed as Assay {signed}, not {version}, so it was not installed."
         )),
         None => Err(
             "The download's signature does not say which version it is, so it was not installed."
@@ -70,7 +70,7 @@ pub mod testing {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
 
-    /// A throwaway key pair made for one test: never rlab's real release key.
+    /// A throwaway key pair made for one test: never Assay's real release key.
     pub struct TestKey {
         pair: minisign::KeyPair,
     }
@@ -125,7 +125,7 @@ mod tests {
     fn a_changed_download_fails() {
         let key = TestKey::new();
         let signature = key.sign(b"new rlab", "0.4.0");
-        let error = verify(b"new rlab!", &signature, &key.public_b64(), "0.4.0").unwrap_err();
+        let error = verify(b"new Assay!", &signature, &key.public_b64(), "0.4.0").unwrap_err();
         assert_eq!(error, NOT_SIGNED);
     }
 
@@ -143,7 +143,7 @@ mod tests {
         let key = TestKey::new();
         let signature = key.sign(b"old rlab", "0.3.0");
         let error = verify(b"old rlab", &signature, &key.public_b64(), "0.4.0").unwrap_err();
-        assert!(error.contains("signed as rlab 0.3.0, not 0.4.0"), "{error}");
+        assert!(error.contains("signed as Assay 0.3.0, not 0.4.0"), "{error}");
     }
 
     #[test]

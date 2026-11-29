@@ -176,7 +176,7 @@ fn a_failed_check_is_an_error_without_a_badge() {
     let mut state = State::new(None);
     state.begin_check();
     state.checked(
-        Err("rlab could not reach the update server.".into()),
+        Err("Assay could not reach the update server.".into()),
         "0.3.0",
         None,
         1.0,
@@ -185,7 +185,7 @@ fn a_failed_check_is_an_error_without_a_badge() {
     assert_eq!(view.phase, UpdatePhase::Failed);
     assert_eq!(
         view.error.as_deref(),
-        Some("rlab could not reach the update server.")
+        Some("Assay could not reach the update server.")
     );
     assert_eq!(view.badge, None);
 }

@@ -60,7 +60,7 @@
       <p class="selectable rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger" role="alert">{appearance.error ?? view.problem}</p>
     {/if}
 
-    <Section title="Theme" icon={Palette} detail="Shared with every rlab window. The top bar's sun and moon switch between a light and a dark theme.">
+    <Section title="Theme" icon={Palette} detail="Shared with every Assay window. The top bar's sun and moon switch between a light and a dark theme.">
       <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" role="radiogroup" aria-label="Theme">
         {#each view.presets as preset (preset.id)}
           {@const active = preset.id === view.preset}

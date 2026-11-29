@@ -96,7 +96,7 @@ fn refuse_staged_outside(root: &Path) -> Result<(), String> {
     ))
 }
 
-/// Commit all the work and rlab's records, leaving out files over the size limit.
+/// Commit all the work and Assay's records, leaving out files over the size limit.
 /// Returns the hash and the files left out.
 fn commit_all(
     root: &Path,
@@ -111,7 +111,7 @@ fn commit_all(
         .collect();
     if sorted.work.is_empty() {
         return Err(if left_out.is_empty() {
-            "Only rlab's records changed; rlab commits them as substeps finish.".to_string()
+            "Only Assay's records changed; Assay commits them as substeps finish.".to_string()
         } else {
             format!(
                 "{} Stage them to commit them anyway.",

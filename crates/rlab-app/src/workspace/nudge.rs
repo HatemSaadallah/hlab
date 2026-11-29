@@ -16,7 +16,7 @@ pub fn at_work(card: &rlab_core::project::card::Card) -> bool {
     matches!(card.meta.status, Status::Plan | Status::Implement) && !plan::is_planner(card)
 }
 
-/// How many times in a row rlab asks an agent to carry on before leaving it to the
+/// How many times in a row Assay asks an agent to carry on before leaving it to the
 /// researcher: enough to get past a turn that ended early, not enough to spin.
 pub const MAX_NUDGES: u32 = 2;
 
@@ -43,11 +43,11 @@ impl Workspace {
                 "Your substep is not finished: you are still on step `{step}` and have not \
                  called complete_step. Carry on with it now. If you need a decision only \
                  the researcher can make, ask with ask_user; if you cannot go on, call \
-                 report_blocked. If you started a run, rlab tells you when it ends."
+                 report_blocked. If you started a run, Assay tells you when it ends."
             );
             live.send_automatic(
                 &message,
-                "Its turn ended before the substep was finished; rlab asked it to carry on.",
+                "Its turn ended before the substep was finished; Assay asked it to carry on.",
             );
         }
     }

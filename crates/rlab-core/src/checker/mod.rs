@@ -166,7 +166,7 @@ fn review_prompt(
     let rubrics = rubric_text(root, checks);
     let runs = runs_listing(root, id);
     format!(
-        "You are the independent checker for card `{id}` (\"{title}\") in an rlab research \
+        "You are the independent checker for card `{id}` (\"{title}\") in an Assay research \
 project. You did not do this work. Review it read-only and be strict: the card only counts as \
 done if you pass it.\n\n\
 Read: research/cards/{id}.md (the card), research/traces/{id}.jsonl (every step, tool call, \

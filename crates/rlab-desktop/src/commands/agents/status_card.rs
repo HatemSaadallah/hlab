@@ -179,12 +179,12 @@ pub fn substep_card(status: &SubstepStatus) -> StatusCard {
         SubstepStatus::WaitingForRuns(runs) => card(
             StatusKind::WaitingForRuns,
             waiting_for_runs(runs),
-            "rlab tells its agent when the run ends, and it carries on.",
+            "Assay tells its agent when the run ends, and it carries on.",
         ),
         SubstepStatus::StoppedEarly => card(
             StatusKind::StoppedEarly,
             "Stopped before finishing its step",
-            "It ended its turn without finishing, even after rlab asked it to carry on. Read its last message and tell it what to do.",
+            "It ended its turn without finishing, even after Assay asked it to carry on. Read its last message and tell it what to do.",
         ),
     }
 }

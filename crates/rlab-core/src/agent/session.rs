@@ -14,7 +14,7 @@ use super::protocol::{self, AgentEvent};
 
 pub use super::tools::{ASK_USER_TOOL, STUDIO_TOOLS};
 
-/// rlab's own tools never need the researcher's approval. `ask_user` is not here: its
+/// Assay's own tools never need the researcher's approval. `ask_user` is not here: its
 /// ask rule is how the question reaches the studio.
 const RLAB_TOOLS: [&str; 10] = [
     "mcp__rlab__complete_step",
@@ -123,7 +123,7 @@ impl SessionConfig {
         // prompt route as questions, so they work whatever the permission mode.
         rules.extend(STUDIO_TOOLS);
         if self.permission_mode != PermissionMode::BypassPermissions {
-            rules.extend(["Bash(rlab run --target:*)", "Bash(rlab budget:*)"]);
+            rules.extend(["Bash(rlab run --target:*)", "Bash(Assay budget:*)"]);
         }
         rules
     }
@@ -380,7 +380,7 @@ fn read_events(
     wake: &dyn Fn(),
 ) {
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        // A line rlab cannot parse is skipped: the CLI adds message types over time.
+        // A line Assay cannot parse is skipped: the CLI adds message types over time.
         let Ok(events) = protocol::parse_line(&line) else {
             continue;
         };

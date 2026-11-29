@@ -51,7 +51,7 @@ pub enum SubstepStatus {
     NeedsYou,
     /// Started, and waiting for the researcher's next message.
     Paused,
-    /// Its agent is idle while a run it started is still going; rlab wakes it when the
+    /// Its agent is idle while a run it started is still going; Assay wakes it when the
     /// run ends.
     RunGoing,
     /// The independent checker is reviewing it.
@@ -134,7 +134,7 @@ pub fn status_of(facts: &StatusFacts) -> SubstepStatus {
             AgentState::Working { .. } => SubstepStatus::Working,
             AgentState::Queued => SubstepStatus::Queued,
             AgentState::NeedsYou | AgentState::LimitReached => SubstepStatus::NeedsYou,
-            // rlab wakes the agent when its run ends: nothing waits on the researcher.
+            // Assay wakes the agent when its run ends: nothing waits on the researcher.
             AgentState::Idle if facts.run_going => SubstepStatus::RunGoing,
             AgentState::Idle | AgentState::Snoozed { .. } => SubstepStatus::Paused,
             AgentState::NotStarted | AgentState::Stopped if facts.prerequisites_pending => {

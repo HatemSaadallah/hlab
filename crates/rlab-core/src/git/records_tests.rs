@@ -1,4 +1,4 @@
-//! rlab's workflow-level records: what goes into their commit, against real temp repos.
+//! Assay's workflow-level records: what goes into their commit, against real temp repos.
 
 use super::*;
 use crate::project::decisions::Author;

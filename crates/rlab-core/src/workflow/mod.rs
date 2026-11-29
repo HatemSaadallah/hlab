@@ -1,5 +1,5 @@
 //! Moving a card through its playbook. The agent finishes a step by calling
-//! `complete_step`; rlab checks the step's contract (required files, and the gate if the
+//! `complete_step`; Assay checks the step's contract (required files, and the gate if the
 //! step is one) before the card moves on, and records everything in the trace.
 //! Checker steps can never be completed this way: only the checker passes a card.
 
@@ -431,7 +431,7 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
     if !going.is_empty() {
         return Err(Error::Config(format!(
             "runs {} are still going. Waiting for runs or for cluster capacity is not a block: \
-             end your turn, and rlab tells you when each run ends so you can carry on. If the \
+             end your turn, and Assay tells you when each run ends so you can carry on. If the \
              work really cannot go on, cancel those runs first, or ask the researcher with `ask_user`.",
             going.join(", ")
         )));

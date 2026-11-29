@@ -26,7 +26,7 @@ const notes = `## What's changed
 **Full changelog:** v0.3.0...v0.4.0`;
 
 const release = { version: "0.4.0", notes, publishedAt: now - 2 * 86_400 };
-const autoHow = "rlab downloads a new version in the background and installs it when no agent is working, or when you quit.";
+const autoHow = "Assay downloads a new version in the background and installs it when no agent is working, or when you quit.";
 
 const view: UpdateView = {
   currentVersion: "0.3.0",
@@ -68,7 +68,7 @@ const scenarios: Record<string, Partial<UpdateView>> = {
   downloading: { phase: "downloading", release, badge: update, progress: 0.62, canCheck: false },
   package: {
     installKind: "Debian or Ubuntu package (.deb)",
-    how: "rlab downloads the new package in the background; installing it asks for your password, so it waits for you to click Install.",
+    how: "Assay downloads the new package in the background; installing it asks for your password, so it waits for you to click Install.",
     phase: "ready",
     release,
     badge: update,
@@ -96,13 +96,13 @@ const scenarios: Record<string, Partial<UpdateView>> = {
   updated: { justUpdated: "0.3.0", badge: { label: "Updated to 0.3.0", done: true } },
   portable: {
     installKind: "Windows, from the .zip",
-    how: "rlab tells you about new versions and links to the download page; it cannot replace this copy itself.",
+    how: "Assay tells you about new versions and links to the download page; it cannot replace this copy itself.",
     phase: "available",
     release,
     badge: update,
     action: { action: "open-page", label: "Open the download page", blocked: null },
   },
-  failed: { phase: "failed", error: "rlab could not reach the update server: connection timed out." },
+  failed: { phase: "failed", error: "Assay could not reach the update server: connection timed out." },
 };
 Object.assign(view, scenarios[scenario] ?? {});
 
@@ -138,12 +138,12 @@ export const handlers: Record<string, Handler> = {
         waiting: null,
       });
       changed();
-      return "rlab could not install the package itself; run the command shown.";
+      return "Assay could not install the package itself; run the command shown.";
     }
     Object.assign(view, { phase: "installing", badge: { label: "Installing 0.4.0…", done: false }, action: null, waiting: null });
     changed();
     setTimeout(finishInstall, 300);
-    return "rlab 0.4.0 is installed. Restart rlab to use it.";
+    return "Assay 0.4.0 is installed. Restart Assay to use it.";
   },
   update_restart: () => null,
   update_save_prefs: ({ check, installAutomatically }) => {

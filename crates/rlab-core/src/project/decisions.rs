@@ -1,5 +1,5 @@
 //! The project's decision log, `research/decision-log.md`: a dated, human-readable record
-//! of everything that shapes the work. rlab appends to it on its own (plans, substeps,
+//! of everything that shapes the work. Assay appends to it on its own (plans, substeps,
 //! gates, checks, the researcher's answers, the lead's actions), and agents add their
 //! own decisions with the `record_decision` tool. It is committed with the project.
 
@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 
-const HEADER: &str = "# Decision log\n\nEverything that shaped this project, newest at the bottom. rlab writes the \
+const HEADER: &str = "# Decision log\n\nEverything that shaped this project, newest at the bottom. Assay writes the \
 dated entries as the work happens; agents add the decisions they make and why.\n";
 
 /// Who an entry comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Author {
-    /// rlab itself, recording an event.
+    /// Assay itself, recording an event.
     Rlab,
     /// The researcher (an answer, an approval).
     Researcher,
@@ -99,7 +99,7 @@ pub fn pending_text(root: &Path, entries: &[Entry]) -> Result<String> {
     Ok(text)
 }
 
-/// Record an event rlab observed about `task`.
+/// Record an event Assay observed about `task`.
 pub fn event(root: &Path, task: Option<&str>, what: &str) -> Result<()> {
     record(
         root,

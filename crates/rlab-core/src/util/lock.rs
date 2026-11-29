@@ -30,7 +30,7 @@ impl ProjectLock {
             }
             if started.elapsed() > LOCK_WAIT {
                 return Err(Error::Config(format!(
-                    "another rlab process is changing this project ({} is held); try again",
+                    "another Assay process is changing this project ({} is held); try again",
                     path.display()
                 )));
             }

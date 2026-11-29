@@ -1,7 +1,7 @@
 //! The Git tab's overview, read from git at most every few seconds. Every workspace change
 //! asks for it again, which while an agent streams is several times a second, and each
 //! read runs `git status` over the project, a remote lookup and `git log`. A git action
-//! finishing (the researcher's or rlab's automatic commit) always gives a fresh read, so
+//! finishing (the researcher's or Assay's automatic commit) always gives a fresh read, so
 //! what the researcher just did shows at once.
 
 use std::path::{Path, PathBuf};

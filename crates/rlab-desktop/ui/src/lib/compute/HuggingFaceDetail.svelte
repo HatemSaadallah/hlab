@@ -51,7 +51,7 @@
   </Panel>
 {:else if detail.read.state === "ready"}
   <Panel>
-    <EmptyState icon={KeyRound} title="No Hugging Face token on this computer" detail="Sign in once in a terminal; rlab then reads the account with the token Hugging Face's tools save.">
+    <EmptyState icon={KeyRound} title="No Hugging Face token on this computer" detail="Sign in once in a terminal; Assay then reads the account with the token Hugging Face's tools save.">
       <div class="mt-2 flex items-center gap-2">
         <code class="rounded-md bg-surface-2 px-2 py-1 font-mono text-[12px]">{SIGN_IN}</code>
         <Button size="sm" variant="ghost" onclick={copySignIn}><Copy size={13} /> Copy</Button>

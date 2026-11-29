@@ -44,11 +44,11 @@ pub fn run_dir(root: &Path, card_id: &str, run: &str) -> PathBuf {
 /// The file in a run folder holding its Slurm job's queue state, as `squeue` last said.
 pub const QUEUE_STATE: &str = "queue_state";
 
-/// The exit code rlab records for a run that never reached its machine, or whose folder
+/// The exit code Assay records for a run that never reached its machine, or whose folder
 /// there is gone before it said how it ended.
 pub const NOT_LAUNCHED: i32 = 255;
 
-/// How long a remote run may go without a remote folder before rlab takes it that the
+/// How long a remote run may go without a remote folder before Assay takes it that the
 /// launch never got through. Launching syncs the project first, which can take a while.
 const LAUNCH_GRACE_MS: u64 = 60 * 60 * 1000;
 
@@ -58,7 +58,7 @@ impl RunRecord {
     }
 
     /// A remote run that has no remote folder long after it started: its launch failed
-    /// before rlab learned to record that, so nothing will ever finish it.
+    /// before Assay learned to record that, so nothing will ever finish it.
     pub fn never_launched(&self, now_ms: u64) -> bool {
         self.target != super::targets::LOCAL
             && self.remote_dir.is_none()
@@ -68,7 +68,7 @@ impl RunRecord {
     /// Record that the run never started on its machine: the reason in its log and
     /// [`NOT_LAUNCHED`] as its exit code, so nothing waits for it.
     pub fn record_not_launched(&self, root: &Path, reason: &str) -> Result<RunState> {
-        let line = format!("rlab could not start this run on {}: {reason}", self.target);
+        let line = format!("Assay could not start this run on {}: {reason}", self.target);
         self.record_ended(root, &line, NOT_LAUNCHED)
     }
 

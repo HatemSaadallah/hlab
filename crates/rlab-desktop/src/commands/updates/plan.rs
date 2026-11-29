@@ -9,11 +9,11 @@ use super::kind::{InstallKind, PackageManager};
 pub enum Delivery {
     /// Tauri's updater replaces the app bundle, the AppImage, or runs the setup program.
     Bundle,
-    /// rlab unpacks the signed tarball and runs its install.sh as the researcher.
+    /// Assay unpacks the signed tarball and runs its install.sh as the researcher.
     UserTarball,
-    /// rlab downloads the signed package and installs it with pkexec when asked.
+    /// Assay downloads the signed package and installs it with pkexec when asked.
     SystemPackage(PackageManager),
-    /// rlab only says a new version exists and links to the download page.
+    /// Assay only says a new version exists and links to the download page.
     DownloadPage,
 }
 
@@ -32,7 +32,7 @@ impl InstallKind {
         }
     }
 
-    /// The platform key of this install's download in `latest.json`; `None` when rlab
+    /// The platform key of this install's download in `latest.json`; `None` when Assay
     /// downloads nothing for it. `arch` is Rust's (`x86_64`, `aarch64`).
     pub fn manifest_key(self, arch: &str) -> Option<String> {
         let suffix = match self {
@@ -63,7 +63,7 @@ impl InstallKind {
             InstallKind::LinuxPackage(PackageManager::Apt) => "Debian or Ubuntu package (.deb)",
             InstallKind::LinuxPackage(PackageManager::Dnf) => "Fedora package (.rpm)",
             InstallKind::LinuxPackage(PackageManager::Pacman) => "Arch Linux package",
-            InstallKind::Unmanaged => "a copy rlab did not install",
+            InstallKind::Unmanaged => "a copy Assay did not install",
             InstallKind::Development => "a development build",
         }
     }
@@ -72,23 +72,23 @@ impl InstallKind {
     pub fn how_it_updates(self) -> &'static str {
         match self.delivery() {
             Delivery::Bundle | Delivery::UserTarball => {
-                "rlab downloads a new version in the background and installs it when no agent is working, or when you quit."
+                "Assay downloads a new version in the background and installs it when no agent is working, or when you quit."
             }
             Delivery::SystemPackage(_) => {
-                "rlab downloads the new package in the background; installing it asks for your password, so it waits for you to click Install."
+                "Assay downloads the new package in the background; installing it asks for your password, so it waits for you to click Install."
             }
             Delivery::DownloadPage if self == InstallKind::WindowsOldInstaller => {
-                "rlab tells you about new versions. Install the next one with the new setup program once; after that, updates install themselves."
+                "Assay tells you about new versions. Install the next one with the new setup program once; after that, updates install themselves."
             }
             Delivery::DownloadPage => {
-                "rlab tells you about new versions and links to the download page; it cannot replace this copy itself."
+                "Assay tells you about new versions and links to the download page; it cannot replace this copy itself."
             }
         }
     }
 }
 
 impl Delivery {
-    /// Whether rlab may install without the researcher clicking anything.
+    /// Whether Assay may install without the researcher clicking anything.
     pub fn installs_unasked(self) -> bool {
         matches!(self, Delivery::Bundle | Delivery::UserTarball)
     }
@@ -122,7 +122,7 @@ pub enum Decision {
 
 /// Whether to install a downloaded update now. Nothing installs while an agent works,
 /// clicked or not (an install replaces the `rlab` CLI agents call, and on Windows closes
-/// rlab); only quitting, which stops the agents anyway, installs regardless.
+/// Assay); only quitting, which stops the agents anyway, installs regardless.
 pub fn decide(delivery: Delivery, automatic: bool, working: u32, trigger: Trigger) -> Decision {
     match (delivery, trigger) {
         (Delivery::DownloadPage, _) => Decision::OpenPage,

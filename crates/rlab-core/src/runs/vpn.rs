@@ -8,7 +8,7 @@
 //! interface = "gpd0"                  # optional: the tunnel to look for
 //! ```
 //!
-//! rlab checks it before every ssh call to that connection, so a closed VPN reads as
+//! Assay checks it before every ssh call to that connection, so a closed VPN reads as
 //! "connect the VPN" rather than a timeout. It never stores VPN credentials.
 
 use std::process::{Command, Stdio};
@@ -180,7 +180,7 @@ impl Vpn {
             return Ok(text);
         }
         Err(Error::Config(format!(
-            "the VPN did not connect from rlab ({}); run `{}` in a terminal",
+            "the VPN did not connect from Assay ({}); run `{}` in a terminal",
             String::from_utf8_lossy(&output.stderr).trim(),
             command.join(" ")
         )))
