@@ -8,9 +8,10 @@ use std::path::Path;
 use rlab_core::checker::verdict::CheckRecord;
 use rlab_core::project::trace::{Role, TraceEvent, TraceKind};
 use rlab_core::runs::record::RunRecord;
-use rlab_core::types::{Gate, RunKind, Severity};
+use rlab_core::types::{Gate, Severity};
 use serde::Serialize;
 
+use super::run_events;
 use super::text::{minutes, plain, short_path, step_phrase, truncate, without_tool_prefixes};
 use super::tools;
 
@@ -152,6 +153,8 @@ pub struct Context<'a> {
     pub steps: &'a HashMap<String, StepInfo>,
     pub runs: &'a HashMap<String, RunRecord>,
     pub checks: &'a HashMap<u32, CheckRecord>,
+    /// The researcher's names for connections ("Nour's HPC"), by key.
+    pub targets: &'a HashMap<String, String>,
 }
 
 impl Context<'_> {
@@ -262,9 +265,9 @@ fn present(
             summary,
         } => verdict(*number, *passed, summary, context.checks.get(number)),
         TraceKind::Question { text, answer } => question(text, answer.as_deref()),
-        TraceKind::RunStarted { run, target } => run_started(run, target, context.runs.get(run)),
+        TraceKind::RunStarted { run, target } => run_events::run_started(run, target, context),
         TraceKind::RunFinished { run, exit_code } => {
-            run_finished(run, *exit_code, event.ts_ms, context.runs.get(run))
+            run_events::run_finished(run, *exit_code, event.ts_ms, context)
         }
         TraceKind::Estimate { minutes_left, note } => estimate(*minutes_left, note),
     })
@@ -477,45 +480,6 @@ fn question(text: &str, answer: Option<&str>) -> Item {
     Item::new(Class::Question, EventKind::You, tone, title)
         .detail(detail)
         .facts(facts)
-}
-
-pub fn run_kind_word(kind: RunKind) -> &'static str {
-    match kind {
-        RunKind::Smoke => "smoke",
-        RunKind::Full => "full",
-    }
-}
-
-fn run_started(run: &str, target: &str, record: Option<&RunRecord>) -> Item {
-    let mut title = format!("Started run {run}");
-    let mut facts = vec![EventFact::text("Target", target)];
-    if let Some(record) = record {
-        title.push_str(&format!(" ({})", run_kind_word(record.kind)));
-    }
-    title.push_str(&format!(" on {target}"));
-    if let Some(job) = record.and_then(|record| record.job_id.as_deref()) {
-        title.push_str(&format!(" · Slurm job {job}"));
-        facts.push(EventFact::mono("Slurm job", job));
-    }
-    if let Some(dir) = record.and_then(|record| record.remote_dir.as_deref()) {
-        facts.push(EventFact::mono("Remote folder", dir));
-    }
-    Item::new(Class::Milestone, EventKind::Run, EventTone::Accent, title).facts(facts)
-}
-
-fn run_finished(run: &str, exit_code: i32, ended_ms: u64, record: Option<&RunRecord>) -> Item {
-    let took = record
-        .map(|record| ended_ms.saturating_sub(record.started_ms) / 60_000)
-        .map(|spent| format!("after {}", minutes(spent as u32)));
-    let (tone, title) = if exit_code == 0 {
-        (EventTone::Success, format!("Run {run} ended (exit 0)"))
-    } else {
-        (
-            EventTone::Danger,
-            format!("Run {run} failed (exit {exit_code})"),
-        )
-    };
-    Item::new(Class::Milestone, EventKind::Run, tone, title).detail(took.unwrap_or_default())
 }
 
 fn estimate(minutes_left: u32, note: &str) -> Item {

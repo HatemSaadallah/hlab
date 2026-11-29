@@ -270,6 +270,9 @@ fn hpc_run() -> RunRecord {
 fn runs_say_where_they_ran_and_how_they_ended() {
     let mut fixture = Fixture::new();
     fixture.runs.insert("r4".into(), hpc_run());
+    fixture
+        .targets
+        .insert("hpc-nour".into(), "Nour's HPC".into());
     let started = TraceKind::RunStarted {
         run: "r4".into(),
         target: "hpc-nour".into(),
@@ -282,12 +285,11 @@ fn runs_say_where_they_ran_and_how_they_ended() {
         &[at(1, "work", started), at(5_401, "work", ended)],
         &fixture.context(),
     );
-    assert_eq!(
-        items[0].title,
-        "Started run r4 (full) on hpc-nour · Slurm job 797791"
-    );
-    assert_eq!(items[1].title, "Run r4 ended (exit 0)");
-    assert_eq!(items[1].detail.as_deref(), Some("after 1 h 30 min"));
+    assert_eq!(items[0].title, "Started full run r4 on Nour's HPC");
+    assert_eq!(items[0].detail.as_deref(), Some("Slurm job 797791"));
+    assert_eq!(items[1].title, "Full run r4 succeeded after 1 h 30 min");
+    assert_eq!(items[1].detail.as_deref(), Some("on Nour's HPC"));
+    assert_eq!(items[1].facts[0].value, "Nour's HPC · hpc-nour");
 }
 
 #[test]
@@ -297,7 +299,7 @@ fn a_failed_run_is_a_danger() {
         exit_code: 2,
     };
     let item = &present_all(&[at(1, "work", ended)], &Fixture::new().context())[0];
-    assert_eq!(item.title, "Run r2 failed (exit 2)");
+    assert_eq!(item.title, "Run r2 failed (exit code 2)");
     assert_eq!(item.tone, EventTone::Danger);
 }
 

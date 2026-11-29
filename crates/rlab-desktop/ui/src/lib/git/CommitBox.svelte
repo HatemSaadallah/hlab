@@ -13,7 +13,7 @@
   let message = $state("");
   let problem = $state<string>();
   let box: HTMLTextAreaElement | undefined = $state();
-  const nothing = $derived(repo.commit.kind === "nothing");
+  const nothing = $derived(repo.commit.kind === "nothing" || repo.commit.kind === "only-records");
   const canSync = $derived(repo.remote !== null);
 
   async function commit(sync: boolean) {
@@ -63,6 +63,7 @@
       {/if}
     </div>
     {#if problem}<p class="mt-1.5 text-[12px] text-danger" role="alert">{problem}</p>{/if}
+    {#if repo.commitNote}<p class="mt-1.5 text-[12px] text-muted">{repo.commitNote}</p>{/if}
     <div class="mt-2.5 flex flex-wrap items-center gap-2">
       <Button variant="primary" disabled={nothing || working} busy={gitUi.pending === "commit"} onclick={() => commit(false)}>
         {#if gitUi.pending !== "commit"}<Check size={14} />{/if}{commitLabel(repo.commit)}

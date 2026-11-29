@@ -59,10 +59,12 @@ export function commitLabel(scope: CommitScope): string {
   switch (scope.kind) {
     case "nothing":
       return "Commit";
+    case "only-records":
+      return "Commit";
     case "staged":
       return `Commit ${scope.files} staged`;
     case "everything":
-      return `Commit all ${scope.files}`;
+      return scope.records > 0 ? `Commit all ${scope.work} + ${plural(scope.records, "rlab record")}` : `Commit all ${scope.work}`;
   }
 }
 

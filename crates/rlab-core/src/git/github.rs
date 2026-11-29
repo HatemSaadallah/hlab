@@ -72,7 +72,8 @@ pub struct SignIn {
 
 /// Start `gh auth login` in the browser flow and wait until it prints the one-time code.
 pub fn start_sign_in() -> Result<SignIn> {
-    let mut child = Command::new("gh")
+    let mut login = Command::new("gh");
+    login
         .args([
             "auth",
             "login",
@@ -84,25 +85,46 @@ pub fn start_sign_in() -> Result<SignIn> {
             "--skip-ssh-key",
         ])
         // rlab opens the page itself, so gh must not launch a browser of its own.
-        .env("BROWSER", "true")
+        .env("BROWSER", "true");
+    start_with(login)
+}
+
+/// Run a `gh auth login`-like command until it prints the one-time code. Its stderr is
+/// read to the end on a thread of its own: gh keeps writing there ("Authentication
+/// complete") and would die of a broken pipe before saving the login if nobody read it.
+fn start_with(mut command: Command) -> Result<SignIn> {
+    let mut child = command
         .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
+        .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
         .map_err(Error::io("gh"))?;
     let stderr = child.stderr.take().expect("stderr is piped");
-    for line in BufReader::new(stderr)
-        .lines()
-        .map_while(std::result::Result::ok)
-    {
-        if let Some(code) = one_time_code(&line) {
-            return Ok(SignIn { code, child });
+    let (found, code) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut found = Some(found);
+        for line in BufReader::new(stderr)
+            .lines()
+            .map_while(std::result::Result::ok)
+        {
+            if let Some(code) = one_time_code(&line)
+                && let Some(found) = found.take()
+            {
+                // The sign-in may have been given up already; then nobody waits for it.
+                let _ = found.send(code);
+            }
+        }
+    });
+    match code.recv() {
+        Ok(code) => Ok(SignIn { code, child }),
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(Error::Config(
+                "gh did not give a sign-in code; try `gh auth login` in a terminal".to_string(),
+            ))
         }
     }
-    let _ = child.kill();
-    Err(Error::Config(
-        "gh did not give a sign-in code; try `gh auth login` in a terminal".to_string(),
-    ))
 }
 
 /// The `XXXX-XXXX` code in a line of gh's output.
@@ -132,11 +154,17 @@ impl SignIn {
     /// Whether gh is done, without waiting: `None` while it still waits for the
     /// researcher to enter the code, so a window can poll and offer to cancel meanwhile.
     pub fn try_finish(&mut self) -> Result<Option<Account>> {
-        match self.child.try_wait().map_err(Error::io("gh"))? {
+        match self.exited()? {
             None => Ok(None),
-            Some(status) if status.success() => account().map(Some),
-            Some(_) => Err(Error::Config("GitHub sign-in did not complete".to_string())),
+            Some(true) => account().map(Some),
+            Some(false) => Err(Error::Config("GitHub sign-in did not complete".to_string())),
         }
+    }
+
+    /// Whether gh has exited, and if so whether it succeeded.
+    fn exited(&mut self) -> Result<Option<bool>> {
+        let status = self.child.try_wait().map_err(Error::io("gh"))?;
+        Ok(status.map(|status| status.success()))
     }
 
     /// Stop waiting: end gh's sign-in so it does not linger in the background.
@@ -276,6 +304,37 @@ mod tests {
         };
         let error = outcome.unwrap_err().to_string();
         assert!(error.contains("did not complete"), "{error}");
+    }
+
+    /// gh prints the code, waits for the researcher, then reports more before it saves
+    /// the login and exits.
+    #[cfg(unix)]
+    #[test]
+    fn gh_can_keep_writing_after_the_code_was_read() {
+        let mut fake = Command::new("sh");
+        fake.args([
+            "-c",
+            "echo '! First copy your one-time code: AB12-CD34' >&2; sleep 0.3; \
+             for n in 1 2 3 4 5; do echo 'Authentication complete.' >&2; done; exit 0",
+        ]);
+        let mut sign_in = start_with(fake).unwrap();
+        assert_eq!(sign_in.code, "AB12-CD34");
+        let exited = loop {
+            match sign_in.exited().unwrap() {
+                None => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Some(success) => break success,
+            }
+        };
+        assert!(exited, "gh died writing to a closed pipe");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn gh_that_never_gives_a_code_is_reported() {
+        let mut fake = Command::new("sh");
+        fake.args(["-c", "echo 'something else' >&2; exit 1"]);
+        let error = start_with(fake).err().unwrap().to_string();
+        assert!(error.contains("did not give a sign-in code"), "{error}");
     }
 
     #[test]

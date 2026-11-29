@@ -14,22 +14,49 @@ pub struct Row {
     pub values: BTreeMap<String, f64>,
 }
 
+/// A line of `metrics.jsonl` that is not a JSON object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BadLine {
+    /// Counted from 1.
+    pub line: usize,
+    pub reason: String,
+}
+
 /// Read every row with numeric values. Non-numeric fields are ignored.
 pub fn read(path: &Path) -> Result<Vec<Row>> {
     let text = std::fs::read_to_string(path).map_err(Error::io(&path))?;
+    parse(&text).map_err(|bad| {
+        Error::Config(format!(
+            "{}:{}: not a JSON object: {}",
+            path.display(),
+            bad.line,
+            bad.reason
+        ))
+    })
+}
+
+/// The rows of a `metrics.jsonl` text. A last line without its newline that does not
+/// parse is still being written (by the run, or by a copy from the cluster), so it is
+/// left out until it is complete; a bad line anywhere else is an error.
+pub fn parse(text: &str) -> std::result::Result<Vec<Row>, BadLine> {
+    let lines: Vec<&str> = text.lines().collect();
+    let unfinished = !text.is_empty() && !text.ends_with('\n');
     let mut rows = Vec::new();
-    for (index, line) in text.lines().enumerate() {
+    for (index, line) in lines.iter().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
-        let object: BTreeMap<String, serde_json::Value> =
-            serde_json::from_str(line).map_err(|err| {
-                Error::Config(format!(
-                    "{}:{}: not a JSON object: {err}",
-                    path.display(),
-                    index + 1
-                ))
-            })?;
+        let parsed = serde_json::from_str::<BTreeMap<String, serde_json::Value>>(line);
+        let object = match parsed {
+            Ok(object) => object,
+            Err(_) if unfinished && index + 1 == lines.len() => break,
+            Err(err) => {
+                return Err(BadLine {
+                    line: index + 1,
+                    reason: err.to_string(),
+                });
+            }
+        };
         let step = object
             .get("step")
             .and_then(serde_json::Value::as_f64)
@@ -143,6 +170,20 @@ mod tests {
             rows("{\"step\": 1, \"loss\": 2.0, \"tag\": \"a\"}\n{\"step\": 2, \"loss\": 1.0}\n");
         assert_eq!(series(&rows, "loss"), vec![2.0, 1.0]);
         assert!(!rows[0].values.contains_key("tag"));
+    }
+
+    #[test]
+    fn a_half_written_last_line_is_left_out_until_it_is_complete() {
+        let rows = parse("{\"step\": 1, \"loss\": 2.0}\n{\"step\": 2, \"lo").unwrap();
+        assert_eq!(series(&rows, "loss"), vec![2.0]);
+    }
+
+    #[test]
+    fn a_bad_line_in_the_middle_is_reported_with_its_number() {
+        let bad = parse("{\"loss\": 2.0}\nnot json\n{\"loss\": 1.0}\n").unwrap_err();
+        assert_eq!(bad.line, 2);
+        let finished_but_bad = parse("{\"loss\": 2.0}\n{\"lo\n").unwrap_err();
+        assert_eq!(finished_but_bad.line, 2);
     }
 
     #[test]

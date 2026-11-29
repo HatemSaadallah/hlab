@@ -24,7 +24,7 @@
     data-path={change.path}
     aria-expanded={selected}
     class="flex min-w-0 flex-1 items-center gap-2.5 py-1.5 pr-2 pl-2.5 text-left"
-    title={change.path}
+    title={change.original ? `${change.path}, renamed from ${change.original}` : change.path}
     onclick={onselect}
   >
     <span class="grid size-5 shrink-0 place-items-center rounded font-mono text-[11px] font-semibold {toneSoft[kind.tone]}" title={kind.label}>{kind.letter}</span>

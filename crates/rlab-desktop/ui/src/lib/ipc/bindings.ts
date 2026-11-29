@@ -567,6 +567,9 @@ export type ChangeRow = {
 	staged: boolean,
 	/**  Some changes are staged and the file was changed again since. */
 	partlyStaged: boolean,
+	/**  For a rename, the name in the last commit. */
+	original: string | null,
+	discard: DiscardPrompt,
 };
 
 /**  Sent to the window whenever the workspace may have changed. */
@@ -727,11 +730,20 @@ export type CommitRow = {
 	time: number | null,
 };
 
+/**  What the Commit button commits. */
+export type CommitScope = { kind: "nothing" } | 
 /**
- *  What the Commit button commits: what is staged, or everything when nothing is (as VS
- *  Code does).
+ *  Only rlab's records changed (cards, traces, the decision log): not the
+ *  researcher's work, so the tab does not ask them to commit.
  */
-export type CommitScope = { kind: "nothing" } | { kind: "staged"; files: number } | { kind: "everything"; files: number };
+{ kind: "only-records"; records: number } | 
+/**  What is staged. */
+{ kind: "staged"; files: number } | 
+/**
+ *  Nothing is staged: all of the work and rlab's records, apart from files too large
+ *  for git.
+ */
+{ kind: "everything"; work: number; records: number; tooLarge: number };
 
 export type ComposerView = {
 	/**  "Send", or "Start planning" for a planner that is not running. */
@@ -780,6 +792,11 @@ export type DecisionChip = {
 };
 
 export type DecisionDay = {
+	/**
+	 *  Unique in the view: the same date can head two groups when a merged or edited log
+	 *  repeats it further down.
+	 */
+	id: string,
 	/**  "2026-11-27", as written in the log. */
 	day: string,
 	entries: DecisionEntry[],
@@ -843,6 +860,14 @@ export type DiffView = {
 	/**  Lines left out after the first few thousand. */
 	cut: number,
 	notice: DiffNotice | null,
+};
+
+/**  What the screen asks before discarding a change, in words that say what will happen. */
+export type DiscardPrompt = {
+	title: string,
+	detail: string,
+	/**  The confirm button. */
+	confirm: string,
 };
 
 export type EffortChoice = "default" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -979,18 +1004,20 @@ export type Free = {
 
 export type GateRow = {
 	id: string,
-	/**  "Run produced". */
+	/**  "Run finished with its metrics". */
 	title: string,
 	/**  What passing it means. */
 	meaning: string,
 	status: GateStatus,
-	/**  The attempt or check number that failed it. */
-	failedAt: number | null,
+	/**  "Failed at check #2", "Failed on attempt 3": only for a failed gate. */
+	failure: string | null,
 };
 
 export type GateStatus = "pending" | "passed" | "failed" | "skipped";
 
-export type GitAction = "init" | "stage" | "unstage" | "discard" | "commit" | "commit-and-sync" | "sync" | "pull" | "push" | "fetch" | "set-remote" | "remove-remote" | "publish" | "save-automation" | "sign-out";
+export type GitAction = "init" | "stage" | "unstage" | "discard" | "commit" | "commit-and-sync" | "sync" | "pull" | "push" | "fetch" | "set-remote" | "remove-remote" | "publish" | "save-automation" | "sign-out" | 
+/**  rlab committing substeps that passed their check. */
+"auto-commit";
 
 export type GitOverview = {
 	isRepo: boolean,
@@ -1518,7 +1545,18 @@ export type RepoView = {
 	work: ChangeRow[],
 	records: ChangeRow[],
 	commit: CommitScope,
+	/**  What Commit leaves alone, in words: large files, or that only records changed. */
+	commitNote: string | null,
 	recent: CommitRow[],
+	/**  Whether the branch has a commit yet: publishing needs one to push. */
+	hasCommits: boolean,
+	/**  The enclosing repository's folder, when the project is a folder inside it. */
+	inside: string | null,
+	/**
+	 *  Changes whenever the status or a changed file does, so an open diff is read again
+	 *  only then.
+	 */
+	revision: string,
 	autoCommit: boolean,
 	autoPush: boolean,
 	/**  The name offered when publishing to GitHub. */
@@ -1712,6 +1750,10 @@ export type StepEventsView = {
 	lines: EventLine[],
 	/**  Key events not shown. */
 	more: number,
+	/**  Events of the step only the Everything filter shows (file reads, tool use). */
+	hidden: number,
+	/**  What to say when there are no key events: "Nothing recorded for this step yet." */
+	emptyNote: string,
 };
 
 export type StepLevel = "major" | "substep";

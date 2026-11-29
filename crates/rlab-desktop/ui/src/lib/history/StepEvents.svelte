@@ -9,6 +9,7 @@
   import Skeleton from "$lib/ui/Skeleton.svelte";
   import { toneText } from "$lib/ui/tone";
   import { clock, exact } from "./format";
+  import { focusTimeline } from "./focus.svelte";
   import { eventIcon } from "./look";
 
   let { cardId, stepId }: { cardId: string; stepId: string } = $props();
@@ -22,6 +23,13 @@
     fetchedFor = wanted;
     void events.refresh();
   });
+
+  // A step with only file reads and tool use opens under Everything, where they show.
+  function openTimeline() {
+    const quiet = events.data !== undefined && events.data.lines.length === 0 && events.data.hidden > 0;
+    focusTimeline(stepId, quiet ? "everything" : "key");
+    ui.tab = "timeline";
+  }
 </script>
 
 <div class="flex flex-col gap-1 text-[12.5px]" data-step-events>
@@ -30,7 +38,7 @@
   {:else if events.error && !events.data}
     <p class="text-danger">Could not load this step's events: {events.error}</p>
   {:else if !events.data || events.data.lines.length === 0}
-    <p class="text-muted">Nothing recorded for this step yet.</p>
+    <p class="text-muted">{events.data?.emptyNote ?? "Nothing recorded for this step yet."}</p>
   {:else}
     <ol class="flex flex-col gap-0.5">
       {#each events.data.lines as line (line.id)}
@@ -46,7 +54,7 @@
   <button
     type="button"
     class="mt-1 inline-flex items-center gap-1 self-start rounded text-[12px] font-medium text-accent hover:underline"
-    onclick={() => (ui.tab = "timeline")}
+    onclick={openTimeline}
   >
     {#if events.data && events.data.more > 0}<span>{events.data.more} more ·</span>{/if}
     <span>Open in Timeline</span>

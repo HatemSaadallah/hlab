@@ -4,8 +4,8 @@
   import Button from "$lib/ui/Button.svelte";
   import { gitUi, run } from "./actions.svelte";
 
-  type Props = { suggestedName: string; login: string | null; working: boolean; onchanged: () => void; onsignin: () => void };
-  let { suggestedName, login, working, onchanged, onsignin }: Props = $props();
+  type Props = { suggestedName: string; hasCommits: boolean; login: string | null; working: boolean; onchanged: () => void; onsignin: () => void };
+  let { suggestedName, hasCommits, login, working, onchanged, onsignin }: Props = $props();
 
   // Starts from the folder's name; the researcher's edits are kept from then on.
   // svelte-ignore state_referenced_locally
@@ -20,7 +20,7 @@
     });
   });
 
-  const ready = $derived(login !== null && problem === null && !working);
+  const ready = $derived(hasCommits && login !== null && problem === null && !working);
 
   async function publish() {
     if (!ready) return;
@@ -67,6 +67,8 @@
 </div>
 {#if problem}
   <p class="mt-2 text-[12px] text-danger">{problem}</p>
+{:else if !hasCommits}
+  <p class="mt-2 text-[12px] text-muted">Commit your files first: publishing pushes the branch, and it has no commits yet.</p>
 {:else if login === null}
   <p class="mt-2 text-[12px] text-muted">
     Publishing creates the repository on your GitHub account, so sign in first.

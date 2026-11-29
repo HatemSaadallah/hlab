@@ -77,8 +77,8 @@ pub struct Workspace {
     /// Agents with a saved conversation on any backend: they have worked before, so a
     /// stopped one is paused, not "not started". Read on reload, never while drawing.
     pub worked_on: std::collections::HashSet<String>,
-    /// When rlab last looked for done substeps that were never committed.
-    commits_checked_at: Option<std::time::Instant>,
+    /// Automatic commits running in the background, and when it last caught up.
+    commits: commits::Committer,
     waker: Waker,
 }
 
@@ -99,7 +99,7 @@ impl Workspace {
             interrupted: Default::default(),
             saved_sessions: Default::default(),
             eta: EtaState::default(),
-            commits_checked_at: None,
+            commits: Default::default(),
             worked_on: Default::default(),
             waker,
         };

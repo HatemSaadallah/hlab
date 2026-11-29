@@ -12,7 +12,7 @@ use rlab_core::runs::targets::{self, Target};
 use rlab_core::types::{RunKind, RunState};
 use serde::Serialize;
 
-use super::metrics::{MetricChart, MetricGroup, charts, groups, last_epoch};
+use super::metrics::{MetricChart, MetricGroup, chartable, charts, groups, last_epoch};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "kebab-case")]
@@ -74,8 +74,10 @@ pub struct RunCharts {
 
 /// Parsed metrics files, kept while the file is unchanged: the tab refreshes every second
 /// while agents work, and a long run's file can be large.
+/// A file that could not be read is kept too, so its message stays put between refreshes.
 type Stamp = (SystemTime, u64);
-type ParsedFiles = HashMap<PathBuf, (Stamp, Arc<Vec<Row>>)>;
+type Parsed = Result<Arc<Vec<Row>>, String>;
+type ParsedFiles = HashMap<PathBuf, (Stamp, Parsed)>;
 static PARSED: LazyLock<Mutex<ParsedFiles>> = LazyLock::new(Default::default);
 
 fn metrics_path(root: &Path, run: &RunRecord) -> PathBuf {
@@ -93,11 +95,23 @@ fn read_rows(path: &Path) -> Result<Option<Arc<Vec<Row>>>, String> {
     );
     let mut parsed = PARSED.lock().map_err(|_| "the metrics cache is unusable")?;
     if let Some((_, rows)) = parsed.get(path).filter(|(seen, _)| *seen == stamp) {
-        return Ok(Some(rows.clone()));
+        return rows.clone().map(Some);
     }
-    let rows = Arc::new(metrics::read(path).map_err(|err| err.to_string())?);
+    let rows = parse_file(path);
     parsed.insert(path.to_path_buf(), (stamp, rows.clone()));
-    Ok(Some(rows))
+    rows.map(Some)
+}
+
+/// The rows of one metrics file, or what is wrong with it in the researcher's words.
+fn parse_file(path: &Path) -> Parsed {
+    let text = std::fs::read_to_string(path)
+        .map_err(|err| format!("The measurements file could not be read: {err}."))?;
+    metrics::parse(&text).map(Arc::new).map_err(|bad| {
+        format!(
+            "Line {} of the measurements is not readable, so they cannot be shown. Fix or remove that line in metrics.jsonl.",
+            bad.line
+        )
+    })
 }
 
 fn kind_label(kind: RunKind) -> &'static str {
@@ -165,7 +179,7 @@ pub fn run_card(root: &Path, run: &RunRecord, targets: &BTreeMap<String, Target>
             .to_string(),
         metrics: groups(rows),
         metric_rows: rows.len() as u32,
-        chartable: !charts(rows).is_empty(),
+        chartable: chartable(rows),
         metrics_error,
     }
 }

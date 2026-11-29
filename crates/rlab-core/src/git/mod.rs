@@ -10,50 +10,13 @@ mod changed;
 pub mod github;
 mod records;
 mod remote;
+mod status;
 mod task;
 pub use changed::changed_since;
 pub use records::{commit_records, uncommitted_cards};
 pub use remote::{create_github_repo, fetch, pull, push, remote_url, set_remote, sync};
+pub use status::{FileChange, Status, parse_status, prefix, status, top_level};
 pub use task::{LARGE_FILE_BYTES, TaskCommit, commit_task, task_paths};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileChange {
-    pub path: String,
-    /// Two-letter porcelain code: index state then work-tree state, e.g. "M ", " M", "??".
-    pub code: String,
-}
-
-impl FileChange {
-    pub fn staged(&self) -> bool {
-        let index = self.code.chars().next().unwrap_or(' ');
-        index != ' ' && index != '?'
-    }
-
-    pub fn untracked(&self) -> bool {
-        self.code == "??"
-    }
-
-    /// One word for the change: added, modified, deleted, renamed or untracked.
-    pub fn describe(&self) -> &'static str {
-        let letters: String = self.code.chars().filter(|c| *c != ' ').collect();
-        match letters.chars().next() {
-            Some('?') => "untracked",
-            Some('A') => "added",
-            Some('D') => "deleted",
-            Some('R') => "renamed",
-            _ => "modified",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Status {
-    pub branch: String,
-    pub upstream: Option<String>,
-    pub ahead: u32,
-    pub behind: u32,
-    pub changes: Vec<FileChange>,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
@@ -71,6 +34,9 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String> {
         .current_dir(root)
         // Never wait on a password prompt nobody can see; fail and say so instead.
         .env("GIT_TERMINAL_PROMPT", "0")
+        // Reading the status must not take the index lock to refresh it: the Git tab reads
+        // often, and an agent's own commit would then fail on "index.lock exists".
+        .env("GIT_OPTIONAL_LOCKS", "0")
         .stdin(Stdio::null())
         .output()
         .map_err(Error::io(&PathBuf::from("git")))?;
@@ -98,53 +64,6 @@ pub fn init_if_needed(root: &Path) -> Result<bool> {
     Ok(true)
 }
 
-pub fn status(root: &Path) -> Result<Status> {
-    let text = git(
-        root,
-        &[
-            "status",
-            "--porcelain=v1",
-            "--branch",
-            "--untracked-files=all",
-        ],
-    )?;
-    Ok(parse_status(&text))
-}
-
-pub fn parse_status(text: &str) -> Status {
-    let mut status = Status::default();
-    for line in text.lines() {
-        if let Some(header) = line.strip_prefix("## ") {
-            parse_branch(header, &mut status);
-        } else if line.len() > 3 {
-            let path = line[3..].rsplit(" -> ").next().unwrap_or(&line[3..]);
-            status.changes.push(FileChange {
-                path: path.trim_matches('"').to_string(),
-                code: line[..2].to_string(),
-            });
-        }
-    }
-    status
-}
-
-/// `main...origin/main [ahead 1, behind 2]` or `No commits yet on main`.
-fn parse_branch(header: &str, status: &mut Status) {
-    let header = header.trim_start_matches("No commits yet on ");
-    let (names, counts) = header.split_once(" [").unwrap_or((header, ""));
-    let (branch, upstream) = names
-        .split_once("...")
-        .map_or((names, None), |(b, u)| (b, Some(u)));
-    status.branch = branch.to_string();
-    status.upstream = upstream.map(str::to_string);
-    for part in counts.trim_end_matches(']').split(", ") {
-        if let Some(n) = part.strip_prefix("ahead ") {
-            status.ahead = n.parse().unwrap_or(0);
-        } else if let Some(n) = part.strip_prefix("behind ") {
-            status.behind = n.parse().unwrap_or(0);
-        }
-    }
-}
-
 /// The diff of one file: staged and unstaged changes, or the whole file if untracked.
 pub fn diff(root: &Path, change: &FileChange) -> Result<String> {
     if change.untracked() {
@@ -157,7 +76,11 @@ pub fn diff(root: &Path, change: &FileChange) -> Result<String> {
             .collect::<Vec<_>>()
             .join("\n"));
     }
-    let staged = git(root, &["diff", "--cached", "--", &change.path])?;
+    // A rename shows as one, not as a new file, when both of its paths are named.
+    let mut staged = vec!["diff", "--cached", "-M", "--"];
+    staged.extend(change.original.as_deref());
+    staged.push(&change.path);
+    let staged = git(root, &staged)?;
     let unstaged = git(root, &["diff", "--", &change.path])?;
     Ok(format!("{staged}{unstaged}"))
 }
@@ -268,10 +191,31 @@ pub fn commit_shared_config(root: &Path, message: &str) -> Result<Option<String>
     commit(root, message).map(Some)
 }
 
-/// Stage everything and commit: for the first commit of a project rlab just created.
+/// Stage everything in the project folder and commit: for the first commit of a project
+/// rlab just created. Files outside it, in an enclosing repository, are left alone.
 pub fn commit_everything(root: &Path, message: &str) -> Result<String> {
-    git(root, &["add", "-A"])?;
+    git(root, &["add", "-A", "--", "."])?;
     commit(root, message)
+}
+
+/// Commit exactly `paths` (additions, changes and removals), leaving anything else as it
+/// is. Returns the commit's hash, or `None` when none of them changed.
+pub fn commit_only(root: &Path, paths: &[String], message: &str) -> Result<Option<String>> {
+    records::commit_paths(root, paths, &without_ai_coauthors(message))
+}
+
+/// The commit the branch is on, or `None` before the first commit.
+pub fn head(root: &Path) -> Option<String> {
+    git(root, &["rev-parse", "--verify", "-q", "HEAD"])
+        .ok()
+        .map(|hash| hash.trim().to_string())
+}
+
+/// How many commits `to` has that `from` does not (all of them when `from` is `None`).
+pub fn commits_between(root: &Path, from: Option<&str>, to: &str) -> Result<u32> {
+    let range = from.map_or_else(|| to.to_string(), |from| format!("{from}..{to}"));
+    let count = git(root, &["rev-list", "--count", &range])?;
+    Ok(count.trim().parse().unwrap_or(0))
 }
 
 /// Whether git knows who the user is, so commits can be made in their name.
@@ -308,24 +252,18 @@ pub fn log(root: &Path, count: usize) -> Result<Vec<Commit>> {
 }
 
 /// Throw away the local changes to `path`: restore a tracked file to the last commit, or
-/// delete an untracked one.
+/// delete an untracked one. A new file that is only staged is removed (the last commit
+/// does not have it), and a rename is undone on both sides: the old name comes back and
+/// the new one goes.
 pub fn discard(root: &Path, change: &FileChange) -> Result<()> {
     if change.untracked() {
         let path = root.join(&change.path);
         return std::fs::remove_file(&path).map_err(Error::io(&path));
     }
-    git(
-        root,
-        &[
-            "restore",
-            "--staged",
-            "--worktree",
-            "--source=HEAD",
-            "--",
-            &change.path,
-        ],
-    )
-    .map(|_| ())
+    let mut args = vec!["restore", "--staged", "--worktree", "--source=HEAD", "--"];
+    args.extend(change.original.as_deref());
+    args.push(&change.path);
+    git(root, &args).map(|_| ())
 }
 
 #[cfg(test)]

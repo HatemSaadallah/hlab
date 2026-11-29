@@ -68,6 +68,9 @@ pub struct DecisionEntry {
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionDay {
+    /// Unique in the view: the same date can head two groups when a merged or edited log
+    /// repeats it further down.
+    pub id: String,
     /// "2026-11-27", as written in the log.
     pub day: String,
     pub entries: Vec<DecisionEntry>,
@@ -154,6 +157,7 @@ pub fn log_of(
         match days.last_mut().filter(|day| day.day == entry.day) {
             Some(day) => day.entries.push(row),
             None => days.push(DecisionDay {
+                id: format!("day-{}", days.len()),
                 day: entry.day.clone(),
                 entries: vec![row],
             }),

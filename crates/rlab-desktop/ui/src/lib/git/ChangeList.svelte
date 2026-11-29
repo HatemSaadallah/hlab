@@ -95,7 +95,9 @@
         <ChevronDown size={13} class="shrink-0 text-faint transition-transform {recordsOpen ? '' : '-rotate-90'}" />
         <span class="text-[12.5px] font-medium text-muted">rlab records</span>
         <span class="rounded-full bg-surface-3 px-1.5 text-[11px] text-muted tabular-nums">{repo.records.length}</span>
-        <span class="min-w-0 truncate text-[12px] text-faint">cards, traces and checks; rlab commits them as substeps finish</span>
+        <span class="min-w-0 truncate text-[12px] text-faint"
+          >cards, traces and checks; {repo.autoCommit ? "rlab commits them as substeps finish" : "stage them to commit them yourself"}</span
+        >
       </button>
       {#if recordsOpen}
         <div transition:slide={{ duration: 150 }}>
@@ -119,17 +121,15 @@
   />
   {#if selected === change.path}
     <div transition:slide={{ duration: 150 }}>
-      <DiffView path={change.path} revision={repo} />
+      <DiffView path={change.path} revision={repo.revision} />
     </div>
   {/if}
 {/snippet}
 
 <ConfirmDialog
   bind:open={confirmOpen}
-  title={discarding?.kind === "untracked" ? "Delete this new file?" : "Throw away these changes?"}
-  detail={discarding?.kind === "untracked"
-    ? `${discarding.path} has never been committed, so it will be gone for good.`
-    : `Your changes to ${discarding?.path ?? "this file"} since the last commit will be lost. This cannot be undone.`}
-  confirm={discarding?.kind === "untracked" ? "Delete file" : "Discard changes"}
+  title={discarding?.discard.title ?? ""}
+  detail={discarding?.discard.detail ?? ""}
+  confirm={discarding?.discard.confirm ?? "Discard"}
   onconfirm={discard}
 />

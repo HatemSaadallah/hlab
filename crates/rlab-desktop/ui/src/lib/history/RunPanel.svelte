@@ -84,7 +84,7 @@
   {#if open}
     <div class="border-t border-line px-4 py-3">
       {#if run.metricsError}
-        <p class="text-[12.5px] text-danger">Could not read metrics.jsonl: {run.metricsError}</p>
+        <p class="text-[12.5px] text-danger" role="alert">{run.metricsError}</p>
       {:else if !hasMetrics}
         <p class="text-[12.5px] text-muted">This run has not logged any measurements{run.status === "running" ? " yet" : ""}.</p>
       {:else}

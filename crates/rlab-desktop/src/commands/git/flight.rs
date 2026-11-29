@@ -1,9 +1,10 @@
-//! One git action at a time. Two at once (a pull while staging, a push while committing)
-//! fight over git's index lock and leave the researcher with a confusing error, so every
-//! action that changes the repository takes the one slot and the screen shows what holds it.
+//! One git action at a time. Two at once (a pull while staging, a push while committing,
+//! rlab's automatic commit while the researcher commits) fight over git's index lock and
+//! leave the researcher with a confusing error, so every action that changes the
+//! repository holds the app's one git slot (rlab-app's `git_slot`), and the screen shows
+//! what holds it.
 
-use std::sync::Mutex;
-
+use rlab_app::git_slot::{self, GitSlot, GitWork, Held};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
@@ -24,27 +25,50 @@ pub enum GitAction {
     Publish,
     SaveAutomation,
     SignOut,
+    /// rlab committing substeps that passed their check.
+    AutoCommit,
 }
 
 impl GitAction {
-    /// What is happening, for the busy line ("Syncing with the remote…").
-    fn doing(self) -> &'static str {
+    fn work(self) -> GitWork {
         match self {
-            GitAction::Init => "Starting a repository",
-            GitAction::Stage => "Staging",
-            GitAction::Unstage => "Unstaging",
-            GitAction::Discard => "Discarding changes",
-            GitAction::Commit => "Committing",
-            GitAction::CommitAndSync => "Committing and syncing",
-            GitAction::Sync => "Syncing with the remote",
-            GitAction::Pull => "Pulling from the remote",
-            GitAction::Push => "Pushing to the remote",
-            GitAction::Fetch => "Fetching from the remote",
-            GitAction::SetRemote => "Saving the remote",
-            GitAction::RemoveRemote => "Removing the remote",
-            GitAction::Publish => "Publishing to GitHub",
-            GitAction::SaveAutomation => "Saving the git settings",
-            GitAction::SignOut => "Signing out of GitHub",
+            GitAction::Init => GitWork::Init,
+            GitAction::Stage => GitWork::Stage,
+            GitAction::Unstage => GitWork::Unstage,
+            GitAction::Discard => GitWork::Discard,
+            GitAction::Commit => GitWork::Commit,
+            GitAction::CommitAndSync => GitWork::CommitAndSync,
+            GitAction::Sync => GitWork::Sync,
+            GitAction::Pull => GitWork::Pull,
+            GitAction::Push => GitWork::Push,
+            GitAction::Fetch => GitWork::Fetch,
+            GitAction::SetRemote => GitWork::SetRemote,
+            GitAction::RemoveRemote => GitWork::RemoveRemote,
+            GitAction::Publish => GitWork::Publish,
+            GitAction::SaveAutomation => GitWork::SaveAutomation,
+            GitAction::SignOut => GitWork::SignOut,
+            GitAction::AutoCommit => GitWork::AutoCommit,
+        }
+    }
+
+    fn of(work: GitWork) -> GitAction {
+        match work {
+            GitWork::Init => GitAction::Init,
+            GitWork::Stage => GitAction::Stage,
+            GitWork::Unstage => GitAction::Unstage,
+            GitWork::Discard => GitAction::Discard,
+            GitWork::Commit => GitAction::Commit,
+            GitWork::CommitAndSync => GitAction::CommitAndSync,
+            GitWork::Sync => GitAction::Sync,
+            GitWork::Pull => GitAction::Pull,
+            GitWork::Push => GitAction::Push,
+            GitWork::Fetch => GitAction::Fetch,
+            GitWork::SetRemote => GitAction::SetRemote,
+            GitWork::RemoveRemote => GitAction::RemoveRemote,
+            GitWork::Publish => GitAction::Publish,
+            GitWork::SaveAutomation => GitAction::SaveAutomation,
+            GitWork::SignOut => GitAction::SignOut,
+            GitWork::AutoCommit => GitAction::AutoCommit,
         }
     }
 }
@@ -56,57 +80,33 @@ pub struct Busy {
     pub label: String,
 }
 
-pub struct Slot {
-    running: Mutex<Option<GitAction>>,
+/// Take `slot` for `action`, or say in words what to wait for.
+pub fn begin_on(slot: &'static GitSlot, action: GitAction) -> Result<Held, String> {
+    slot.try_begin(action.work()).map_err(|current| {
+        format!(
+            "Wait a moment: rlab is still {}.",
+            current.doing().to_lowercase()
+        )
+    })
 }
 
-/// Holds the slot until dropped, so a failed or panicking action frees it too.
-pub struct Flight {
-    slot: &'static Slot,
+/// What holds `slot`, for the busy line.
+pub fn busy_on(slot: &GitSlot) -> Option<Busy> {
+    slot.holder().map(|work| Busy {
+        action: GitAction::of(work),
+        label: format!("{}…", work.doing()),
+    })
 }
 
-impl Slot {
-    pub const fn new() -> Slot {
-        Slot {
-            running: Mutex::new(None),
-        }
-    }
-
-    pub fn begin(&'static self, action: GitAction) -> Result<Flight, String> {
-        let mut running = self.lock();
-        if let Some(current) = *running {
-            return Err(format!(
-                "Wait a moment: rlab is still {}.",
-                current.doing().to_lowercase()
-            ));
-        }
-        *running = Some(action);
-        Ok(Flight { slot: self })
-    }
-
-    pub fn busy(&self) -> Option<Busy> {
-        self.lock().map(|action| Busy {
-            action,
-            label: format!("{}…", action.doing()),
-        })
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<GitAction>> {
-        // A panic inside an action cannot leave the slot half-written: it is one value.
-        self.running
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
+/// Take the app's git slot.
+pub fn begin(action: GitAction) -> Result<Held, String> {
+    begin_on(&git_slot::GIT, action)
 }
 
-impl Drop for Flight {
-    fn drop(&mut self) {
-        *self.slot.lock() = None;
-    }
+/// What holds the app's git slot now.
+pub fn busy() -> Option<Busy> {
+    busy_on(&git_slot::GIT)
 }
-
-/// The slot every git command shares.
-pub static GIT: Slot = Slot::new();
 
 #[cfg(test)]
 mod tests {
@@ -114,27 +114,29 @@ mod tests {
 
     #[test]
     fn a_second_action_waits_for_the_first_and_says_why() {
-        static SLOT: Slot = Slot::new();
-        let first = SLOT.begin(GitAction::Sync).unwrap();
-        assert_eq!(SLOT.busy().unwrap().label, "Syncing with the remote…");
-        let refused = SLOT.begin(GitAction::Stage).err().unwrap();
+        static SLOT: GitSlot = GitSlot::new();
+        let first = begin_on(&SLOT, GitAction::Sync).unwrap();
+        assert_eq!(busy_on(&SLOT).unwrap().label, "Syncing with the remote…");
+        let refused = begin_on(&SLOT, GitAction::Stage).err().unwrap();
         assert_eq!(
             refused,
             "Wait a moment: rlab is still syncing with the remote."
         );
         drop(first);
-        assert_eq!(SLOT.busy(), None);
-        assert!(SLOT.begin(GitAction::Stage).is_ok());
+        assert_eq!(busy_on(&SLOT), None);
+        assert!(begin_on(&SLOT, GitAction::Stage).is_ok());
     }
 
     #[test]
-    fn an_action_that_panics_still_frees_the_slot() {
-        static SLOT: Slot = Slot::new();
-        let outcome = std::panic::catch_unwind(|| {
-            let _flight = SLOT.begin(GitAction::Push).unwrap();
-            panic!("push failed badly");
-        });
-        assert!(outcome.is_err());
-        assert_eq!(SLOT.busy(), None);
+    fn an_automatic_commit_holds_the_tabs_buttons_too() {
+        static SLOT: GitSlot = GitSlot::new();
+        let _automatic = SLOT.wait(GitWork::AutoCommit);
+        let busy = busy_on(&SLOT).unwrap();
+        assert_eq!(busy.action, GitAction::AutoCommit);
+        let refused = begin_on(&SLOT, GitAction::Commit).err().unwrap();
+        assert_eq!(
+            refused,
+            "Wait a moment: rlab is still committing finished substeps."
+        );
     }
 }

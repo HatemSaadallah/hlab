@@ -17,6 +17,7 @@ pub struct Fixture {
     pub steps: HashMap<String, StepInfo>,
     pub runs: HashMap<String, RunRecord>,
     pub checks: HashMap<u32, CheckRecord>,
+    pub targets: HashMap<String, String>,
 }
 
 impl Fixture {
@@ -43,6 +44,7 @@ impl Fixture {
             steps: &self.steps,
             runs: &self.runs,
             checks: &self.checks,
+            targets: &self.targets,
         }
     }
 }

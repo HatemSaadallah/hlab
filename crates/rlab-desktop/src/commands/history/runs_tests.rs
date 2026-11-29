@@ -82,15 +82,29 @@ fn a_broken_metrics_file_is_reported_on_its_run() {
     let dir = project();
     let root = dir.path();
     let run = save_run(root, "r1", "local", 1_000);
-    std::fs::write(run.dir(root).join("metrics.jsonl"), "not json\n").unwrap();
+    std::fs::write(
+        run.dir(root).join("metrics.jsonl"),
+        "not json\n{\"loss\": 1}\n",
+    )
+    .unwrap();
     let card = &runs_of(root, CARD, "Smoke run").unwrap().runs[0];
-    assert!(
-        card.metrics_error
-            .as_deref()
-            .unwrap()
-            .contains("not a JSON object")
-    );
+    let error = card.metrics_error.as_deref().unwrap();
+    assert!(error.starts_with("Line 1 of the measurements"), "{error}");
+    assert!(!error.contains(&root.display().to_string()), "{error}");
     assert!(card.metrics.is_empty());
+}
+
+#[test]
+fn a_live_run_still_writing_its_last_line_shows_what_is_complete() {
+    let dir = project();
+    let root = dir.path();
+    let run = save_run(root, "r1", "local", 1_000);
+    let metrics = "{\"step\": 1, \"loss\": 2.0}\n{\"step\": 2, \"loss\": 1.5}\n{\"step\": 3, \"lo";
+    std::fs::write(run.dir(root).join("metrics.jsonl"), metrics).unwrap();
+    let card = &runs_of(root, CARD, "Smoke run").unwrap().runs[0];
+    assert_eq!(card.metrics_error, None);
+    assert_eq!(card.metric_rows, 2);
+    assert!(card.chartable);
 }
 
 #[test]

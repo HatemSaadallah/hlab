@@ -1,5 +1,6 @@
 // A fake repository for the Git tab. `?git=<scenario>` picks the starting point:
-// connected (default), unpublished, not-a-repo, signed-out, no-cli or clean.
+// connected (default), unpublished, not-a-repo, signed-out, no-cli, clean, records-only
+// (only rlab's records changed) or staged-new (a staged new file and a staged rename).
 // Network actions take a moment and show as busy, like the real ones.
 import type {
   AccountNotice,
@@ -7,6 +8,7 @@ import type {
   Busy,
   ChangeRow,
   CommitRow,
+  DiscardPrompt,
   CommitScope,
   DiffLine,
   DiffView,
@@ -25,10 +27,36 @@ const NETWORK_MS = 900;
 const now = Date.now() / 1000;
 
 const github = (slug: string): RemoteView => ({ url: `git@github.com:${slug}.git`, slug, webUrl: `https://github.com/${slug}` });
-const change = (path: string, kind: ChangeRow["kind"], staged = false): ChangeRow => {
+/** The same wording the Rust side picks (commands/git/changes.rs). */
+function discardPrompt(path: string, kind: ChangeRow["kind"], original: string | null): DiscardPrompt {
+  if (kind === "untracked")
+    return { title: "Delete this new file?", detail: `${path} has never been committed, so it will be gone for good.`, confirm: "Delete file" };
+  if (kind === "added")
+    return {
+      title: "Delete this new file?",
+      detail: `${path} is staged but has never been committed. Discarding deletes it from the disk for good.`,
+      confirm: "Delete file",
+    };
+  if (original)
+    return {
+      title: "Undo this rename?",
+      detail: `${path} goes back to being ${original}, as in the last commit. Changes made to it since then will be lost.`,
+      confirm: "Undo rename",
+    };
+  return { title: "Throw away these changes?", detail: `Your changes to ${path} since the last commit will be lost. This cannot be undone.`, confirm: "Discard changes" };
+}
+
+const change = (path: string, kind: ChangeRow["kind"], staged = false, original: string | null = null): ChangeRow => {
   const at = path.lastIndexOf("/");
-  return { path, file: path.slice(at + 1), folder: at < 0 ? "" : path.slice(0, at), kind, staged, partlyStaged: false };
+  const discard = discardPrompt(path, kind, original);
+  return { path, file: path.slice(at + 1), folder: at < 0 ? "" : path.slice(0, at), kind, staged, partlyStaged: false, original, discard };
 };
+
+const RECORDS = [
+  change(".rlab/cards/r0010-smoke-run-and-vram-time.md", "modified"),
+  change(".rlab/traces/r0010/check-1.json", "untracked"),
+  change("research/decision-log.md", "modified"),
+];
 
 let isRepo = scenario !== "not-a-repo";
 let remote: RemoteView | null = scenario === "unpublished" || scenario === "not-a-repo" ? null : github(`${LOGIN}/lpl-convnet`);
@@ -38,19 +66,20 @@ let behind = remote ? 1 : 0;
 let autoCommit = true;
 let autoPush = false;
 let busy: Busy | null = null;
-let changes: ChangeRow[] =
-  scenario === "clean" || scenario === "not-a-repo"
-    ? []
-    : [
-        change("src/model/lpl_layer.py", "modified"),
-        change("src/train.py", "modified", true),
-        change("configs/stl10_probe.yaml", "untracked"),
-        change("data/splits/old_split.csv", "deleted"),
-        change("notebooks/layer_probe.ipynb", "untracked"),
-        change(".rlab/cards/r0010-smoke-run-and-vram-time.md", "modified"),
-        change(".rlab/traces/r0010/check-1.json", "untracked"),
-        change("research/decision-log.md", "modified"),
-      ];
+function startingChanges(): ChangeRow[] {
+  if (scenario === "clean" || scenario === "not-a-repo") return [];
+  if (scenario === "records-only") return [...RECORDS];
+  if (scenario === "staged-new") return [change("notes/plan.md", "added", true), change("src/probe.py", "renamed", true, "src/eval_probe.py")];
+  return [
+    change("src/model/lpl_layer.py", "modified"),
+    change("src/train.py", "modified", true),
+    change("configs/stl10_probe.yaml", "untracked"),
+    change("data/splits/old_split.csv", "deleted"),
+    change("notebooks/layer_probe.ipynb", "untracked"),
+    ...RECORDS,
+  ];
+}
+let changes: ChangeRow[] = startingChanges();
 let recent: CommitRow[] = [
   { hash: "9c41e07", subject: "Add the LPL ConvNet with the decorrelation term", author: "Hatem Saadallah", time: now - 3 * 3600 },
   { hash: "51ab2d3", subject: "STL-10 data pipeline with the paper's augmentations", author: "rlab", time: now - 26 * 3600 },
@@ -63,7 +92,7 @@ let signIn: SignInCode | null = null;
 let notice: AccountNotice | null = null;
 
 /** What the plugins were asked to do, for the tests to read. */
-const calls = { opened: [] as string[], copied: [] as string[] };
+const calls = { opened: [] as string[], copied: [] as string[], failOverview: false };
 Object.assign(window, { __gitMock: calls });
 
 const isRecord = (path: string) => path.startsWith(".rlab/") || path === "research/decision-log.md";
@@ -71,8 +100,17 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function scope(): CommitScope {
   const staged = changes.filter((row) => row.staged).length;
-  if (changes.length === 0) return { kind: "nothing" };
-  return staged > 0 ? { kind: "staged", files: staged } : { kind: "everything", files: changes.length };
+  if (staged > 0) return { kind: "staged", files: staged };
+  const records = changes.filter((row) => isRecord(row.path)).length;
+  const work = changes.length - records;
+  if (work === 0) return records > 0 ? { kind: "only-records", records } : { kind: "nothing" };
+  return { kind: "everything", work, records, tooLarge: 0 };
+}
+
+function commitNote(): string | null {
+  const kind = scope().kind;
+  if (kind !== "only-records") return null;
+  return autoCommit ? "Only rlab's records changed; rlab commits them as substeps finish." : "Only rlab's records changed. Stage them below to commit them yourself.";
 }
 
 function syncNote(): string | null {
@@ -83,7 +121,10 @@ function syncNote(): string | null {
   return null;
 }
 
+let revision = 0;
+
 function overview(): GitOverview {
+  if (calls.failOverview) throw "git status: fatal: not a git repository (or any of the parent directories): .git";
   if (!isRepo) return { isRepo: false, busy, repo: null };
   return {
     isRepo: true,
@@ -98,7 +139,11 @@ function overview(): GitOverview {
       work: changes.filter((row) => !isRecord(row.path)),
       records: changes.filter((row) => isRecord(row.path)),
       commit: scope(),
+      commitNote: commitNote(),
       recent,
+      hasCommits: recent.length > 0,
+      inside: null,
+      revision: String(revision),
       autoCommit,
       autoPush,
       suggestedName: "neuroscience-project",
@@ -131,6 +176,7 @@ async function network<T>(action: GitAction, work: () => T): Promise<T> {
 }
 
 function done<T>(value: T): T {
+  revision += 1;
   changed();
   return value;
 }
@@ -139,7 +185,9 @@ function commit(message: string): string {
   if (!message.trim()) throw "Write a commit message first.";
   if (changes.length === 0) throw "There is nothing to commit.";
   const staged = changes.some((row) => row.staged);
-  changes = staged ? changes.filter((row) => !row.staged) : [];
+  if (!staged && changes.every((row) => isRecord(row.path))) throw "Only rlab's records changed; rlab commits them as substeps finish.";
+  // Like the Rust side, the commit's decision-log entry is left as a change of its own.
+  changes = staged ? changes.filter((row) => !row.staged) : [change("research/decision-log.md", "modified")];
   const hash = "e41c2a9";
   recent = [{ hash, subject: message.trim().split("\n")[0] ?? "", author: "Hatem Saadallah", time: Date.now() / 1000 }, ...recent].slice(0, 8);
   ahead += 1;
@@ -227,7 +275,9 @@ export const handlers: Record<string, Handler> = {
   git_discard: ({ path }) => {
     const row = changes.find((item) => item.path === path);
     changes = changes.filter((item) => item.path !== path);
-    return done(row?.kind === "untracked" ? `Deleted ${path as string}.` : `Threw away the changes to ${path as string}.`);
+    if (row?.kind === "untracked" || row?.kind === "added") return done(`Deleted ${path as string}.`);
+    if (row?.original) return done(`Undid the rename: ${row.original} is back.`);
+    return done(`Threw away the changes to ${path as string}.`);
   },
   git_commit: ({ message, sync }) => {
     if (!sync) return done(`Committed ${commit(message as string)}.`);
@@ -278,6 +328,7 @@ export const handlers: Record<string, Handler> = {
   },
   git_publish: ({ name }) =>
     network("publish", () => {
+      if (recent.length === 0) throw "Commit your files first: publishing pushes the branch, and it has no commits yet.";
       remote = github(`${LOGIN}/${name as string}`);
       upstream = "origin/main";
       ahead = 0;
