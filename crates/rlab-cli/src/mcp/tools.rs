@@ -56,6 +56,15 @@ pub fn complete_tool_definition() -> Value {
 }
 
 pub fn propose_tool_definition() -> Value {
+    json!({
+        "name": PROPOSE_TOOL,
+        "description": "Submit or revise the workflow while planning a new one. Major steps group substeps; depends_on (required, [] for none) says which substeps must pass their checks first, so independent substeps run in parallel. rlab validates and saves it as a draft; it cannot start work. The researcher approves it in the studio. An approved workflow is never replaced this way: the lead changes it with propose_revision, and a revision planner submits with submit_revision.",
+        "inputSchema": workflow_schema()
+    })
+}
+
+/// The JSON schema of a whole workflow: major steps (`phases`) holding substeps.
+pub fn workflow_schema() -> Value {
     let kinds: Vec<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
     let step_kinds: Vec<&str> = StepKind::PLANNABLE.iter().map(|kind| kind.name()).collect();
     let gates: Vec<&str> = Gate::PLANNABLE.iter().map(|gate| gate.id()).collect();
@@ -80,9 +89,6 @@ pub fn propose_tool_definition() -> Value {
         "required": ["id", "title", "kind", "depends_on"]
     });
     json!({
-        "name": PROPOSE_TOOL,
-        "description": "Submit or revise the workflow during planning. Major steps group substeps; depends_on (required, [] for none) says which substeps must pass their checks first, so independent substeps run in parallel. rlab validates and saves it as a draft; it cannot start work. The researcher approves it in the studio.",
-        "inputSchema": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -112,7 +118,6 @@ pub fn propose_tool_definition() -> Value {
                 }
             },
             "required": ["title", "kind", "phases"]
-        }
     })
 }
 

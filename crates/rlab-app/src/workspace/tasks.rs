@@ -42,7 +42,10 @@ impl Workspace {
         self.nudge_idle_agents();
         changed |= self.free_slots();
         self.run_checks();
+        // A change the lead asked for holds unstarted substeps before any of them starts.
+        self.pick_up_revision_planner();
         self.start_ready_workflow_tasks();
+        self.rerun_out_of_date();
         // A substep stopped on purpose (by the researcher or the lead) is held: it is no
         // longer offered for resuming after a restart.
         let stopped: Vec<String> = (self.interrupted.pending.iter())

@@ -43,15 +43,33 @@ pub fn describe(proposal: &Proposal, step: &StepRef) -> String {
 
 /// The message the planner receives for a note.
 pub fn note_message(proposal: &Proposal, selected: &BTreeSet<StepRef>, note: &str) -> String {
+    format!(
+        "A suggestion from the researcher about these steps of the proposed workflow:\n{}\n\n{}\n\nRevise the workflow with propose_flow if you agree, or explain why not.",
+        step_lines(proposal, selected),
+        note.trim()
+    )
+}
+
+/// The message a revision planner receives for a note on its proposed change, where
+/// `proposal` is the workflow as the change leaves it.
+pub fn revision_note_message(
+    proposal: &Proposal,
+    selected: &BTreeSet<StepRef>,
+    note: &str,
+) -> String {
+    format!(
+        "A suggestion from the researcher about these steps of your proposed change to the workflow:\n{}\n\n{}\n\nRevise the change with submit_revision if you agree, or explain why not.",
+        step_lines(proposal, selected),
+        note.trim()
+    )
+}
+
+fn step_lines(proposal: &Proposal, selected: &BTreeSet<StepRef>) -> String {
     let steps: Vec<String> = selected
         .iter()
         .map(|step| format!("- {}", describe(proposal, step)))
         .collect();
-    format!(
-        "A suggestion from the researcher about these steps of the proposed workflow:\n{}\n\n{}\n\nRevise the workflow with propose_flow if you agree, or explain why not.",
-        steps.join("\n"),
-        note.trim()
-    )
+    steps.join("\n")
 }
 
 #[cfg(test)]

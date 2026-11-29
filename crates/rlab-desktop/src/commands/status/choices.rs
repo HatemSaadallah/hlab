@@ -145,6 +145,7 @@ pub enum SubstepStanding {
     Paused,
     Checking,
     Done,
+    OutOfDate,
     Blocked,
     Abandoned,
 }
@@ -160,6 +161,7 @@ impl From<SubstepStatus> for SubstepStanding {
             SubstepStatus::Paused => SubstepStanding::Paused,
             SubstepStatus::Checking => SubstepStanding::Checking,
             SubstepStatus::Done => SubstepStanding::Done,
+            SubstepStatus::OutOfDate => SubstepStanding::OutOfDate,
             SubstepStatus::Blocked => SubstepStanding::Blocked,
             SubstepStatus::Abandoned => SubstepStanding::Abandoned,
         }

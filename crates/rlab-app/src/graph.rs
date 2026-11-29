@@ -54,6 +54,8 @@ pub enum SubstepStatus {
     /// The independent checker is reviewing it.
     Checking,
     Done,
+    /// A workflow revision changed work it builds on: it reruns once that has passed.
+    OutOfDate,
     /// Blocked, or failed and needing a decision.
     Blocked,
     Abandoned,
@@ -70,6 +72,7 @@ impl SubstepStatus {
             SubstepStatus::Paused => "Waiting for you",
             SubstepStatus::Checking => "Being checked",
             SubstepStatus::Done => "Done",
+            SubstepStatus::OutOfDate => "Out of date",
             SubstepStatus::Blocked => "Blocked",
             SubstepStatus::Abandoned => "Abandoned",
         }
@@ -92,6 +95,7 @@ pub fn substep_statuses(
                 Some(Status::Check) => SubstepStatus::Checking,
                 Some(Status::Blocked) => SubstepStatus::Blocked,
                 Some(Status::Abandoned) => SubstepStatus::Abandoned,
+                Some(Status::Stale) => SubstepStatus::OutOfDate,
                 Some(Status::NeedsYou) => SubstepStatus::NeedsYou,
                 _ => match agents.state(task) {
                     AgentState::Working { .. } => SubstepStatus::Working,

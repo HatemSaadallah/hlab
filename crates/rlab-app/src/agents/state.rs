@@ -158,6 +158,8 @@ pub fn describe_tool(name: &str, summary: &str) -> String {
 fn describe_rlab_tool(tool: &str) -> Option<&'static str> {
     let phrase = match tool {
         "propose_flow" => "Submitting the workflow",
+        "submit_revision" => "Submitting the change to the workflow",
+        "propose_revision" => "Asking for a change to the workflow",
         "complete_step" => "Completing the step",
         "report_blocked" => "Reporting a blocker",
         "update_eta" => "Updating its time estimate",

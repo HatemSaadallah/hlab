@@ -1,4 +1,5 @@
 use super::*;
+use crate::mcp_lead::REVISION_TOOL;
 
 fn call(arguments: Value) -> Value {
     let request = json!({
@@ -243,6 +244,82 @@ fn an_agents_eta_is_recorded_in_its_substeps_trace() {
             note: "two runs".to_string()
         }
     );
+}
+
+fn tool_call(dir: &std::path::Path, card: &str, name: &str, arguments: Value) -> Value {
+    let context = Context {
+        project: Some(dir.to_path_buf()),
+        card: Some(card.to_string()),
+        ..Context::default()
+    };
+    let request = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": name, "arguments": arguments }
+    });
+    handle(&context, &request).unwrap()["result"].clone()
+}
+
+/// A project whose workflow (prepare data, then train) is approved.
+fn approved_workflow() -> tempfile::TempDir {
+    use rlab_core::project::plan;
+    let dir = tempfile::tempdir().unwrap();
+    rlab_core::project::scaffold::init(dir.path(), None).unwrap();
+    let workflow = json!({
+        "title": "Train", "kind": "experiment",
+        "phases": [{ "id": "main", "title": "Main", "substeps": [
+            { "id": "data", "title": "Prepare data", "kind": "work", "depends_on": [] },
+            { "id": "train", "title": "Train", "kind": "work", "depends_on": ["data"] }
+        ]}]
+    });
+    let proposal: plan::Proposal = serde_json::from_value(workflow).unwrap();
+    let planner = plan::start_planning(dir.path(), "Prepare data, then train").unwrap();
+    let revision = plan::save_draft(dir.path(), &planner.meta.id, &proposal).unwrap();
+    plan::approve(dir.path(), &planner.meta.id, &revision).unwrap();
+    dir
+}
+
+#[test]
+fn the_lead_starts_a_revision_and_its_planner_submits_the_change() {
+    use rlab_core::project::plan;
+    let dir = approved_workflow();
+    let lead = rlab_core::agent::LEAD_ID;
+    let request = json!({ "request": "Rewrite the data step as a notebook" });
+    let started = tool_call(dir.path(), lead, REVISION_TOOL, request);
+    assert_eq!(started["isError"], false, "{started}");
+    let project = rlab_core::project::Project::load(dir.path()).unwrap();
+    let planner = plan::active_planner(&project).unwrap().meta.id.clone();
+    assert!(plan::revision::is_revision_planner(project.card(&planner).unwrap()));
+
+    let change = json!({
+        "summary": "Use a notebook for the data step.",
+        "workflow": {
+            "title": "Train", "kind": "experiment",
+            "phases": [{ "id": "main", "title": "Main", "substeps": [
+                { "id": "data", "title": "Prepare data", "kind": "work", "summary": "As notebooks/data.ipynb", "depends_on": [] },
+                { "id": "train", "title": "Train", "kind": "work", "depends_on": ["data"] }
+            ]}]
+        },
+        "verdicts": [
+            { "substep": "data", "verdict": "redo", "reason": "Move the code to notebooks/data.ipynb" },
+            { "substep": "train", "verdict": "keep" }
+        ]
+    });
+    let saved = tool_call(dir.path(), &planner, SUBMIT_REVISION_TOOL, change);
+    assert_eq!(saved["isError"], false, "{saved}");
+    assert!(plan::revision::load_draft(dir.path(), &planner).unwrap().is_some());
+
+    let incomplete = json!({ "summary": "x", "workflow": { "title": "Train", "kind": "experiment", "phases": [{ "id": "main", "title": "Main", "substeps": [{ "id": "data", "title": "Prepare data", "kind": "work", "depends_on": [] }]}]}, "verdicts": [] });
+    let refused = tool_call(dir.path(), &planner, SUBMIT_REVISION_TOOL, incomplete);
+    assert_eq!(refused["isError"], true);
+    assert!(refused["content"][0]["text"].as_str().unwrap().contains("verdict"));
+}
+
+#[test]
+fn only_the_lead_can_ask_for_a_revision() {
+    let dir = approved_workflow();
+    let request = json!({ "request": "Use notebooks" });
+    let refused = tool_call(dir.path(), "e0001-task", REVISION_TOOL, request);
+    assert_eq!(refused["isError"], true);
 }
 
 #[test]

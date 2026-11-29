@@ -69,6 +69,7 @@ impl Workspace {
 
     /// After `plan::discard_planner` (with the planner's session already discarded).
     pub fn plan_discarded(&mut self) {
+        self.release_revision_holds();
         self.selection = Selection::default();
         self.reload();
     }

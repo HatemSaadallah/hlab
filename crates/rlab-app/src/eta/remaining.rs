@@ -1,9 +1,9 @@
 //! Each unfinished substep's remaining time, and the workflow's ETA from them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rlab_core::project::Project;
-use rlab_core::project::plan::{Substep, WorkflowManifest};
+use rlab_core::project::plan::{Proposal, Substep, WorkflowManifest};
 
 use super::schedule::{self, Item};
 use super::{
@@ -21,15 +21,40 @@ pub fn workflow_eta(
     slots: usize,
     now_ms: u64,
 ) -> rlab_core::Result<Option<Eta>> {
+    let plan = Planned {
+        proposal: &manifest.proposal,
+        tasks: &manifest.tasks,
+        statuses,
+        fresh: &HashSet::new(),
+    };
+    eta_of(&plan, project, slots, now_ms)
+}
+
+/// A workflow to estimate: its substeps, their tasks and statuses, and the substeps that
+/// start over from nothing (redone, new or out of date after a revision).
+pub struct Planned<'a> {
+    pub proposal: &'a Proposal,
+    pub tasks: &'a BTreeMap<String, String>,
+    pub statuses: &'a HashMap<String, SubstepStatus>,
+    pub fresh: &'a HashSet<String>,
+}
+
+/// The ETA of `plan` at `now_ms`, or `None` once nothing is left to do.
+pub fn eta_of(
+    plan: &Planned,
+    project: &Project,
+    slots: usize,
+    now_ms: u64,
+) -> rlab_core::Result<Option<Eta>> {
     let mut rows = Vec::new();
-    for substep in manifest
-        .proposal
-        .major_steps
-        .iter()
-        .flat_map(|major| &major.substeps)
-    {
-        let (Some(task), Some(status)) = (manifest.task_of(&substep.id), statuses.get(&substep.id))
-        else {
+    for (_, substep) in plan.proposal.substeps() {
+        // Work that starts over has no time on it yet, whatever its trace says.
+        if plan.fresh.contains(&substep.id) {
+            rows.push((substep, SubstepStatus::Waiting, Timing::default()));
+            continue;
+        }
+        let task = plan.tasks.get(&substep.id);
+        let (Some(task), Some(status)) = (task, plan.statuses.get(&substep.id)) else {
             continue;
         };
         rows.push((substep, *status, timing(&project.trace(task)?)));
