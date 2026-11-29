@@ -4,7 +4,9 @@
 mod prefs;
 mod save;
 
-pub use prefs::{AgentPrefs, load_prefs, load_prefs_from, prefs_path, save_prefs, save_prefs_to};
+pub use prefs::{
+    AgentPrefs, UpdatePrefs, load_prefs, load_prefs_from, prefs_path, save_prefs, save_prefs_to,
+};
 pub(crate) use save::edit_table;
 pub use save::{
     save_agents, save_checks_enabled, save_git, save_lead_models, save_substep_backend,
