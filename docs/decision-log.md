@@ -321,6 +321,25 @@ changes; distinguish confirmed requirements from assumptions.
   is read with `-z`, limited to the project folder, so accented names, renames and
   projects inside a larger repository work.
 
+- **Automatic commits leave nothing of rlab's behind (2026-11-29).** On a real project
+  a substep's "Finish substep" commit left files its runs wrote untracked
+  (`runs/r3/env.json`, `exit_code`, …: the run process writes them, no agent tool
+  reports them), substeps a revision took out were never committed, and the workflow's
+  own records stayed modified. Now: a substep's commit holds every file in its own
+  `research/experiments/<task>/` folder. Model weights (`.pt`, `.pth`, `.ckpt`,
+  `.safetensors`) stay out of automatic commits whatever their size, reported in the
+  decision log with the files over 20 MB. Catch-up commits each abandoned substep whose
+  card or trace changed on its own ("Drop substep: …"), with only its records and its
+  experiment folder: files it produced elsewhere may be what its replacement is working
+  on. rlab's records now also hold the workflow's and the lead's traces, the decision
+  log, the rule files approved revisions wrote (read from their change records in
+  `.rlab/workflow-history/`), cards and traces git tracks that were removed (a planner's
+  after approval), and the card and trace of each substep still waiting to start. A
+  substep counts as started once its trace shows any activity (its card stays `plan`
+  while its agent works), and then nothing of it is committed until it is done.
+  Approving a revision starts a commit pass at once: the records as "Approve workflow
+  revision N", then the substeps it dropped. Records are committed once per pass,
+  before the substeps. The Git tab's Commit all still leaves out only files over 20 MB.
 - **An approved workflow changes through revisions (2026-11-29; approved design).** On
   2026-11-28 the researcher of a real project decided to rewrite every finished code
   substep as notebooks; the lead's `propose_flow` and the studio both refused because a
