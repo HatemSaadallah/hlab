@@ -16,6 +16,8 @@ pub struct Checks {
     /// Cards already checked automatically since they entered review.
     auto_started: HashSet<String>,
     pub last_error: HashMap<String, String>,
+    /// Checks that could not run since the last [`Checks::take_failures`], as (card, why).
+    failures: Vec<(String, String)>,
 }
 
 impl Checks {
@@ -60,6 +62,12 @@ impl Checks {
         }
     }
 
+    /// Checks that could not run since the last call, as (card, why), to be recorded
+    /// where the researcher can read them after rlab restarts.
+    pub fn take_failures(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.failures)
+    }
+
     /// Checks that finished since the last call. Failures to run are remembered for display.
     pub fn finished(&mut self) -> Vec<(String, CheckRecord)> {
         let done: Vec<(String, CheckOutcome)> = self
@@ -78,10 +86,34 @@ impl Checks {
             match outcome {
                 Ok(record) => records.push((card, record)),
                 Err(err) => {
+                    self.failures.push((card.clone(), err.clone()));
                     self.last_error.insert(card, err);
                 }
             }
         }
         records
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_check_that_cannot_run_is_reported_once_with_its_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut checks = Checks::default();
+        let waker: Waker = std::sync::Arc::new(|| {});
+        checks.start(dir.path(), "r0001-missing", &waker);
+        let started = std::time::Instant::now();
+        while checks.is_running("r0001-missing") && started.elapsed().as_secs() < 10 {
+            assert!(checks.finished().is_empty());
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let failures = checks.take_failures();
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert_eq!(failures[0].0, "r0001-missing");
+        assert!(checks.take_failures().is_empty());
+        assert!(checks.last_error.contains_key("r0001-missing"));
     }
 }

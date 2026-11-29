@@ -33,6 +33,13 @@ impl Workspace {
         changed |= self.pump_agents();
         let records = self.checks.finished();
         changed |= !records.is_empty();
+        for (card, why) in self.checks.take_failures() {
+            changed = true;
+            let what = format!("The independent check could not run: {why}");
+            if let Err(err) = rlab_core::project::decisions::event(&self.root, Some(&card), &what) {
+                self.error = Some(format!("Cannot record why {card}'s check failed: {err}"));
+            }
+        }
         for (card, record) in records {
             self.tell_agent(&card, &record);
             if record.passed {
