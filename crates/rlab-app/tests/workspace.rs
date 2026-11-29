@@ -410,6 +410,7 @@ fn abandoning_holds_the_workflow_agents_until_the_cards_are_written() {
         claude: "/bin/false".into(),
         codex: "/bin/false".into(),
         agy: "/bin/false".into(),
+        skill_homes: Default::default(),
     };
     // The cards are written as abandoned off the workspace thread, maybe after a wait for
     // the project lock; ticks keep running meanwhile.
@@ -433,6 +434,7 @@ fn idle_agent(root: &Path) -> rlab_app::agents::live::AgentBinaries {
         claude: agent.clone(),
         codex: agent.clone(),
         agy: agent,
+        skill_homes: Default::default(),
     }
 }
 
@@ -451,7 +453,10 @@ fn starting_a_blocked_substep_again_puts_it_back_to_work() {
     set_status(root, "e0001-a", "blocked");
     let mut workspace = Workspace::open(root, Arc::new(|| {}));
     workspace.agents.binaries = idle_agent(root);
-    workspace.command("e0001-a", rlab_app::agents::AgentCommand::StartWith("Carry on.".into()));
+    workspace.command(
+        "e0001-a",
+        rlab_app::agents::AgentCommand::StartWith("Carry on.".into()),
+    );
     workspace.reload();
     let card = workspace.project.as_ref().unwrap().card("e0001-a").unwrap();
     assert_eq!(card.meta.status, rlab_core::types::Status::Implement);
@@ -464,7 +469,10 @@ fn a_working_agent_on_a_blocked_card_shows_as_working() {
     two_ready_substeps(root);
     let mut workspace = Workspace::open(root, Arc::new(|| {}));
     workspace.agents.binaries = idle_agent(root);
-    workspace.command("e0001-a", rlab_app::agents::AgentCommand::StartWith("Go.".into()));
+    workspace.command(
+        "e0001-a",
+        rlab_app::agents::AgentCommand::StartWith("Go.".into()),
+    );
     // The card says blocked (as an agent reported) while its agent works.
     set_status(root, "e0001-a", "blocked");
     workspace.reload();

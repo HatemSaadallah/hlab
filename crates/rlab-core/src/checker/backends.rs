@@ -9,8 +9,10 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use super::config::CheckerConfig;
+use super::skill_flags;
 use super::verdict::{Verdict, schema};
 use crate::error::{Error, Result};
+use crate::skills::SessionSkills;
 use crate::types::CheckerBackend;
 
 /// Files a check needs on disk: the prompt, the schema, and where the answer goes.
@@ -41,6 +43,8 @@ pub struct Job<'a> {
     pub card_id: &'a str,
     pub files: &'a CheckFiles,
     pub prompt: String,
+    /// The Checker role's skills, for programs that can take them.
+    pub skills: &'a SessionSkills,
 }
 
 impl Job<'_> {
@@ -116,14 +120,9 @@ impl Checker for ClaudeChecker {
         let mut command = Command::new("claude");
         command
             .current_dir(job.root)
-            .args([
-                "-p",
-                "--output-format",
-                "json",
-                "--allowed-tools",
-                "Read,Grep,Glob",
-            ])
+            .args(["-p", "--output-format", "json"])
             .args(["--permission-prompts", "none", "--json-schema", &schema]);
+        skill_flags::claude_flags(&mut command, job.skills);
         if let Some(model) = &self.model {
             command.args(["--model", model]);
         }
@@ -157,6 +156,7 @@ impl Checker for AgyChecker {
             ])
             .arg("--json-schema")
             .arg(&job.files.schema);
+        skill_flags::agy_flags(&mut command, job.skills);
         if let Some(model) = &self.model {
             command.args(["--model", model]);
         }
@@ -247,6 +247,7 @@ pub fn run(
     root: &Path,
     card_id: &str,
     files: &CheckFiles,
+    skills: &SessionSkills,
 ) -> Result<Verdict> {
     let failed = |reason: String| Error::Checker {
         name: name.to_string(),
@@ -259,6 +260,7 @@ pub fn run(
         card_id,
         files,
         prompt,
+        skills,
     };
     let checker = checker_for(config);
     let mut command = checker.command(&job).map_err(failed)?;
@@ -358,6 +360,7 @@ mod tests {
             card_id: "e0001",
             files: &files,
             prompt: "review".into(),
+            skills: &SessionSkills::default(),
         };
         let command = AgyChecker { model: None }.command(&job).unwrap();
         let args: Vec<String> = command

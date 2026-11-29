@@ -40,6 +40,7 @@ impl FromStr for SkillId {
         let (pack, name) = text.trim().split_once('/').ok_or_else(invalid)?;
         let valid = |part: &str| {
             !part.is_empty()
+                && !part.starts_with('.')
                 && part
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
@@ -64,13 +65,7 @@ mod tests {
 
     #[test]
     fn ids_without_a_pack_or_with_paths_are_refused() {
-        for text in [
-            "brainstorming",
-            "/brainstorming",
-            "a/b/c",
-            "../x/y",
-            "a b/c",
-        ] {
+        for text in ["brainstorming", "/brainstorming", "a/b/c", "../x", "a b/c"] {
             assert!(text.parse::<SkillId>().is_err(), "{text}");
         }
     }

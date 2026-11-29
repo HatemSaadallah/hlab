@@ -92,6 +92,11 @@ pub(super) fn initialized_notification() -> String {
     json!({ "jsonrpc": "2.0", "method": "initialized" }).to_string()
 }
 
+/// Extra folders Codex reads skills from, one folder per skill inside each.
+pub(super) fn skill_roots_request(id: u64, roots: &[std::path::PathBuf]) -> String {
+    rpc_request(id, "skills/extraRoots/set", json!({ "extraRoots": roots }))
+}
+
 pub(super) fn model_list_request(id: u64) -> String {
     rpc_request(id, "model/list", json!({}))
 }

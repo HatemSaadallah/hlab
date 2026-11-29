@@ -21,6 +21,8 @@ use crate::agent::session::SessionConfig;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Outgoing {
     Initialize,
+    /// `skills/extraRoots/set`: the role's skills, for this app-server only.
+    SkillRoots,
     ModelList,
     ThreadStart,
     ThreadResume,
@@ -192,6 +194,7 @@ impl CodexState {
     fn request_succeeded(&mut self, kind: Outgoing, result: &Value) -> Vec<AgentEvent> {
         match kind {
             Outgoing::Initialize => self.after_initialize(),
+            Outgoing::SkillRoots => self.list_models(),
             Outgoing::ModelList => self.after_model_list(result),
             Outgoing::ThreadStart | Outgoing::ThreadResume => self.after_thread(result),
             Outgoing::TurnStart { generation } => self.after_turn_start(generation, result),
@@ -202,6 +205,7 @@ impl CodexState {
     fn request_failed(&mut self, kind: Outgoing, reason: &str) -> Vec<AgentEvent> {
         match kind {
             Outgoing::Initialize | Outgoing::ThreadStart => self.handshake_failed(reason),
+            Outgoing::SkillRoots => self.skill_roots_failed(reason),
             Outgoing::ModelList => self.model_list_failed(reason),
             Outgoing::ThreadResume => self.resume_failed(reason),
             Outgoing::TurnStart { generation } => self.turn_start_failed(generation, reason),

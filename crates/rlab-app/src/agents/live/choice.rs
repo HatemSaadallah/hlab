@@ -6,15 +6,18 @@ use std::path::PathBuf;
 
 use rlab_core::project::settings::{AgentPrefs, AgentSettings};
 use rlab_core::project::trace::TraceEvent;
+use rlab_core::skills::SkillHomes;
 use rlab_core::types::{AgentBackend, Billing, Effort, Model, PermissionMode};
 use serde_json::Value;
 
-/// The programs a session runs for each backend.
+/// The programs a session runs for each backend, and where they keep the skills the
+/// researcher installed (tests point both at stand-ins).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentBinaries {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub agy: PathBuf,
+    pub skill_homes: SkillHomes,
 }
 
 impl Default for AgentBinaries {
@@ -23,6 +26,7 @@ impl Default for AgentBinaries {
             claude: PathBuf::from("claude"),
             codex: PathBuf::from("codex"),
             agy: PathBuf::from("agy"),
+            skill_homes: SkillHomes::from_env(),
         }
     }
 }

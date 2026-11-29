@@ -21,6 +21,40 @@ fn initialize_is_followed_by_initialized_and_model_list() {
 }
 
 #[test]
+fn a_role_with_skills_sets_codexs_extra_skill_root_before_listing_models() {
+    let mut config = test_config();
+    config.skills.dir = Some("/proj/.rlab/state/skills/substeps".into());
+    let mut harness = Harness::new(&config);
+    harness.answer("initialize", &json!({}));
+    let sent = harness.sent();
+    assert_eq!(methods(&sent), vec!["initialized", "skills/extraRoots/set"]);
+    assert_eq!(
+        sent[1]["params"]["extraRoots"],
+        json!(["/proj/.rlab/state/skills/substeps/.agents/skills"])
+    );
+    let id = sent[1]["id"].clone();
+    let events = harness
+        .state
+        .handle_message(&json!({ "jsonrpc": "2.0", "id": id, "result": {} }));
+    assert!(events.is_empty());
+    harness.take_request("model/list");
+}
+
+#[test]
+fn skills_codex_cannot_load_are_reported_and_the_session_still_starts() {
+    let mut config = test_config();
+    config.skills.dir = Some("/proj/.rlab/state/skills/lead".into());
+    let mut harness = Harness::new(&config);
+    harness.answer("initialize", &json!({}));
+    let events = harness.fail("skills/extraRoots/set", "unknown method");
+    assert!(matches!(
+        events.as_slice(),
+        [AgentEvent::Notice { text, error: true }] if text.contains("unknown method")
+    ));
+    harness.take_request("model/list");
+}
+
+#[test]
 fn thread_start_response_posts_init_and_sends_queued_prompts() {
     let mut harness = Harness::new(&test_config());
     harness.state.send_user("Begin.".to_string()).unwrap();

@@ -72,6 +72,11 @@ pub fn session_open_request(
     if let Some(sid) = session_id {
         params["sessionId"] = json!(sid);
     }
+    // AGY finds the role's skills in `<dir>/.agents/skills` of an extra workspace folder;
+    // it is passed on every open, as a resumed session does not keep it.
+    if let Some(dir) = config.skills.dir.as_ref() {
+        params["additionalDirectories"] = json!([dir]);
+    }
     rpc_request(id, method.name(), params)
 }
 
@@ -251,5 +256,29 @@ mod tests {
             reply["result"]["outcome"]["_meta"]["rlab"]["message"],
             "Not now."
         );
+    }
+
+    #[test]
+    fn the_roles_skill_folder_is_an_extra_workspace_folder_on_every_open() {
+        let mut config = crate::agent::codex::test_config();
+        let without: Value = serde_json::from_str(&session_open_request(
+            1,
+            OpenMethod::New,
+            None,
+            &config,
+            None,
+        ))
+        .unwrap();
+        assert!(without["params"].get("additionalDirectories").is_none());
+
+        config.skills.dir = Some("/proj/.rlab/state/skills/lead".into());
+        for method in [OpenMethod::New, OpenMethod::Resume, OpenMethod::Load] {
+            let line = session_open_request(2, method, Some("s1"), &config, None);
+            let request: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(
+                request["params"]["additionalDirectories"],
+                json!(["/proj/.rlab/state/skills/lead"])
+            );
+        }
     }
 }

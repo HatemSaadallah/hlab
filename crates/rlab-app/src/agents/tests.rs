@@ -44,6 +44,7 @@ impl Fixture {
                 claude: agent.clone(),
                 codex: agent.clone(),
                 agy: agent,
+                skill_homes: Default::default(),
             },
             ..Agents::default()
         };

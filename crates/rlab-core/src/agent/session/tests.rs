@@ -21,6 +21,7 @@ fn config(backend: Billing, resume: bool) -> SessionConfig {
         backend,
         mcp_servers: BTreeMap::new(),
         system_prompt: "contract".into(),
+        skills: Default::default(),
     }
 }
 
@@ -106,4 +107,36 @@ fn mcp_server_knows_project_and_card() {
     let args = config(Billing::Subscription, false).args();
     let mcp: Value = serde_json::from_str(flag_value(&args, "--mcp-config").unwrap()).unwrap();
     assert_eq!(mcp["mcpServers"]["rlab"]["env"]["RLAB_CARD"], "e0001");
+}
+
+#[test]
+fn the_roles_skills_come_as_a_session_plugin_with_installed_packs_switched_off() {
+    let mut session = config(Billing::Subscription, false);
+    session.skills = SessionSkills {
+        dir: Some("/proj/.rlab/state/skills/substeps".into()),
+        names: vec!["test-driven-development".into()],
+        missing: Vec::new(),
+        claude_plugins_off: vec!["superpowers@claude-plugins-official".into()],
+        claude_skills_hidden: vec!["project-rules".into()],
+    };
+    let args = session.args();
+    assert_eq!(
+        flag_value(&args, "--plugin-dir"),
+        Some("/proj/.rlab/state/skills/substeps")
+    );
+    let settings: Value = serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
+    assert_eq!(
+        settings["enabledPlugins"]["superpowers@claude-plugins-official"],
+        false
+    );
+    assert_eq!(settings["skillOverrides"]["project-rules"], "off");
+}
+
+#[test]
+fn without_skills_no_plugin_is_loaded_and_settings_stay_as_they_were() {
+    let args = config(Billing::Subscription, false).args();
+    assert!(!args.contains(&"--plugin-dir".to_string()));
+    let settings: Value = serde_json::from_str(flag_value(&args, "--settings").unwrap()).unwrap();
+    assert!(settings.get("enabledPlugins").is_none());
+    assert!(settings.get("skillOverrides").is_none());
 }

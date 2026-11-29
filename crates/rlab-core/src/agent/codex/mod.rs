@@ -32,7 +32,7 @@ fn text_field(value: &Value) -> String {
 }
 
 #[cfg(test)]
-fn test_config() -> crate::agent::session::SessionConfig {
+pub(crate) fn test_config() -> crate::agent::session::SessionConfig {
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
@@ -58,6 +58,7 @@ fn test_config() -> crate::agent::session::SessionConfig {
         backend: Billing::Subscription,
         mcp_servers: BTreeMap::new(),
         system_prompt: "contract".into(),
+        skills: Default::default(),
     }
 }
 

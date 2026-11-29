@@ -387,3 +387,6 @@ impl Agents {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod skill_tests;

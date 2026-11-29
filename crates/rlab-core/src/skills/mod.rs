@@ -6,6 +6,7 @@
 //! see the same skills.
 
 mod catalog;
+mod claude;
 mod defaults;
 mod frontmatter;
 mod id;
