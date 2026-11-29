@@ -177,4 +177,39 @@ mod tests {
         assert_eq!(estimate.minutes_after, Some(90.0));
         assert_eq!(estimate.cluster_runs, 0);
     }
+
+    #[test]
+    fn rerunning_a_run_substep_counts_what_its_earlier_cluster_runs_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = Project {
+            root: dir.path().to_path_buf(),
+            cards: Vec::new(),
+        };
+        let mut train = substep("train", &[], 60);
+        train["kind"] = serde_json::json!("run");
+        let workflow = proposal(vec![train]);
+        let hour_ms = 3_600_000;
+        for (run, target) in [("r1", "hpc"), ("r2", "local")] {
+            let json = serde_json::json!({ "run": run, "card": "e2", "kind": "full", "target": target, "started_ms": 1 });
+            let record: record::RunRecord = serde_json::from_value(json).unwrap();
+            record.save(dir.path()).unwrap();
+            let exit = record.dir(dir.path()).join("exit_code");
+            std::fs::write(&exit, "0").unwrap();
+            let ended = std::time::UNIX_EPOCH + std::time::Duration::from_millis(1 + 2 * hour_ms);
+            std::fs::File::options()
+                .write(true)
+                .open(&exit)
+                .unwrap()
+                .set_modified(ended)
+                .unwrap();
+        }
+        let mut redo = entry("train", ChangeKind::Redo);
+        redo.task = Some("e2".to_string());
+        let diff = RevisionDiff {
+            entries: vec![redo],
+        };
+        let (hours, runs) = earlier_cluster_runs(&project, &workflow, &diff);
+        assert_eq!(runs, 1, "the run on this computer is not cluster time");
+        assert!((hours - 2.0).abs() < 1e-6, "{hours}");
+    }
 }
