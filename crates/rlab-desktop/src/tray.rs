@@ -120,7 +120,11 @@ pub fn second_launch<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>, cwd: Str
     };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let Some(engine) = app.try_state::<Engine>() else {
+        let Some(engine) = engine_once_started(&app).await else {
+            eprintln!(
+                "rlab: the workspace did not start, so {} was not opened",
+                root.display()
+            );
             return;
         };
         let current = engine.read(|workspace| workspace.root.clone()).await;
@@ -132,6 +136,18 @@ pub fn second_launch<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>, cwd: Str
             eprintln!("rlab: could not open the project from the second launch: {err}");
         }
     });
+}
+
+/// The engine, waiting a few seconds for it when the second launch came while this one
+/// was still starting.
+async fn engine_once_started<R: Runtime>(app: &AppHandle<R>) -> Option<tauri::State<'_, Engine>> {
+    for _ in 0..50 {
+        if app.try_state::<Engine>().is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    app.try_state::<Engine>()
 }
 
 /// The folder a launch's arguments name (as `startup::project_root` reads them), resolved
