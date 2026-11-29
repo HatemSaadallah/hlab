@@ -136,6 +136,25 @@ impl Catalog {
     }
 }
 
+/// The skills Antigravity loads in every session on this computer
+/// (`~/.gemini/config/skills/<name>/SKILL.md`): AGY offers no way to hide them for one
+/// session, so its agents see them whatever their role.
+pub fn agy_user_skills(homes: &SkillHomes) -> Vec<String> {
+    let Some(dir) = homes.agy.as_ref().map(|agy| agy.join("skills")) else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().join("SKILL.md").is_file())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
 /// `superpowers@claude-plugins-official` → `superpowers`.
 fn pack_id(key: &str) -> String {
     key.split('@').next().unwrap_or(key).to_string()

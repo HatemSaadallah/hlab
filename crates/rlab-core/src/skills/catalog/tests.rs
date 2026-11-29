@@ -29,6 +29,16 @@ fn installed_plugins_personal_and_project_skills_are_found_in_order() {
 }
 
 #[test]
+fn skills_antigravity_loads_everywhere_are_listed_by_name() {
+    let fake = Fake::new();
+    let agy = fake.homes.agy.clone().unwrap().join("skills");
+    write_skill(&agy, "brainstorming", "Ideas");
+    std::fs::create_dir_all(agy.join("not-a-skill")).unwrap();
+    assert_eq!(agy_user_skills(&fake.homes), ["brainstorming"]);
+    assert!(agy_user_skills(&SkillHomes::default()).is_empty());
+}
+
+#[test]
 fn folders_without_a_skill_file_are_not_skills() {
     let fake = Fake::new();
     std::fs::create_dir_all(fake.claude().join("skills/synced/some-bucket")).unwrap();

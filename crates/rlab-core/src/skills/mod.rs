@@ -15,7 +15,7 @@ mod selection;
 #[cfg(test)]
 pub(crate) mod testing;
 
-pub use catalog::{Catalog, Pack, PackSource, Skill, SkillHomes};
+pub use catalog::{Catalog, Pack, PackSource, Skill, SkillHomes, agy_user_skills};
 pub use defaults::{default_selection, why_off};
 pub use id::{PERSONAL_PACK, PROJECT_PACK, SUPERPOWERS_PACK, SkillId};
 pub use prepare::{PLUGIN_NAME, SessionSkills, prepare, prepare_from, role_dir};

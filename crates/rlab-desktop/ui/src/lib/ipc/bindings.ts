@@ -244,6 +244,8 @@ export const commands = {
 	settingsSetChecksEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_set_checks_enabled", { enabled }, options)),
 	/**  Saving announces a change, so the footer shows the new checker at once. */
 	settingsSaveChecker: (form: CheckerForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_checker", { form }, options)),
+	settingsSaveSkills: (form: SkillsForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_skills", { form }, options)),
+	settingsInstallSuperpowers: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_install_superpowers", undefined, options)),
 	settingsCheckMcp: (text: string, options?: InvokeOptions) => typedError<McpCheck, string>(__TAURI_INVOKE("settings_check_mcp", { text }, options)),
 	settingsSaveMcp: (text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_mcp", { text }, options)),
 	settingsCheckProjectConfig: (text: string, options?: InvokeOptions) => typedError<TomlProblem | null, string>(__TAURI_INVOKE("settings_check_project_config", { text }, options)),
@@ -462,6 +464,13 @@ export type AttachmentKind = "image" | "file";
 export type Backend = "claude" | "codex" | "agy";
 
 export type BackendChoice = "claude" | "codex" | "agy";
+
+export type BackendNote = {
+	backend: string,
+	text: string,
+	/**  The backend cannot give every role exactly the skills chosen here. */
+	limited: boolean,
+};
 
 export type BackendOption = {
 	id: BackendChoice,
@@ -1721,6 +1730,16 @@ export type Rewiring = {
 	warning: boolean,
 };
 
+/**  A role as the tab shows it. */
+export type RoleId = "lead" | "planner" | "substeps" | "checker";
+
+export type RoleView = {
+	id: RoleId,
+	/**  The column heading. */
+	label: string,
+	detail: string,
+};
+
 export type RuleEdit = {
 	file: string,
 	change: string,
@@ -1843,6 +1862,8 @@ export type SettingsView = {
 	project: ProjectView | null,
 	agent: AgentView,
 	checker: CheckerView | null,
+	/**  `None` when the open folder is not a research project. */
+	skills: SkillsView | null,
 	mcp: McpView,
 	targets: TargetsView,
 	/**  Files that could not be read, in the researcher's words. */
@@ -1872,6 +1893,49 @@ export type SignInCode = {
 	code: string,
 	/**  Where the code is entered. */
 	deviceUrl: string,
+};
+
+export type SkillPack = {
+	id: string,
+	title: string,
+	/**  Where the pack comes from, e.g. "Claude Code plugin". */
+	source: string,
+	version: string | null,
+	/**  The version the project's choice was saved with, when it differs. */
+	savedVersion: string | null,
+	installed: boolean,
+	skills: SkillRow[],
+};
+
+export type SkillRow = {
+	id: string,
+	name: string,
+	description: string,
+	installed: boolean,
+	/**  Why it is off by default: it conflicts with how rlab works. */
+	whyOff: string | null,
+};
+
+/**  Which skills each role gets; skill ids like `superpowers/brainstorming`. */
+export type SkillsForm = {
+	lead: string[],
+	planner: string[],
+	substeps: string[],
+	checker: string[],
+};
+
+export type SkillsView = {
+	roles: RoleView[],
+	packs: SkillPack[],
+	form: SkillsForm,
+	/**  The project has no `[skills]` table yet: the form shows the defaults. */
+	usingDefaults: boolean,
+	/**  Why saving is refused: the saved choice cannot be read. */
+	locked: string | null,
+	superpowersInstalled: boolean,
+	backends: BackendNote[],
+	/**  Packs or skills that could not be read. */
+	problems: string[],
 };
 
 export type StatusBarView = {
