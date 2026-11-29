@@ -65,6 +65,8 @@ pub struct SubstepHeader {
     pub after: Vec<String>,
     /// Titles of those that have not passed their checks yet.
     pub waiting_on: Vec<String>,
+    /// Its own ETA; `None` once it is finished.
+    pub eta: Option<super::eta::StepEta>,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -91,6 +93,7 @@ struct WorkflowParts {
     statuses: HashMap<String, SubstepStatus>,
     tasks: BTreeMap<String, String>,
     selected: Option<String>,
+    etas: HashMap<String, super::eta::StepEta>,
 }
 
 impl PlaybookParts {
@@ -111,6 +114,7 @@ impl PlaybookParts {
                 tasks: &parts.tasks,
                 positions,
                 selected: parts.selected.as_deref(),
+                etas: &parts.etas,
             }),
             title: parts.title,
             substep: parts.substep,
@@ -158,15 +162,20 @@ pub fn playbook_of(workspace: &Workspace) -> PlaybookParts {
     };
     view.kind = PlaybookKind::WorkflowTask;
     let statuses = substep_statuses(workflow, project, &workspace.agents);
+    let etas = super::eta::step_etas(workspace);
     let parts = WorkflowParts {
         title: workflow.proposal.title.clone(),
-        substep: header_of(workflow, project, &statuses, &card_id),
+        substep: header_of(workflow, project, &statuses, &card_id).map(|mut header| {
+            header.eta = etas.get(&header.substep_id).cloned();
+            header
+        }),
         proposal: workflow.proposal.clone(),
         statuses,
         tasks: workflow.tasks.clone(),
         selected: workflow
             .substep_of_task(&card_id)
             .map(|step| step.id.clone()),
+        etas,
     };
     PlaybookParts {
         view,
@@ -225,6 +234,7 @@ fn header_of(
             .iter()
             .map(title_of)
             .collect(),
+        eta: None,
     })
 }
 

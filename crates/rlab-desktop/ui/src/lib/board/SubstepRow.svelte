@@ -4,11 +4,13 @@
   import type { BoardSubstep } from "$lib/ipc/bindings";
   import Spinner from "$lib/ui/Spinner.svelte";
   import { toneText } from "$lib/ui/tone";
+  import { etaSentence, etaShort } from "./eta";
   import { substepLook } from "./substep";
 
   type Props = { row: BoardSubstep; selected: boolean; onselect: (cardId: string) => void };
   let { row, selected, onselect }: Props = $props();
   const look = $derived(substepLook[row.status]);
+  const eta = $derived(etaShort(row.eta));
 </script>
 
 <button
@@ -39,6 +41,9 @@
       <span class="shrink-0 {toneText[look.tone]}">{row.statusLabel}</span>
       {#if row.activity}
         <span class="truncate text-muted" title={row.activity}>· {row.activity}</span>
+      {/if}
+      {#if eta && row.eta}
+        <span class="ml-auto shrink-0 pl-1 tabular-nums {row.eta.overdue ? 'text-warning' : 'text-faint'}" title={etaSentence(row.eta)}>{eta}</span>
       {/if}
     </span>
   </span>

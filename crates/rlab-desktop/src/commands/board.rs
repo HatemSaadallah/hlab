@@ -1,5 +1,6 @@
 //! Board, workflow graph and playbook (docs/ui-inventory.md §3, §5, §6).
 
+pub mod eta;
 #[cfg(test)]
 mod fixture;
 mod graph;

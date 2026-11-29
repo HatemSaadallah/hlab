@@ -68,6 +68,8 @@ pub struct BoardSubstep {
     pub activity: Option<String>,
     /// The backend it runs on, when that is not the project's default.
     pub backend: Option<String>,
+    /// Its own ETA; `None` once it is finished.
+    pub eta: Option<super::eta::StepEta>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, specta::Type)]
@@ -120,6 +122,7 @@ struct Rows<'a> {
     workflow: &'a WorkflowManifest,
     statuses: HashMap<String, SubstepStatus>,
     settings: &'a AgentSettings,
+    etas: HashMap<String, super::eta::StepEta>,
 }
 
 fn workflow_of(
@@ -134,6 +137,7 @@ fn workflow_of(
         workflow,
         statuses: substep_statuses(workflow, project, &workspace.agents),
         settings,
+        etas: super::eta::step_etas(workspace),
     };
     let groups: Vec<BoardGroup> = workflow
         .proposal
@@ -195,6 +199,7 @@ impl Rows<'_> {
             group: group_of(status),
             activity: activity_of(&state),
             backend: backend_badge(backend, self.settings.runs_on),
+            eta: self.etas.get(substep_id).cloned(),
         })
     }
 }

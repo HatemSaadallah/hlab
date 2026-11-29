@@ -185,6 +185,7 @@ mod tests {
                 basis: Some(Basis::Agent),
                 note: String::new(),
                 overdue,
+                finish_unix: None,
             }],
             unknown,
             waiting_on_you,

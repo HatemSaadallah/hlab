@@ -1,9 +1,10 @@
 <script lang="ts">
   // The selected substep above its feed: major step, title, status, summary and what it
   // waits for.
-  import { CornerDownRight, Hourglass } from "@lucide/svelte";
+  import { Clock, CornerDownRight, Hourglass } from "@lucide/svelte";
   import type { SubstepHeader } from "$lib/ipc/bindings";
   import { theme } from "$lib/shell/theme.svelte";
+  import { etaSentence } from "./eta";
   import StatePill from "./StatePill.svelte";
   import { majorColor } from "./substep";
 
@@ -22,6 +23,12 @@
   </div>
   {#if substep.summary}
     <p class="selectable max-w-[72ch] text-[13px] leading-relaxed text-muted">{substep.summary}</p>
+  {/if}
+  {#if substep.eta}
+    <p class="flex items-start gap-1.5 text-[12.5px] {substep.eta.overdue ? 'text-warning' : 'text-muted'}" aria-label="Time left for this step">
+      <Clock size={13} class="mt-0.5 shrink-0" />
+      <span class="tabular-nums">{etaSentence(substep.eta)}</span>
+    </p>
   {/if}
   {#if waiting}
     <p class="flex items-start gap-1.5 text-[12.5px] text-muted">

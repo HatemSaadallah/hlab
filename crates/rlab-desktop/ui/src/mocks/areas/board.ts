@@ -13,6 +13,7 @@ import type {
   PlaybookStep,
   PlaybookView,
   StatusGroup,
+  StepEta,
   SubstepState,
 } from "$lib/ipc/bindings";
 import { changed } from "../changed";
@@ -98,6 +99,21 @@ function selected(): string | null {
   return overview?.selectedCard ?? null;
 }
 
+/** Each unfinished substep's own ETA, as the Rust side works it out. */
+function etaOf(step: Substep): StepEta | null {
+  const now = Math.floor(Date.now() / 1000);
+  const minutes: Partial<Record<SubstepState, number>> = { working: 25, "needs-you": 15, checking: 3, ready: 40, queued: 40, waiting: 90 };
+  const left = minutes[step.status];
+  if (left === undefined) return null;
+  const waits = step.status === "waiting" ? 45 : 0;
+  return {
+    minutesLeft: left,
+    finishUnix: now + (waits + left) * 60,
+    overdue: false,
+    source: step.status === "working" ? "its agent's estimate" : step.status === "checking" ? "being checked" : "the plan's estimate",
+  };
+}
+
 function row(step: Substep): BoardSubstep {
   return {
     substepId: step.id,
@@ -108,6 +124,7 @@ function row(step: Substep): BoardSubstep {
     group: groupOf[step.status],
     activity: step.activity ?? null,
     backend: step.backend ?? null,
+    eta: etaOf(step),
   };
 }
 
@@ -142,7 +159,7 @@ function board(): BoardView {
 
 function tile(step: Substep, major: number, current: string | null): GraphTile {
   const at = positions[step.id] ?? { x: TILE.padding + step.column * TILE.column, y: TILE.padding + step.row * TILE.row };
-  return { substepId: step.id, cardId: step.card, title: step.title, major, ...at, status: step.status, statusLabel: step.label, selected: step.card === current };
+  return { substepId: step.id, cardId: step.card, title: step.title, major, ...at, status: step.status, statusLabel: step.label, selected: step.card === current, eta: etaOf(step) };
 }
 
 function graph(current: string | null) {
@@ -207,6 +224,7 @@ function playbook(): PlaybookView {
         statusLabel: step.label,
         after: step.deps.map(titleOf),
         waitingOn: waitingOn.map(titleOf),
+        eta: etaOf(step),
       },
     },
     steps: stepsFor(step.status),

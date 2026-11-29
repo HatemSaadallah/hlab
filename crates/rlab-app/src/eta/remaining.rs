@@ -72,8 +72,18 @@ pub fn eta_of(
         .iter()
         .map(|(substep, status, _)| schedule_item(substep, *status, &unfinished))
         .collect();
-    let minutes_left = schedule::finish_minutes(&items, slots);
-    let finish_unix = now_ms / 1000 + (minutes_left * 60.0).round() as u64;
+    let finishes = schedule::finish_times(&items, slots);
+    let minutes_left = finishes.values().copied().fold(0.0, f64::max);
+    let at = |minutes: f64| now_ms / 1000 + (minutes * 60.0).round() as u64;
+    let finish_unix = at(minutes_left);
+    let mut unfinished = unfinished;
+    for eta in &mut unfinished {
+        // A substep with no estimate takes no time in the schedule, so its "finish"
+        // would only say when its prerequisites are done: leave it unknown.
+        if eta.minutes_left.is_some() {
+            eta.finish_unix = finishes.get(&eta.substep).map(|minutes| at(*minutes));
+        }
+    }
     Ok(Some(Eta {
         minutes_left,
         finish_unix,
@@ -142,6 +152,7 @@ fn substep_eta(
         basis: None,
         note: String::new(),
         overdue: false,
+        finish_unix: None,
     };
     if status == SubstepStatus::Checking {
         eta.minutes_left = Some(CHECK_MINUTES);

@@ -6,6 +6,7 @@ const row = (cardId: string, title: string, group: StatusGroup): BoardSubstep =>
   substepId: cardId,
   cardId,
   title,
+  eta: null,
   status: "ready",
   statusLabel: "Ready",
   group,

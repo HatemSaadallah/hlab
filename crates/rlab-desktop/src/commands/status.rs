@@ -12,7 +12,7 @@ mod cache;
 mod checker;
 mod choices;
 mod edits;
-mod eta;
+pub mod eta;
 /// Shared with the Settings dialog, which shows the same Claude usage limits.
 pub mod facts;
 mod footer;

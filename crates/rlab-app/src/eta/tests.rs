@@ -132,6 +132,34 @@ fn the_session_limit_and_dependencies_shape_the_finish_time() {
 }
 
 #[test]
+fn each_substep_says_when_it_should_be_done() {
+    let dir = tempfile::tempdir().unwrap();
+    let substeps: &[(&str, &[&str], Option<u32>)] = &[
+        ("a", &[], Some(30)),
+        ("b", &[], Some(20)),
+        ("c", &["a"], Some(10)),
+        ("d", &[], None),
+    ];
+    let manifest = approved(dir.path(), substeps);
+    let pairs = [
+        ("a", SubstepStatus::Working),
+        ("b", SubstepStatus::Queued),
+        ("c", SubstepStatus::Waiting),
+        ("d", SubstepStatus::Waiting),
+    ];
+    let result = eta(dir.path(), &manifest, &pairs, 2);
+    let start = result.finish_unix - 40 * 60;
+    let finish = |id: &str| {
+        let row = result.substeps.iter().find(|row| row.substep == id).unwrap();
+        row.finish_unix.map(|unix| (unix - start) / 60)
+    };
+    // c has 10 minutes of work but waits 30 for a first.
+    assert_eq!((finish("a"), finish("b"), finish("c")), (Some(30), Some(20), Some(40)));
+    // Nothing is known about d, so neither is when it finishes.
+    assert_eq!(finish("d"), None);
+}
+
+#[test]
 fn a_substep_past_its_estimate_is_overdue_but_still_needs_time() {
     let dir = tempfile::tempdir().unwrap();
     let manifest = approved(dir.path(), &[("a", &[], None)]);

@@ -495,6 +495,8 @@ export type BoardSubstep = {
 	activity: string | null,
 	/**  The backend it runs on, when that is not the project's default. */
 	backend: string | null,
+	/**  Its own ETA; `None` once it is finished. */
+	eta: StepEta | null,
 };
 
 export type BoardView = {
@@ -1107,6 +1109,8 @@ export type GraphTile = {
 	status: SubstepState | null,
 	statusLabel: string | null,
 	selected: boolean,
+	/**  Its own ETA; `None` once finished or while the workflow is only proposed. */
+	eta: StepEta | null,
 };
 
 export type HuggingFaceAccount = {
@@ -1874,6 +1878,17 @@ export type StatusGroup =
 
 export type StatusKind = "not-started" | "queued" | "working" | "needs-you" | "limit-reached" | "snoozed" | "idle" | "stopped" | "done" | "done-unchecked" | "being-checked" | "waiting-for-check" | "blocked" | "needs-decision" | "abandoned" | "paused" | "waiting-for-runs" | "stopped-early";
 
+export type StepEta = {
+	/**  Minutes of its own work left; `None` when nothing is known about it yet. */
+	minutesLeft: number | null,
+	/**  When it should be done, Unix seconds; `None` when that cannot be worked out. */
+	finishUnix: number | null,
+	/**  It has run past its estimate. */
+	overdue: boolean,
+	/**  Where the estimate comes from, e.g. "its agent's estimate". */
+	source: string,
+};
+
 export type StepEventsView = {
 	/**  The latest key events of the step, newest first. */
 	lines: EventLine[],
@@ -1946,6 +1961,8 @@ export type SubstepHeader = {
 	after: string[],
 	/**  Titles of those that have not passed their checks yet. */
 	waitingOn: string[],
+	/**  Its own ETA; `None` once it is finished. */
+	eta: StepEta | null,
 };
 
 export type SubstepRunsOn = {

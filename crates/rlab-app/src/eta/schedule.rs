@@ -16,6 +16,15 @@ pub struct Item {
 
 /// Minutes from now until every item is finished.
 pub fn finish_minutes(items: &[Item], slots: usize) -> f64 {
+    finish_times(items, slots)
+        .values()
+        .copied()
+        .fold(0.0, f64::max)
+}
+
+/// Minutes from now until each unfinished item is finished (done items are left out).
+/// Items whose prerequisites never finish (outside the workflow) are left out too.
+pub fn finish_times(items: &[Item], slots: usize) -> HashMap<String, f64> {
     let slots = slots.max(1);
     let mut finished: HashMap<&str, f64> = items
         .iter()
@@ -41,8 +50,16 @@ pub fn finish_minutes(items: &[Item], slots: usize) -> f64 {
         now = now.max(end);
         finished.insert(id, end);
     }
-    // Items whose prerequisites never finish (outside the workflow) are left out.
-    finished.values().copied().fold(0.0, f64::max)
+    let done: HashSet<&str> = items
+        .iter()
+        .filter(|item| item.done)
+        .map(|item| item.id.as_str())
+        .collect();
+    finished
+        .into_iter()
+        .filter(|(id, _)| !done.contains(id))
+        .map(|(id, end)| (id.to_string(), end))
+        .collect()
 }
 
 /// Start waiting items whose prerequisites have finished, longest first, while slots last.

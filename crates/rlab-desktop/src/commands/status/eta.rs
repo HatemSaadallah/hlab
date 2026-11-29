@@ -137,7 +137,19 @@ fn plural(count: usize, one: &str, many: &str) -> String {
 }
 
 fn eta_row(row: &SubstepEta, scale: f64) -> EtaRow {
-    let source = match row.basis {
+    EtaRow {
+        substep: row.substep.clone(),
+        title: row.title.clone(),
+        standing: row.status.into(),
+        minutes_left: row.minutes_left,
+        source: source_label(row, scale),
+        overdue: row.overdue,
+    }
+}
+
+/// Where a substep's remaining time comes from, in words.
+pub fn source_label(row: &SubstepEta, scale: f64) -> String {
+    match row.basis {
         Some(Basis::Agent) if row.note.trim().is_empty() => "its agent's estimate".to_string(),
         Some(Basis::Agent) => format!("agent: {}", row.note.trim()),
         Some(Basis::Plan) if scaled(scale) => format!("plan ×{scale:.1}"),
@@ -145,14 +157,6 @@ fn eta_row(row: &SubstepEta, scale: f64) -> EtaRow {
         Some(Basis::History) => "like a typical finished substep".to_string(),
         Some(Basis::Checking) => "being checked".to_string(),
         None => "no estimate yet".to_string(),
-    };
-    EtaRow {
-        substep: row.substep.clone(),
-        title: row.title.clone(),
-        standing: row.status.into(),
-        minutes_left: row.minutes_left,
-        source,
-        overdue: row.overdue,
     }
 }
 
@@ -171,6 +175,7 @@ mod tests {
             basis,
             note: note.into(),
             overdue: false,
+            finish_unix: None,
         }
     }
 

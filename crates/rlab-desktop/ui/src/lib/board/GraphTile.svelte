@@ -2,6 +2,7 @@
   // One substep on the graph: its major step's colour stripe, title and status.
   import type { GraphTile } from "$lib/ipc/bindings";
   import type { Point } from "./graph";
+  import { etaSentence, etaShort } from "./eta";
   import StatePill from "./StatePill.svelte";
   import { substepLook, toneBorder } from "./substep";
 
@@ -49,7 +50,12 @@
   <span class="flex min-w-0 flex-1 flex-col justify-between gap-1 px-3 py-2.5">
     <span class="line-clamp-2 text-[12.5px] leading-snug font-semibold">{tile.title}</span>
     {#if tile.status && tile.statusLabel}
-      <span class="flex"><StatePill status={tile.status} label={tile.statusLabel} small /></span>
+      <span class="flex min-w-0 items-center gap-1.5">
+        <StatePill status={tile.status} label={tile.statusLabel} small />
+        {#if tile.eta && etaShort(tile.eta)}
+          <span class="truncate text-[10.5px] tabular-nums {tile.eta.overdue ? 'text-warning' : 'text-faint'}" title={etaSentence(tile.eta)}>{etaShort(tile.eta)}</span>
+        {/if}
+      </span>
     {/if}
   </span>
 </button>

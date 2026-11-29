@@ -49,6 +49,8 @@ pub struct GraphTile {
     pub status: Option<SubstepState>,
     pub status_label: Option<String>,
     pub selected: bool,
+    /// Its own ETA; `None` once finished or while the workflow is only proposed.
+    pub eta: Option<super::eta::StepEta>,
 }
 
 /// An arrow from a prerequisite to the substep that waits on it.
@@ -76,6 +78,8 @@ pub struct GraphInput<'a> {
     pub tasks: &'a BTreeMap<String, String>,
     pub positions: &'a CustomPositions,
     pub selected: Option<&'a str>,
+    /// Each unfinished substep's own ETA.
+    pub etas: &'a HashMap<String, super::eta::StepEta>,
 }
 
 pub fn graph_of(input: &GraphInput) -> WorkflowGraph {
@@ -101,6 +105,7 @@ pub fn graph_of(input: &GraphInput) -> WorkflowGraph {
                 status: status.map(SubstepState::from),
                 status_label: status.map(|status| status.label().to_string()),
                 selected: input.selected == Some(node.substep.as_str()),
+                eta: input.etas.get(&node.substep).cloned(),
             })
         })
         .collect();
@@ -200,6 +205,7 @@ mod tests {
             tasks: &manifest.tasks,
             positions,
             selected,
+            etas: &HashMap::new(),
         })
     }
 

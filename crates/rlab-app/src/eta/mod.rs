@@ -43,6 +43,9 @@ pub struct SubstepEta {
     pub note: String,
     /// It has run past its estimate.
     pub overdue: bool,
+    /// When it should be done, Unix seconds, waiting for its prerequisites and a free
+    /// agent slot included; `None` when that cannot be worked out.
+    pub finish_unix: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

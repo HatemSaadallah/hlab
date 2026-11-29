@@ -6,6 +6,7 @@ const tile = (substepId: string, x: number, y: number): GraphTile => ({
   substepId,
   cardId: null,
   title: substepId,
+  eta: null,
   major: 0,
   x,
   y,
