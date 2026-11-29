@@ -181,7 +181,11 @@ pub fn commit_task(project: &Project, task_id: &str, message: &str) -> Result<Ta
 
 /// Commit the records and experiment folder of `task_id`, taken out of the workflow.
 pub fn commit_dropped_task(project: &Project, task_id: &str, message: &str) -> Result<TaskCommit> {
-    commit_files(&project.root, dropped_task_paths(project, task_id)?, message)
+    commit_files(
+        &project.root,
+        dropped_task_paths(project, task_id)?,
+        message,
+    )
 }
 
 fn commit_files(root: &Path, paths: Vec<String>, message: &str) -> Result<TaskCommit> {

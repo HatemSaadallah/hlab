@@ -1,13 +1,18 @@
 //! Committing rlab's own project records that belong to no single substep: the approved
-//! workflow, the project settings and generated playbooks, and the move of rlab's files
-//! from `research/` to `.rlab/`. Session ids, locks and other state under `.rlab/state/`
-//! stay out (they are gitignored).
+//! workflow and its history, the project settings and generated playbooks, the workflow's
+//! and the lead's traces, the decision log, the rule files approved revisions wrote,
+//! substeps that have not started yet, and the move of rlab's files from `research/` to
+//! `.rlab/`. Session ids, locks and other state under `.rlab/state/` stay out (they are
+//! gitignored), and so does everything of a substep whose agent has started: other
+//! agents may be working on it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::git;
-use crate::error::Result;
-use crate::project::layout;
+use crate::error::{Error, Result};
+use crate::project::plan::{revision, store};
+use crate::project::{Project, layout};
+use crate::types::Status;
 
 /// Where rlab kept its records before they moved to `.rlab/`. Tracked files still listed
 /// there are committed as removed once they are gone.
@@ -24,19 +29,25 @@ const LEGACY: [&str; 8] = [
 
 /// The record paths to commit: those that exist, and legacy ones git still tracks.
 fn record_paths(root: &Path) -> Result<Vec<String>> {
-    let current = [
+    let mut current = vec![
         layout::workflow_path(root),
         layout::workflow_history_dir(root),
         layout::config_path(root),
         layout::generated_dir(root),
         layout::playbooks_dir(root),
         layout::checkers_dir(root),
+        crate::project::decisions::path(root),
     ];
+    current.extend(workflow_traces(root)?);
+    current.extend(unstarted_substeps(root)?);
+    let rule_files = revision::rule_files(root)?;
+    current.extend(rule_files.iter().map(|file| root.join(file)));
     let mut paths: Vec<String> = current
         .iter()
         .filter(|path| path.exists())
         .filter_map(|path| relative(root, path))
         .collect();
+    paths.extend(removed_records(root)?);
     let mut tracked = vec!["ls-files", "--"];
     tracked.extend(LEGACY);
     for file in git(root, &tracked)?.lines() {
@@ -47,10 +58,79 @@ fn record_paths(root: &Path) -> Result<Vec<String>> {
     Ok(paths)
 }
 
+/// The workflow's own traces (its planning history) and the lead's trace.
+fn workflow_traces(root: &Path) -> Result<Vec<PathBuf>> {
+    let dir = layout::traces_dir(root);
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(Error::io(&dir)(err)),
+    };
+    let lead = format!("{}.jsonl", crate::agent::LEAD_ID);
+    let mut traces = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(Error::io(&dir))?.path();
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let workflow = name.starts_with("workflow-") && name.ends_with(".jsonl");
+        if workflow || name == lead {
+            traces.push(path);
+        }
+    }
+    Ok(traces)
+}
+
+/// The card and trace of every workflow substep that is waiting to start, as approval
+/// wrote them. A substep keeps the `plan` status while its agent works, so one counts
+/// as started as soon as its trace shows any activity, and then stays out.
+fn unstarted_substeps(root: &Path) -> Result<Vec<PathBuf>> {
+    let Some(manifest) = store::load_manifest(root)? else {
+        return Ok(Vec::new());
+    };
+    let project = Project::load(root)?;
+    let mut paths = Vec::new();
+    for task in manifest.tasks.values() {
+        let waiting = project
+            .card(task)
+            .is_some_and(|card| card.meta.status == Status::Plan);
+        if waiting && !revision::has_started(&project, task) {
+            paths.push(layout::cards_dir(root).join(format!("{task}.md")));
+            paths.push(project.trace_path(task));
+        }
+    }
+    Ok(paths)
+}
+
+/// Cards and traces git tracks that are gone, such as a planner's once its plan was
+/// approved: committed as removed. A removed file is nobody's work in progress.
+fn removed_records(root: &Path) -> Result<Vec<String>> {
+    let folders: Vec<String> = [layout::cards_dir(root), layout::traces_dir(root)]
+        .iter()
+        .filter_map(|dir| relative(root, dir))
+        .collect();
+    let mut args = vec!["ls-files", "-z", "--deleted", "--"];
+    args.extend(folders.iter().map(String::as_str));
+    Ok(git(root, &args)?
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
 /// Commit rlab's own records if any changed. Returns the new commit's hash, if any.
 pub fn commit_records(root: &Path) -> Result<Option<String>> {
     let paths = record_paths(root)?;
     commit_paths(root, &paths, "Update rlab's workflow and project records")
+}
+
+/// Commit rlab's records right after revision `revision` of the workflow was approved,
+/// so the change is in the history before any agent works on it.
+pub fn commit_approved_revision(root: &Path, revision: u32) -> Result<Option<String>> {
+    let paths = record_paths(root)?;
+    let message = format!("Approve workflow revision {revision}");
+    commit_paths(root, &paths, &message)
 }
 
 /// Stage `paths` (additions, changes and removals) and commit exactly what got staged.
@@ -113,3 +193,7 @@ pub(super) fn relative(root: &Path, path: &Path) -> Option<String> {
     let inside = path.strip_prefix(root).ok()?;
     Some(inside.to_string_lossy().into_owned())
 }
+
+#[cfg(test)]
+#[path = "records_tests.rs"]
+mod tests;

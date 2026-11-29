@@ -172,13 +172,21 @@ fn files_a_run_wrote_in_the_tasks_experiment_folder_are_committed_with_it() {
     let (dir, task) = project_with_task();
     let root = dir.path();
     let run = format!("research/experiments/{task}/runs/r3");
-    for file in ["env.json", "exit_code", "split_hashes.json", "training_audit.json"] {
+    for file in [
+        "env.json",
+        "exit_code",
+        "split_hashes.json",
+        "training_audit.json",
+    ] {
         write(root, &format!("{run}/{file}"), "{}");
     }
     let project = Project::load(root).unwrap();
     commit_task(&project, &task, "Finish substep").unwrap();
     let committed = committed_files(root);
-    assert!(committed.contains(&format!("{run}/exit_code")), "{committed}");
+    assert!(
+        committed.contains(&format!("{run}/exit_code")),
+        "{committed}"
+    );
     assert!(
         committed.contains(&format!("{run}/training_audit.json")),
         "{committed}"
@@ -189,12 +197,23 @@ fn files_a_run_wrote_in_the_tasks_experiment_folder_are_committed_with_it() {
 fn another_tasks_experiment_folder_stays_out_of_a_task_commit() {
     let (dir, task) = project_with_task();
     let root = dir.path();
-    write(root, &format!("research/experiments/{task}/result.md"), "mine");
-    write(root, &format!("research/experiments/{task}-b/result.md"), "theirs");
+    write(
+        root,
+        &format!("research/experiments/{task}/result.md"),
+        "mine",
+    );
+    write(
+        root,
+        &format!("research/experiments/{task}-b/result.md"),
+        "theirs",
+    );
     let project = Project::load(root).unwrap();
     commit_task(&project, &task, "Finish substep").unwrap();
     let committed = committed_files(root);
-    assert!(committed.contains(&format!("{task}/result.md")), "{committed}");
+    assert!(
+        committed.contains(&format!("{task}/result.md")),
+        "{committed}"
+    );
     assert!(!committed.contains(&format!("{task}-b/")), "{committed}");
 }
 

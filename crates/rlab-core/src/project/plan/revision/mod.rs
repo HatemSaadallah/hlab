@@ -16,6 +16,7 @@ pub use draft::{
     RevisionDraft, RevisionProposal, RuleChange, SubstepVerdict, draft_path, load_draft,
     new_substeps, remove_draft, validate,
 };
+pub use history::rule_files;
 pub use start::{context, propose_revision, start_revision};
 
 use crate::project::card::Card;

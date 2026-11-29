@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::diff::RevisionDiff;
 use super::draft::{self, RevisionDraft, RuleChange};
@@ -77,6 +77,39 @@ fn refuse_links(root: &Path, relative: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The change record as read back: only the approved change matters here.
+#[derive(Deserialize)]
+struct StoredChange {
+    change: draft::RevisionProposal,
+}
+
+/// The rule files approved revisions added to, as their change records in the history
+/// name them, sorted and without repeats.
+pub fn rule_files(root: &Path) -> Result<Vec<String>> {
+    let dir = layout::workflow_history_dir(root);
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(Error::io(&dir)(err)),
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(Error::io(&dir))?.path();
+        let is_change = path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().ends_with("-change.json"));
+        if !is_change {
+            continue;
+        }
+        if let Some(stored) = crate::util::fs::read_json::<StoredChange>(&path)? {
+            files.extend(stored.change.rules.into_iter().map(|rule| rule.file));
+        }
+    }
+    files.sort();
+    files.dedup();
+    Ok(files)
 }
 
 fn pretty(value: &impl Serialize, path: &Path) -> Result<String> {
