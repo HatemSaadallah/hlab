@@ -38,7 +38,8 @@ pub fn sample(host: Option<&str>) -> Vec<GpuSample> {
     let args = [QUERY, "--format=csv,noheader,nounits"];
     let output = match host {
         Some(host) => Command::new("ssh")
-            .args(["-o", "BatchMode=yes", host, "nvidia-smi"])
+            .args(crate::util::ssh::shared_connection_options())
+            .args(["-o", "BatchMode=yes", "--", host, "nvidia-smi"])
             .args(args)
             .stdin(Stdio::null())
             .output(),

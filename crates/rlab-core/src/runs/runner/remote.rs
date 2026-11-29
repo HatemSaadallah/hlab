@@ -234,7 +234,8 @@ impl Runner for SlurmRunner {
 
 pub fn ssh(host: &str, command: &str) -> Result<String> {
     let output = Command::new("ssh")
-        .args(["-o", "BatchMode=yes", host, command])
+        .args(crate::util::ssh::shared_connection_options())
+        .args(["-o", "BatchMode=yes", "--", host, command])
         .stdin(Stdio::null())
         .output()
         .map_err(Error::io("ssh"))?;
@@ -268,6 +269,7 @@ fn fetch_args(host: &str, remote: &str, local: &Path) -> Vec<String> {
 
 fn rsync(args: &[String]) -> Result<()> {
     let status = Command::new("rsync")
+        .args(["-e", &crate::util::ssh::rsync_shell()])
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
