@@ -24,7 +24,9 @@ The researcher and the checker read the log to understand why the work looks the
 const BLOCKED_DESCRIPTION: &str = "Report that the card cannot continue as planned: data or \
 resources are missing, the budget cannot cover it, or the premise turned out wrong. The card \
 waits for the researcher. Use this instead of improvising: never substitute synthetic or \
-different data, a different metric, or a smaller experiment without asking.";
+different data, a different metric, or a smaller experiment without asking. Waiting for your \
+runs or for cluster capacity is not a block: end your turn instead, and rlab tells you when \
+each run ends.";
 
 const COMPLETE_DESCRIPTION: &str = "Finish the card's current playbook step. rlab checks the \
 step's required files and, for gate steps, the gate, then moves the card on and tells you \

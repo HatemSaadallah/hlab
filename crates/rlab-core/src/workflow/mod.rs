@@ -400,6 +400,17 @@ fn save_card(project: &Project, card: &Card) -> Result<()> {
     crate::util::fs::write_text(&path, &card.render()?)
 }
 
+/// The card's runs that have not ended, as far as their local records know.
+fn runs_going(root: &Path, card_id: &str) -> Result<Vec<String>> {
+    let now = crate::runs::record::now_ms();
+    Ok(crate::runs::record::list(root, card_id)?
+        .into_iter()
+        .filter(|run| run.local_state(root) == crate::types::RunState::Running)
+        .filter(|run| !run.never_launched(now))
+        .map(|run| run.run)
+        .collect())
+}
+
 /// The agent reports that the card cannot go on as planned (missing data, impossible
 /// budget, broken premise). This is an honest outcome, not a failure: the card waits
 /// for the researcher instead of the agent improvising around the problem.
@@ -415,6 +426,15 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
         return Err(Error::Config(
             "a planner cannot be blocked; ask the researcher instead".to_string(),
         ));
+    }
+    let going = runs_going(root, card_id)?;
+    if !going.is_empty() {
+        return Err(Error::Config(format!(
+            "runs {} are still going. Waiting for runs or for cluster capacity is not a block: \
+             end your turn, and rlab tells you when each run ends so you can carry on. If the \
+             work really cannot go on, cancel those runs first, or ask the researcher with `ask_user`.",
+            going.join(", ")
+        )));
     }
     card.meta.status = Status::Blocked;
     save_card(&project, &card)?;
