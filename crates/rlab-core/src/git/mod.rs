@@ -13,7 +13,9 @@ mod remote;
 mod status;
 mod task;
 pub use changed::changed_since;
-pub use records::{commit_approved_revision, commit_records, uncommitted_cards};
+pub use records::{
+    commit_approved_revision, commit_records, uncommitted_cards, uncommitted_traces,
+};
 pub use remote::{create_github_repo, fetch, pull, push, remote_url, set_remote, sync};
 pub use status::{FileChange, Status, parse_status, prefix, staged_outside, status, top_level};
 pub use task::{

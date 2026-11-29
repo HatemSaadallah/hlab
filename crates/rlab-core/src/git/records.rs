@@ -163,11 +163,21 @@ pub(super) fn commit_paths(root: &Path, paths: &[String], message: &str) -> Resu
     ))
 }
 
-/// Done cards whose card file has changes git has not committed: substeps that passed
-/// their check but whose commit never happened.
+/// Cards whose card file has changes git has not committed, such as done substeps whose
+/// commit never happened.
 pub fn uncommitted_cards(root: &Path) -> Result<Vec<String>> {
-    let cards = layout::cards_dir(root);
-    let Some(cards_relative) = relative(root, &cards) else {
+    changed_stems(root, &layout::cards_dir(root))
+}
+
+/// Cards whose trace has changes git has not committed. The workflow's and the lead's
+/// traces are listed too; they have no card.
+pub fn uncommitted_traces(root: &Path) -> Result<Vec<String>> {
+    changed_stems(root, &layout::traces_dir(root))
+}
+
+/// The names, without extension, of the files in `dir` that git sees changed.
+fn changed_stems(root: &Path, dir: &Path) -> Result<Vec<String>> {
+    let Some(dir_relative) = relative(root, dir) else {
         return Ok(Vec::new());
     };
     let status = git(
@@ -177,7 +187,7 @@ pub fn uncommitted_cards(root: &Path) -> Result<Vec<String>> {
             "--porcelain=v1",
             "--untracked-files=all",
             "--",
-            &cards_relative,
+            &dir_relative,
         ],
     )?;
     Ok(status

@@ -109,9 +109,10 @@ impl Workspace {
     }
 
     /// After `revision::approve_revision`: the planner's session ends, agents of substeps
-    /// taken out stop, holds are released, redone substeps get their note, and ready
-    /// substeps start.
+    /// taken out stop, holds are released, redone substeps get their note, ready
+    /// substeps start, and the change is committed on the next commit pass.
     pub fn revision_approved(&mut self, planner_id: &str, applied: &AppliedRevision) {
+        self.commits.revision_approved(applied.manifest.revision);
         self.agents.discard(planner_id);
         for task in &applied.retired {
             if let Err(err) = self.agents.held.hold(&self.root, task) {

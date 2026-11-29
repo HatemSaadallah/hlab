@@ -38,7 +38,10 @@ fn a_task_commit_holds_only_that_tasks_files() {
         .hash;
     assert!(hash.is_some());
     let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap();
-    assert!(committed.contains("notes.md"));
+    assert!(
+        committed.lines().any(|file| file == "notes.md"),
+        "{committed}"
+    );
     assert!(!committed.contains("other-agent.py"));
 }
 
@@ -66,7 +69,10 @@ fn a_checkpoint_the_task_wrote_stays_out_of_its_commit() {
     assert!(commit.hash.is_some());
     assert_eq!(commit.left_out, vec!["model.pt".to_string()]);
     let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap();
-    assert!(committed.contains("notes.md"));
+    assert!(
+        committed.lines().any(|file| file == "notes.md"),
+        "{committed}"
+    );
     assert!(!committed.contains("model.pt"));
 }
 
