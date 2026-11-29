@@ -253,6 +253,21 @@ mod tests {
     }
 
     #[test]
+    fn earlier_revisions_of_the_workflow_are_committed_with_rlab_records() {
+        let (dir, _) = project_with_task();
+        let root = dir.path();
+        let history = crate::project::layout::workflow_history_dir(root);
+        std::fs::create_dir_all(&history).unwrap();
+        std::fs::write(history.join("workflow-f0001-r1.json"), "{}").unwrap();
+        assert!(super::super::commit_records(root).unwrap().is_some());
+        let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]).unwrap();
+        assert!(
+            committed.contains(".rlab/workflow-history/workflow-f0001-r1.json"),
+            "{committed}"
+        );
+    }
+
+    #[test]
     fn a_card_with_uncommitted_changes_is_listed() {
         let (dir, task) = project_with_task();
         let root = dir.path();

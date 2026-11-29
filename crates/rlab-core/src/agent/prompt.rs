@@ -7,6 +7,7 @@ use crate::types::StepKind;
 const TEMPLATE: &str = include_str!("../../../../assets/prompts/agent.md");
 const PLANNING_TEMPLATE: &str = include_str!("../../../../assets/prompts/planning.md");
 const LEAD_TEMPLATE: &str = include_str!("../../../../assets/prompts/lead.md");
+const REVISION_TEMPLATE: &str = include_str!("../../../../assets/prompts/revision.md");
 
 /// The project lead's system prompt.
 pub fn render_lead() -> String {
@@ -15,6 +16,14 @@ pub fn render_lead() -> String {
 
 pub fn render_planning(card: &Card) -> String {
     PLANNING_TEMPLATE.replace("{request}", &card.body)
+}
+
+/// The prompt of a planner drafting a change to the approved workflow; `workflow` says
+/// where every substep stands (`plan::revision::context`).
+pub fn render_revision(card: &Card, workflow: &str) -> String {
+    REVISION_TEMPLATE
+        .replace("{request}", card.body.trim())
+        .replace("{workflow}", workflow.trim())
 }
 
 pub fn render(card: &Card, playbook: &Playbook) -> String {
@@ -87,5 +96,16 @@ mod tests {
         assert!(prompt.contains("Wait for the researcher"));
         assert!(prompt.contains("to approve the flow"));
         assert!(!prompt.contains("Begin work on this card"));
+    }
+
+    #[test]
+    fn revision_prompt_carries_the_request_and_the_workflow_and_names_its_tool() {
+        let text = "---\nid: f0009-change\nkind: feature\ntitle: Change\nplaybook: draft-f0009-change\nstep: planning\nstatus: plan\nparent: workflow-f0001\n---\nRewrite finished code as notebooks";
+        let card = Card::parse(text).unwrap();
+        let prompt = render_revision(&card, "- `data` Prepare data — done");
+        assert!(prompt.contains("Rewrite finished code as notebooks"));
+        assert!(prompt.contains("- `data` Prepare data — done"));
+        assert!(prompt.contains("mcp__rlab__submit_revision"));
+        assert!(!prompt.contains("{request}") && !prompt.contains("{workflow}"));
     }
 }

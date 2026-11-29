@@ -92,6 +92,25 @@ fn major_finding_sends_the_card_back_even_if_the_checker_says_pass() {
 }
 
 #[test]
+fn a_verdict_on_a_card_that_changed_during_the_check_is_kept_but_not_applied() {
+    // The card goes out of date (as a workflow revision would make it) while checked.
+    let outdate = format!("sed -i 's/status: check/status: stale/' .rlab/cards/{CARD}.md");
+    let pass = printing(r#"{"verdict":"pass","summary":"ok","findings":[]}"#);
+    let dir = project_with_checker("check", &format!("{outdate}\n{pass}"));
+    let refused = run_check(dir.path(), CARD).unwrap_err().to_string();
+    assert!(
+        refused.contains("changed while it was being checked"),
+        "{refused}"
+    );
+    assert_eq!(card(dir.path()).meta.status, Status::Stale);
+    assert!(
+        rlab_core::checker::latest_record(dir.path(), CARD)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
 fn checker_that_crashes_is_an_error_and_leaves_the_card_alone() {
     let dir = project_with_checker("check", "echo rate limited >&2; exit 3");
     assert!(run_check(dir.path(), CARD).is_err());

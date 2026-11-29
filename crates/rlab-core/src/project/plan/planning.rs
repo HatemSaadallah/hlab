@@ -50,17 +50,35 @@ pub fn start_planning(root: &Path, prompt: &str) -> Result<Card> {
             planner.meta.title
         )));
     }
-    let kind = Kind::Feature;
     let title = first_line_title(prompt, 80, "New research plan");
+    let card = create_planner(&project, &title, prompt, None)?;
+    decisions::by_researcher(
+        root,
+        Some(&card.meta.id),
+        &format!("Asked for a plan: {}", card.meta.title),
+    )?;
+    Ok(card)
+}
+
+/// Write a new planner card, its playbook and its trace. A planner that revises the
+/// approved workflow names that workflow as its `parent`.
+pub(super) fn create_planner(
+    project: &Project,
+    title: &str,
+    request: &str,
+    parent: Option<&str>,
+) -> Result<Card> {
+    let kind = Kind::Feature;
     let id = format!(
         "{}{:04}-{}",
         kind.id_prefix(),
-        next_card_number(&project),
-        slug(&title)
+        next_card_number(project),
+        slug(title)
     );
     let playbook = planner_playbook(&id);
     playbook.save_generated(&project.research_dir())?;
-    let card = planner_card(&id, kind, title, prompt, &playbook);
+    let mut card = planner_card(&id, kind, title.to_string(), request, &playbook);
+    card.meta.parent = parent.map(str::to_string);
     let path = project
         .research_dir()
         .join("cards")
@@ -72,11 +90,6 @@ pub fn start_planning(root: &Path, prompt: &str) -> Result<Card> {
     trace::append(
         &project.trace_path(&id),
         &TraceEvent::now(&id, PLANNING_STEP, TraceKind::StepEntered),
-    )?;
-    decisions::by_researcher(
-        root,
-        Some(&id),
-        &format!("Asked for a plan: {}", card.meta.title),
     )?;
     Ok(card)
 }
@@ -91,6 +104,12 @@ pub fn propose(root: &Path, planner_id: &str, proposal: &Proposal) -> Result<Str
     if !is_planner(card) || card.meta.status == Status::Abandoned {
         return Err(Error::Config(
             "only an active planner can propose a workflow".to_string(),
+        ));
+    }
+    if super::revision::is_revision_planner(card) {
+        return Err(Error::Config(
+            "this planner changes the approved workflow; submit the change with submit_revision"
+                .to_string(),
         ));
     }
     let revision = store::save_draft(root, planner_id, proposal)?;
@@ -108,7 +127,7 @@ pub fn propose(root: &Path, planner_id: &str, proposal: &Proposal) -> Result<Str
 pub fn ensure_no_active_workflow(root: &Path, project: &Project) -> Result<()> {
     match store::load_manifest(root)? {
         Some(manifest) if !manifest.is_finished(project) => Err(Error::Config(
-            "the current workflow is still running; finish or abandon it before planning another"
+            "the current workflow is still running; change it with a revision, or finish or abandon it before planning another"
                 .to_string(),
         )),
         _ => Ok(()),
@@ -166,6 +185,7 @@ pub fn discard_planner(root: &Path, planner_id: &str) -> Result<()> {
         .join(format!("{planner_id}.md"));
     fs::write_atomic(&path, card.render()?.as_bytes())?;
     store::remove_draft(root, planner_id)?;
+    super::revision::remove_draft(root, planner_id)?;
     decisions::by_researcher(root, Some(planner_id), "Discarded the plan")
 }
 

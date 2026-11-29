@@ -9,6 +9,7 @@ mod nudge;
 mod planning;
 mod reopen;
 mod resume;
+mod revision;
 pub mod substep_status;
 mod tasks;
 
@@ -72,6 +73,8 @@ pub struct Workspace {
     /// Ready substeps already found to have a saved session, so the sessions file is not
     /// read again for them on every tick.
     saved_sessions: std::collections::HashSet<String>,
+    /// Revision planners this run of rlab has started, so the tick never starts one twice.
+    revisions_started: std::collections::HashSet<String>,
     /// The workflow's ETA, kept current on the tick.
     pub eta: EtaState,
     /// Agents with a saved conversation on any backend: they have worked before, so a
@@ -98,6 +101,7 @@ impl Workspace {
             monitor: None,
             interrupted: Default::default(),
             saved_sessions: Default::default(),
+            revisions_started: Default::default(),
             eta: EtaState::default(),
             commits: Default::default(),
             worked_on: Default::default(),

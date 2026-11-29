@@ -19,6 +19,8 @@ pub enum SubstepState {
     Paused,
     Checking,
     Done,
+    /// A workflow revision changed work it builds on; it reruns after that passes.
+    OutOfDate,
     Blocked,
     Abandoned,
 }
@@ -34,6 +36,7 @@ impl From<SubstepStatus> for SubstepState {
             SubstepStatus::Paused => SubstepState::Paused,
             SubstepStatus::Checking => SubstepState::Checking,
             SubstepStatus::Done => SubstepState::Done,
+            SubstepStatus::OutOfDate => SubstepState::OutOfDate,
             SubstepStatus::Blocked => SubstepState::Blocked,
             SubstepStatus::Abandoned => SubstepState::Abandoned,
         }
@@ -61,7 +64,9 @@ pub fn group_of(status: SubstepStatus) -> StatusGroup {
         SubstepStatus::Working | SubstepStatus::Checking | SubstepStatus::Queued => {
             StatusGroup::Active
         }
-        SubstepStatus::Ready | SubstepStatus::Waiting => StatusGroup::Upcoming,
+        SubstepStatus::Ready | SubstepStatus::Waiting | SubstepStatus::OutOfDate => {
+            StatusGroup::Upcoming
+        }
         SubstepStatus::Done | SubstepStatus::Abandoned => StatusGroup::Finished,
     }
 }

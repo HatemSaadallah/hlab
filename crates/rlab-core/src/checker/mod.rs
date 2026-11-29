@@ -64,7 +64,23 @@ pub fn run_check(root: &Path, card_id: &str) -> Result<CheckRecord> {
         reviewed,
     };
     save_record(root, &record)?;
-    apply_to_card(&project, card, &playbook, &record)?;
+    // A check takes minutes. If the card changed meanwhile (a workflow revision redid,
+    // retired or outdated it, or the check was skipped), the verdict is about work that
+    // no longer stands: it is kept with the checks but never written back.
+    let _lock = crate::util::lock::ProjectLock::acquire(root)?;
+    let current = Project::load(root)?;
+    if current.card(card_id) != Some(&card) {
+        let what = format!(
+            "The checker's verdict {:03} came after the substep changed, so it was kept but not applied",
+            record.number
+        );
+        crate::project::decisions::event(root, Some(card_id), &what)?;
+        return Err(Error::Config(format!(
+            "{card_id} changed while it was being checked (a workflow revision or a skipped check); verdict {:03} is kept in its checks but does not count",
+            record.number
+        )));
+    }
+    apply_to_card(&current, card, &playbook, &record)?;
     Ok(record)
 }
 

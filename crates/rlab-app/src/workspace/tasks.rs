@@ -19,6 +19,9 @@ impl Workspace {
         if !self.has_project() {
             return false;
         }
+        // A change the lead asked for holds unstarted and queued substeps before the queue
+        // is drained below.
+        self.pick_up_revision_planner();
         let monitor = self
             .monitor
             .get_or_insert_with(|| Monitor::start(self.root.clone(), self.waker.clone()));
@@ -42,7 +45,10 @@ impl Workspace {
         self.nudge_idle_agents();
         changed |= self.free_slots();
         self.run_checks();
+        // Again, for a change that only appeared with this tick's reload.
+        self.pick_up_revision_planner();
         self.start_ready_workflow_tasks();
+        self.rerun_out_of_date();
         // A substep stopped on purpose (by the researcher or the lead) is held: it is no
         // longer offered for resuming after a restart.
         let stopped: Vec<String> = (self.interrupted.pending.iter())

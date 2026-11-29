@@ -4,14 +4,16 @@
 use std::collections::BTreeSet;
 
 use rlab_app::agents::AgentCommand;
-use rlab_app::review::{StepRef, label, note_message};
+use rlab_app::review::{StepRef, label, note_message, revision_note_message};
 use rlab_app::workspace::Workspace;
-use rlab_core::project::plan::{self, Draft, MajorStep, Proposal, Substep};
+pub use rlab_core::project::plan::Draft;
+use rlab_core::project::plan::{self, MajorStep, Proposal, Substep};
 use rlab_core::types::StepKind;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::planner::{PlannerStatus, planner_running, planner_status};
+use super::revision_review::{self, ProposedRevision};
 use crate::engine::Engine;
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -97,6 +99,10 @@ pub struct PlanReview {
     pub planner_running: bool,
     /// What the planner's agent is doing: still planning, waiting, or stopped.
     pub planner: PlannerStatus,
+    /// The planner drafts a change to the approved workflow rather than a new one.
+    pub is_revision: bool,
+    /// Its proposed change, once it has submitted one (`plan` is then empty).
+    pub revision: Option<ProposedRevision>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
@@ -120,9 +126,27 @@ pub async fn plan_review(
     engine: State<'_, Engine>,
     planner_id: String,
 ) -> Result<PlanReview, String> {
-    engine
-        .read(move |workspace| review_of(workspace, &planner_id))
-        .await?
+    let id = planner_id.clone();
+    let read = engine
+        .read(
+            move |workspace| match revision_review::snapshot(workspace, &id) {
+                Some(snapshot) => Ok(Read::Revision(Box::new(snapshot))),
+                None => review_of(workspace, &id).map(|review| Read::Plain(Box::new(review))),
+            },
+        )
+        .await??;
+    match read {
+        Read::Plain(review) => Ok(*review),
+        Read::Revision(snapshot) => {
+            super::off_engine(move || revision_review::review(&snapshot, &planner_id)).await
+        }
+    }
+}
+
+/// A plan's review is read at once; a change's diff is built off the workspace thread.
+enum Read {
+    Plain(Box<PlanReview>),
+    Revision(Box<revision_review::Snapshot>),
 }
 
 /// Send the planner one note about the selected steps.
@@ -145,6 +169,8 @@ fn review_of(workspace: &Workspace, planner_id: &str) -> Result<PlanReview, Stri
         plan: draft.as_ref().map(proposed_plan),
         planner_running: planner_running(workspace, planner_id),
         planner: planner_status(workspace, planner_id),
+        is_revision: false,
+        revision: None,
     })
 }
 
@@ -160,11 +186,16 @@ fn send_note(
     if steps.is_empty() {
         return Err("Select the steps the note is about.".to_string());
     }
-    let draft = plan::load_draft(&workspace.root, planner_id)
-        .map_err(|err| err.to_string())?
-        .ok_or_else(|| "This plan is no longer waiting for review.".to_string())?;
     let selected: BTreeSet<StepRef> = steps.iter().map(step_ref).collect();
-    let message = note_message(&draft.proposal, &selected, note);
+    let message = match super::revision_review::changed_workflow(workspace, planner_id)? {
+        Some(workflow) => revision_note_message(&workflow, &selected, note),
+        None => {
+            let draft = plan::load_draft(&workspace.root, planner_id)
+                .map_err(|err| err.to_string())?
+                .ok_or_else(|| "This plan is no longer waiting for review.".to_string())?;
+            note_message(&draft.proposal, &selected, note)
+        }
+    };
     let running = planner_running(workspace, planner_id);
     let before = workspace.error.clone();
     workspace.command(planner_id, message_command(running, message));
@@ -187,7 +218,7 @@ fn step_ref(step: &SelectedStep) -> StepRef {
     }
 }
 
-fn proposed_plan(draft: &Draft) -> ProposedPlan {
+pub(super) fn proposed_plan(draft: &Draft) -> ProposedPlan {
     let proposal = &draft.proposal;
     ProposedPlan {
         title: proposal.title.clone(),
@@ -276,7 +307,7 @@ fn starts(proposal: &Proposal, step: &Substep) -> String {
     format!("After {}", names.join(", "))
 }
 
-fn duration(minutes: u32) -> String {
+pub(super) fn duration(minutes: u32) -> String {
     match (minutes / 60, minutes % 60) {
         (0, minutes) => format!("{minutes} min"),
         (hours, 0) => format!("{hours} h"),
@@ -314,135 +345,5 @@ fn graph_of(proposal: &Proposal) -> PlanGraph {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::testing::{drafted_plan, project};
-    use super::*;
-
-    #[test]
-    fn a_planner_without_a_draft_is_still_planning() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut workspace = project(dir.path());
-        let planner = plan::start_planning(dir.path(), "Reproduce LPL").unwrap();
-        workspace.reload();
-        let review = review_of(&workspace, &planner.meta.id).unwrap();
-        assert!(review.plan.is_none());
-        assert!(!review.planner_running);
-    }
-
-    #[test]
-    fn the_review_reads_each_substep_in_plain_words() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut workspace = project(dir.path());
-        let planner = drafted_plan(&mut workspace);
-        let plan = review_of(&workspace, &planner).unwrap().plan.unwrap();
-        assert_eq!(plan.title, "Reproduce LPL");
-        assert_eq!(plan.substep_count, 2);
-        assert_eq!(plan.ready_count, 1);
-        assert_eq!(plan.major_steps[0].label, "Setup (whole step)");
-        let data = &plan.major_steps[0].substeps[0];
-        assert_eq!(
-            data.starts,
-            "Starts right away, alongside other ready substeps"
-        );
-        let train = &plan.major_steps[1].substeps[0];
-        assert_eq!(train.kind, "Run");
-        assert_eq!(train.starts, "After Prepare CIFAR-10");
-        assert_eq!(train.gate.as_deref(), Some("Gate G2: Run produced"));
-        assert_eq!(train.estimate.as_deref(), Some("about 1 h 35 min"));
-        assert_eq!(train.produces, ["results/baseline.json"]);
-    }
-
-    #[test]
-    fn the_graph_places_a_dependent_substep_to_the_right() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut workspace = project(dir.path());
-        let planner = drafted_plan(&mut workspace);
-        let graph = review_of(&workspace, &planner).unwrap().plan.unwrap().graph;
-        assert_eq!(graph.columns, 2);
-        let column = |id: &str| {
-            graph
-                .nodes
-                .iter()
-                .find(|n| n.substep_id == id)
-                .unwrap()
-                .column
-        };
-        assert!(column("train") > column("data"));
-        assert_eq!(graph.edges.len(), 1);
-        let edge = &graph.edges[0];
-        assert_eq!(graph.nodes[edge.from as usize].substep_id, "data");
-        assert_eq!(graph.nodes[edge.to as usize].substep_id, "train");
-    }
-
-    #[test]
-    fn a_question_the_planner_repeats_is_listed_once() {
-        let mut step = super::super::testing::substep("probe", "Probe the layers", &[]);
-        step.ask = ["Which layers?", "Which layers? ", "How many seeds?"]
-            .map(str::to_string)
-            .to_vec();
-        let proposal = super::super::testing::proposal();
-        let planned = planned_substep(&proposal, &step);
-        assert_eq!(planned.asks, ["Which layers?", "How many seeds?"]);
-    }
-
-    #[test]
-    fn durations_read_in_hours_and_minutes() {
-        assert_eq!(duration(45), "45 min");
-        assert_eq!(duration(120), "2 h");
-        assert_eq!(duration(95), "1 h 35 min");
-    }
-
-    #[test]
-    fn a_running_planner_gets_the_note_and_a_stopped_one_starts_with_it() {
-        let running = message_command(true, "note".to_string());
-        assert!(matches!(running, AgentCommand::Send(text) if text == "note"));
-        let stopped = message_command(false, "note".to_string());
-        assert!(matches!(stopped, AgentCommand::StartWith(text) if text == "note"));
-    }
-
-    #[test]
-    fn an_empty_note_is_refused_before_anything_is_sent() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut workspace = project(dir.path());
-        let planner = drafted_plan(&mut workspace);
-        let steps = [SelectedStep {
-            level: StepLevel::Substep,
-            id: "data".to_string(),
-        }];
-        let refused = send_note(&mut workspace, &planner, &steps, "   ");
-        assert_eq!(refused, Err("Write a note before sending it.".to_string()));
-        let refused = send_note(&mut workspace, &planner, &[], "Use the HPC");
-        assert_eq!(
-            refused,
-            Err("Select the steps the note is about.".to_string())
-        );
-    }
-
-    #[test]
-    fn a_note_on_a_discarded_plan_says_the_plan_is_gone() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut workspace = project(dir.path());
-        let planner = drafted_plan(&mut workspace);
-        plan::discard_planner(dir.path(), &planner).unwrap();
-        let steps = [SelectedStep {
-            level: StepLevel::Major,
-            id: "setup".to_string(),
-        }];
-        let refused = send_note(&mut workspace, &planner, &steps, "Use the HPC");
-        assert_eq!(
-            refused,
-            Err("This plan is no longer waiting for review.".to_string())
-        );
-    }
-
-    #[test]
-    fn discarding_a_plan_frees_the_project_for_another() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut workspace = project(dir.path());
-        let planner = drafted_plan(&mut workspace);
-        workspace.discard_plan(&planner);
-        assert_eq!(workspace.error, None);
-        assert!(review_of(&workspace, &planner).unwrap().plan.is_none());
-        assert_eq!(super::super::plan_blocked(&workspace), None);
-    }
-}
+#[path = "review_tests.rs"]
+mod tests;

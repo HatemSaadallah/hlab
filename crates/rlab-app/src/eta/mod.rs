@@ -166,7 +166,9 @@ fn median(sorted: &[f64]) -> Option<f64> {
 }
 
 mod remaining;
-pub use remaining::workflow_eta;
+pub use remaining::{Planned, eta_of, workflow_eta};
+mod revision;
+pub use revision::{RevisionEstimate, revision_estimate};
 
 #[cfg(test)]
 mod tests;

@@ -263,6 +263,7 @@ fn hpc_run() -> RunRecord {
         remote_dir: None,
         environment: serde_json::Value::Null,
         config_hash: None,
+        workflow_revision: 1,
     }
 }
 

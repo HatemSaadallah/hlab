@@ -133,7 +133,16 @@ impl LiveSession {
         wake: impl Fn() + Send + 'static,
     ) -> Result<LiveSession, String> {
         let planning = plan::is_planner(card);
-        let (permission, prompt) = if planning {
+        let (permission, prompt) = if plan::revision::is_revision_planner(card) {
+            // The planner reads where every substep stands when it starts, so a restart
+            // sees work that finished in the meantime.
+            let workflow = plan::revision::context(root)
+                .map_err(|err| format!("Cannot read the workflow the change is for: {err}"))?;
+            (
+                PermissionMode::Plan,
+                prompt::render_revision(card, &workflow),
+            )
+        } else if planning {
             (PermissionMode::Plan, prompt::render_planning(card))
         } else {
             (choice.permission_mode, prompt::render(card, playbook))

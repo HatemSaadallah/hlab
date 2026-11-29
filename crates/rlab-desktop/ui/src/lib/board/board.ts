@@ -63,3 +63,8 @@ export function neighbour(order: string[], current: string | null | undefined, s
 export function draftingPlan(others: BoardCard[]): BoardCard | undefined {
   return others.find((card) => card.role === "planning");
 }
+
+/** The change to the approved workflow being drafted, if any. */
+export function revisingChange(others: BoardCard[]): BoardCard | undefined {
+  return others.find((card) => card.role === "revising");
+}

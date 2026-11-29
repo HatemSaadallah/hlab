@@ -9,7 +9,7 @@ pub mod code_gate;
 mod reopen;
 
 pub use changed_files::record_changed_files;
-pub use reopen::{Reopened, reopen};
+pub use reopen::{Reopened, reopen, rerun_out_of_date};
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -216,7 +216,10 @@ fn run_reasons(root: &Path, card: &Card, step: &Step) -> Result<Vec<String>> {
     } else {
         ""
     };
-    let Some(run) = crate::runs::record::latest_success(root, &card.meta.id, kind)? else {
+    let counts_from = crate::project::plan::load_manifest(root)?
+        .map_or(1, |manifest| manifest.results_count_from(&card.meta.id));
+    let Some(run) = crate::runs::record::latest_success(root, &card.meta.id, kind, counts_from)?
+    else {
         return Ok(vec![format!(
             "no successful {kind:?} run yet: start one with `rlab run {} {flag}` and wait for it to finish",
             card.meta.id

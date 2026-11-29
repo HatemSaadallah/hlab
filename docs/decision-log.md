@@ -8,7 +8,9 @@ changes; distinguish confirmed requirements from assumptions.
 
 - **Prompt-first planning:** a researcher gives one prompt; rlab drafts a workflow in
   planning mode. No implementation starts until the researcher reviews and explicitly
-  approves the proposal. Revisions happen through the planner conversation.
+  approves the proposal. Revisions happen through the planner conversation; after approval,
+  changes go through a workflow revision that the researcher reviews and approves the same
+  way (2026-11-29).
 - **Workflow hierarchy, not cards:** the user-facing unit is a workflow made of major
   steps, each containing actionable substeps. Do not make manual card creation the
   primary studio flow or describe the interface in card terms.
@@ -319,11 +321,40 @@ changes; distinguish confirmed requirements from assumptions.
   is read with `-z`, limited to the project folder, so accented names, renames and
   projects inside a larger repository work.
 
+- **An approved workflow changes through revisions (2026-11-29; approved design).** On
+  2026-11-28 the researcher of a real project decided to rewrite every finished code
+  substep as notebooks; the lead's `propose_flow` and the studio both refused because a
+  workflow was active, the "plan" lived only in the lead's chat, and cluster runs were
+  restarted with code about to be rewritten. Now the researcher asks in the project chat
+  (the lead calls `propose_revision`) or with Change the workflow (board, Ctrl+K). A
+  revision planner reads every substep's status, check and outputs and submits with
+  `submit_revision`: the whole workflow after the change, one verdict per current
+  substep (keep, redo with a change note, replace with named new substeps, remove), new
+  substeps, and additions to `AGENTS.md`/`CLAUDE.md`. rlab rejects a kept substep whose
+  work changed and works out the downstream impact itself: a started substep built on a
+  redone or new one is out of date (`stale`) and reruns once that passes. While a
+  change is drafted and reviewed, workflow substeps with no running agent are held
+  (`.rlab/state/revision-held.json` records which, so only those are released);
+  running agents and runs keep going and the review lists the ones the change makes
+  obsolete, with Stop and Cancel. The review shows the diff, the time left before and
+  after (the ETA code, with changed substeps starting over) and the slice-hours earlier
+  runs of the rerun work used. Approving runs under the project lock, off the workspace
+  thread, as one transaction: the manifest gets `revision: N+1`, the old one goes to
+  `.rlab/workflow-history/<id>-r<N>.json` with the change next to it (committed with
+  rlab's records), redone substeps go back to work with their note and are checked
+  again, replaced and removed ones are abandoned and kept as `retired`, new ones get
+  tasks, holds are released, and every change goes to the decision log. Every run
+  records the revision it started under (old records read as revision 1); run cards
+  show it and say when a later revision superseded the results, and claims and the run
+  gate only count runs since a substep last changed.
+
 ## Provisional assumptions
 
-- **One active workflow per project.** A new workflow is blocked until the current
-  workflow's substeps are done. The manifest represents the current workflow; completed
-  workflows are not yet retained as a workflow history.
+- **One active workflow per project.** A *new* workflow is blocked until the current
+  workflow's substeps are done or it is abandoned. Changing the active workflow,
+  including finished steps, is done with a revision (above), never by planning a second
+  workflow. Earlier revisions are kept in `.rlab/workflow-history/`; finished or
+  abandoned workflows are not yet kept as a history of their own.
 - **Generate all substeps up front.** This was chosen as a pragmatic default, not confirmed
   as a permanent product requirement.
 - Existing task/card files and CLI commands remain supported internally for compatibility;
@@ -339,9 +370,11 @@ These come from Claude's review of 2026-11-27 and are **not** confirmed:
 2. **Keep workflow history.** Proposal: archive each workflow as
    `research/workflows/<id>.json`, with a pointer to the current one, and keep every
    planner revision, so an approved plan is never lost when a new workflow starts.
+   (Revisions of one workflow are now kept, 2026-11-29; whole workflows are not.)
 3. **Failure and re-planning.** Define what happens to dependent substeps when a substep
    fails its check or is blocked, and allow re-planning only the affected part, with
-   re-approval.
+   re-approval. (Re-planning with re-approval exists as revisions since 2026-11-29; what
+   happens automatically after a failed check is still open.)
 4. **Attachments and reproducibility.** Paths outside the project are invisible to the
    checker, remote targets and collaborators. Proposal: an option to copy attachments
    into `research/attachments/`, on by default for files used while planning.
@@ -362,7 +395,8 @@ These come from Claude's review of 2026-11-27 and are **not** confirmed:
   `render()`, a full reload on every agent event, no hover states, and incomplete themes.
   Fix them after the hand-off, in the order the review gives.
 
-- Decide whether workflow history or multiple simultaneous workflows are needed before
-  changing the single-manifest behavior.
+- Decide whether a history of whole workflows or multiple simultaneous workflows are
+  needed (revisions of the active workflow are kept since 2026-11-29) before
+  changing the single-manifest behaviour.
 - If attachment UX needs drag-and-drop or clipboard image paste, add it separately from
   the initial file-picker and path-reference support.

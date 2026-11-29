@@ -52,6 +52,12 @@ pub fn workflow_path(root: &Path) -> PathBuf {
     meta_dir(root).join("workflow.json")
 }
 
+/// Earlier revisions of the approved workflow and the changes that replaced them
+/// (committed, so the history travels with the project).
+pub fn workflow_history_dir(root: &Path) -> PathBuf {
+    meta_dir(root).join("workflow-history")
+}
+
 pub fn sessions_path(root: &Path) -> PathBuf {
     state_dir(root).join("sessions.json")
 }
@@ -96,9 +102,18 @@ mod tests {
         assert_eq!(cards_dir(root), PathBuf::from("/proj/.rlab/cards"));
         assert_eq!(traces_dir(root), PathBuf::from("/proj/.rlab/traces"));
         assert_eq!(checks_dir(root), PathBuf::from("/proj/.rlab/checks"));
-        assert_eq!(workflow_path(root), PathBuf::from("/proj/.rlab/workflow.json"));
-        assert_eq!(sessions_path(root), PathBuf::from("/proj/.rlab/state/sessions.json"));
-        assert_eq!(working_path(root), PathBuf::from("/proj/.rlab/state/working.json"));
+        assert_eq!(
+            workflow_path(root),
+            PathBuf::from("/proj/.rlab/workflow.json")
+        );
+        assert_eq!(
+            sessions_path(root),
+            PathBuf::from("/proj/.rlab/state/sessions.json")
+        );
+        assert_eq!(
+            working_path(root),
+            PathBuf::from("/proj/.rlab/state/working.json")
+        );
         assert_eq!(lock_path(root), PathBuf::from("/proj/.rlab/state/lock"));
         assert_eq!(
             graph_layout_path(root),

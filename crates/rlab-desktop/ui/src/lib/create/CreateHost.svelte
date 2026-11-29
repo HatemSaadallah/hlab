@@ -10,6 +10,7 @@
   import { actionForKey, onceWithin, type ActionSource, type AppAction } from "./actions";
   import CommandPalette from "./CommandPalette.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import RevisionRequest from "./RevisionRequest.svelte";
   import { runAction } from "./run";
   import Toasts from "./Toasts.svelte";
 
@@ -68,5 +69,6 @@
 <svelte:window {onkeydown} />
 
 <CommandPalette status={status.data} run={(action) => void run(action)} />
+<RevisionRequest status={status.data} />
 <ConfirmDialog />
 <Toasts />

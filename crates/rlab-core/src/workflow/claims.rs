@@ -93,11 +93,14 @@ pub fn read_claims(root: &Path, card_id: &str) -> Result<Option<Vec<Claim>>> {
 
 /// Recompute one claim. `Ok(None)` means it holds; `Ok(Some(reason))` means it does not.
 pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String>> {
+    // Runs from before the substep was redone or made out of date never back a claim.
+    let counts_from = crate::project::plan::load_manifest(root)?
+        .map_or(1, |manifest| manifest.results_count_from(card_id));
     let run = match &claim.run {
         Some(run) => record::list(root, card_id)?
             .into_iter()
             .find(|record| &record.run == run),
-        None => record::latest_success(root, card_id, RunKind::Full)?,
+        None => record::latest_success(root, card_id, RunKind::Full, counts_from)?,
     };
     let Some(run) = run else {
         return Ok(Some(format!(
@@ -105,7 +108,13 @@ pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String
             claim.id
         )));
     };
-    if let Some(reason) = picked_among_repeats(root, card_id, claim, &run)? {
+    if run.workflow_revision < counts_from {
+        return Ok(Some(format!(
+            "claim {} cites run {}, started under workflow revision {}; this substep changed in revision {counts_from}, so only runs since then count",
+            claim.id, run.run, run.workflow_revision
+        )));
+    }
+    if let Some(reason) = picked_among_repeats(root, card_id, claim, &run, counts_from)? {
         return Ok(Some(reason));
     }
     let path = run.dir(root).join("metrics.jsonl");
@@ -140,6 +149,7 @@ fn picked_among_repeats(
     card_id: &str,
     claim: &Claim,
     run: &record::RunRecord,
+    counts_from: u32,
 ) -> Result<Option<String>> {
     if claim.run.is_none() || run.config_hash.is_none() {
         return Ok(None);
@@ -147,6 +157,7 @@ fn picked_among_repeats(
     let repeats: Vec<String> = record::list(root, card_id)?
         .into_iter()
         .filter(|other| other.run != run.run && other.kind == RunKind::Full)
+        .filter(|other| other.workflow_revision >= counts_from)
         .filter(|other| other.config_hash == run.config_hash)
         .filter(|other| other.local_state(root) == crate::types::RunState::Finished(0))
         .map(|other| other.run)
@@ -238,6 +249,7 @@ mod tests {
             remote_dir: None,
             environment: serde_json::Value::Null,
             config_hash: Some("h".into()),
+            workflow_revision: 1,
         };
         run.save(root).unwrap();
         write(
@@ -267,6 +279,49 @@ mod tests {
             check_card(dir.path(), "e1", Kind::Experiment)
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_run_from_before_the_substep_was_redone_backs_no_claim() {
+        use crate::project::plan::proposal::tests::{proposal, substep};
+        use crate::project::plan::{ChangeRecord, WorkflowManifest};
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(
+            dir.path(),
+            "{\"step\":1,\"loss\":0.9}\n{\"step\":2,\"loss\":0.4}\n",
+        );
+        result(dir.path(), 0.4);
+        let manifest = WorkflowManifest {
+            id: "workflow-x".into(),
+            prompt: String::new(),
+            proposal: proposal(vec![substep("train", &[])]),
+            tasks: [("train".to_string(), "e1".to_string())].into(),
+            revision: 2,
+            retired: Vec::new(),
+            changes: [(
+                "train".to_string(),
+                ChangeRecord {
+                    revision: 2,
+                    change: crate::types::ChangeKind::Redo,
+                    note: "use notebooks".into(),
+                },
+            )]
+            .into(),
+        };
+        crate::util::fs::write_json(
+            &crate::project::layout::workflow_path(dir.path()),
+            &manifest,
+        )
+        .unwrap();
+        let reasons = check_card(dir.path(), "e1", Kind::Experiment).unwrap();
+        assert_eq!(reasons, ["claim c1: no matching successful run"]);
+        let cited = "---\nclaims:\n  - id: c1\n    metric: loss\n    agg: min\n    value: 0.4\n    run: r1\n---\n";
+        write(dir.path(), "research/experiments/e1/result.md", cited);
+        let reasons = check_card(dir.path(), "e1", Kind::Experiment).unwrap();
+        assert!(
+            reasons[0].contains("started under workflow revision 1"),
+            "{reasons:?}"
         );
     }
 

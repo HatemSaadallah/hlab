@@ -77,6 +77,28 @@ pub fn record(root: &Path, entry: &Entry) -> Result<()> {
     file.write_all(text.as_bytes()).map_err(Error::io(&path))
 }
 
+/// The text that recording `entries` now would add to the log, header and day heading
+/// included, for a caller that writes it as part of a larger change it can undo.
+pub fn pending_text(root: &Path, entries: &[Entry]) -> Result<String> {
+    let path = path(root);
+    let existing = crate::util::fs::read_optional(&path)?;
+    let now = chrono::Local::now();
+    let day = now.format("%Y-%m-%d").to_string();
+    let mut text = String::new();
+    if existing.is_none() {
+        text.push_str(HEADER);
+    }
+    let has_day = existing.is_some_and(|log| log.contains(&format!("\n## {day}\n")));
+    if !has_day {
+        text.push_str(&format!("\n## {day}\n\n"));
+    }
+    let time = now.format("%H:%M").to_string();
+    for entry in entries {
+        text.push_str(&format_entry(&time, entry));
+    }
+    Ok(text)
+}
+
 /// Record an event rlab observed about `task`.
 pub fn event(root: &Path, task: Option<&str>, what: &str) -> Result<()> {
     record(

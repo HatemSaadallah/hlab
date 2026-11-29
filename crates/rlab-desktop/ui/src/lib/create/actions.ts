@@ -8,6 +8,7 @@ export type AppAction =
   | "settings"
   | "quit"
   | "new-plan"
+  | "change-workflow"
   | "decision-log"
   | "abandon-workflow"
   | "resume-all"
@@ -35,6 +36,7 @@ export type ActionInfo = {
 
 export const ACTIONS: ActionInfo[] = [
   { id: "new-plan", label: "New plan from prompt", group: "Workflow", keys: ["Ctrl", "Shift", "P"], keywords: ["prompt", "planner", "workflow", "create"], needsProject: true },
+  { id: "change-workflow", label: "Change the workflow…", group: "Workflow", keywords: ["revise", "revision", "redo", "replace", "edit", "notebooks", "steps"], needsProject: true },
   { id: "decision-log", label: "Open decision log", group: "Workflow", keywords: ["history", "decisions", "log"], needsProject: true },
   { id: "abandon-workflow", label: "Abandon workflow…", group: "Workflow", keywords: ["stop", "cancel", "workflow"], needsProject: true },
   { id: "resume-all", label: "Resume all agents", group: "Agents", keywords: ["continue", "start", "agents"], needsProject: true },
@@ -51,11 +53,18 @@ export const ACTIONS: ActionInfo[] = [
 ];
 
 /** Why the palette cannot run an action right now, or undefined when it can. */
-export function unavailableReason(id: AppAction, status: Pick<CreateStatus, "hasProject" | "workflowRunning" | "activeAgents"> | undefined): string | undefined {
+type StatusFacts = Pick<CreateStatus, "hasProject" | "workflowRunning" | "activeAgents"> & Partial<Pick<CreateStatus, "workflow" | "reviseBlocked" | "revising">>;
+
+export function unavailableReason(id: AppAction, status: StatusFacts | undefined): string | undefined {
   const info = ACTIONS.find((action) => action.id === id);
   if (info?.needsProject && !status?.hasProject) return "Needs an open project";
   if (id === "abandon-workflow" && !status?.workflowRunning) return "No workflow running";
   if (id === "stop-all" && !status?.activeAgents) return "No agents running";
+  // While a change is drafted the action opens its review, so it stays available.
+  if (id === "change-workflow" && !status?.revising) {
+    if (!status?.workflow) return "No approved workflow";
+    if (status.reviseBlocked) return "A plan is being drafted";
+  }
   return undefined;
 }
 

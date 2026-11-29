@@ -14,6 +14,14 @@ pub const STATUS_TOOL: &str = "workflow_status";
 pub const DETAILS_TOOL: &str = "substep_details";
 pub use rlab_core::agent::tools::{MESSAGE_TOOL, START_TOOL, STOP_TOOL};
 pub const COMMIT_TOOL: &str = "commit_and_push";
+pub const REVISION_TOOL: &str = "propose_revision";
+
+const REVISION_DESCRIPTION: &str = "Ask for a change to the approved workflow, including to \
+substeps that are already done: redoing, replacing, removing or adding substeps, or a new \
+project rule. A revision planner drafts the change against where every substep stands, and \
+the researcher reviews and approves it in the studio. Until then, substeps that have not \
+started stay on hold; running agents and runs keep going. This is the only way to change an \
+approved workflow: never plan it in the chat, and do not restart work the change may replace.";
 
 pub fn is_lead(context: &Context) -> bool {
     context.card.as_deref() == Some(rlab_core::agent::LEAD_ID)
@@ -35,6 +43,17 @@ pub fn definitions(studio_tools: Vec<Value>) -> Vec<Value> {
         }),
     ];
     tools.extend(studio_tools);
+    tools.push(json!({
+        "name": REVISION_TOOL,
+        "description": REVISION_DESCRIPTION,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "request": { "type": "string", "description": "What the researcher wants changed, in their words, with the substeps it concerns and anything they decided." }
+            },
+            "required": ["request"]
+        }
+    }));
     tools.push(json!({
         "name": COMMIT_TOOL,
         "description": "Commit all changes in the project with a message, and push if asked.",
@@ -68,6 +87,7 @@ pub fn call(context: &Context, name: &str, params: &Value) -> Option<Value> {
         STATUS_TOOL => text_or_error(report::workflow_status(root)),
         DETAILS_TOOL => text_or_error(report::substep_details(root, &argument("substep"))),
         MESSAGE_TOOL | START_TOOL | STOP_TOOL => studio_result(&argument("result")),
+        REVISION_TOOL => propose_revision(root, &argument("request")),
         COMMIT_TOOL => {
             let push = params
                 .pointer("/arguments/push")
@@ -78,6 +98,22 @@ pub fn call(context: &Context, name: &str, params: &Value) -> Option<Value> {
         _ => return None,
     };
     Some(reply)
+}
+
+/// Start a revision planner with the researcher's request. The studio starts its agent
+/// and holds the substeps that have not started.
+fn propose_revision(root: &std::path::Path, request: &str) -> Value {
+    let author = decisions::Author::Lead;
+    match rlab_core::project::plan::revision::start_revision(root, request, author) {
+        Ok(planner) => tool_text(
+            &format!(
+                "A revision planner (`{}`) is drafting the change. The researcher reviews it in the studio as a diff of the workflow and approves or discards it; tell them so. Until then substeps that have not started stay on hold; running agents and runs keep going unless the researcher stops them.",
+                planner.meta.id
+            ),
+            false,
+        ),
+        Err(err) => tool_text(&format!("rlab could not start the change: {err}"), true),
+    }
 }
 
 fn text_or_error(result: rlab_core::Result<String>) -> Value {

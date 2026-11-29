@@ -1,6 +1,6 @@
 <script lang="ts">
   // One run: where and how it ran, how it ended, and (opened) its measurements.
-  import { ChevronRight, FolderOpen } from "@lucide/svelte";
+  import { ChevronRight, FolderOpen, History } from "@lucide/svelte";
   import { commands, type RunCard } from "$lib/ipc/bindings";
   import { act } from "$lib/ipc/live.svelte";
   import Badge from "$lib/ui/Badge.svelte";
@@ -32,6 +32,9 @@
       <span class="font-mono text-[15px] font-semibold">{run.run}</span>
       <Badge>{run.kind}</Badge>
       <Badge tone={look.tone}><StatusDot tone={look.tone} pulse={look.pulse} />{run.statusLabel}</Badge>
+      <Badge tone={run.superseded ? "warning" : "neutral"}>
+        <span title="The workflow revision this run was started under">Revision {run.workflowRevision}</span>
+      </Badge>
       {#if run.started !== null}
         <span class="ml-auto hidden truncate text-[12px] text-muted tabular-nums sm:block">
           <span title={exact(run.started)}>{ago(run.started, now)}</span>{#if took !== null}{" · "}{run.status === "running" ? "running for" : "took"} {span(took)}{/if}
@@ -40,6 +43,12 @@
     </button>
     <Button variant="ghost" size="sm" onclick={openFolder} title="Show {run.folder} in the file manager"><FolderOpen size={14} />Folder</Button>
   </header>
+
+  {#if run.superseded}
+    <p role="note" class="flex items-start gap-2 border-t border-warning/30 bg-warning/10 px-4 py-2 text-[12.5px] leading-relaxed">
+      <History size={14} class="mt-0.5 shrink-0 text-warning" /><span>{run.superseded}</span>
+    </p>
+  {/if}
 
   <dl class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-6 gap-y-2.5 border-t border-line px-4 py-3 text-[12.5px]">
     <div class="min-w-0">

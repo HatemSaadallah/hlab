@@ -71,6 +71,7 @@ pub fn start(root: &Path, card_id: &str, target_name: &str, kind: RunKind) -> Re
         remote_dir: None,
         environment: capture(root),
         config_hash: config_hash(root, card_id),
+        workflow_revision: crate::project::plan::current_revision(root),
     };
     run.save(root)?;
     runner.launch(root, &mut run)?;

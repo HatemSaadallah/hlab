@@ -1,7 +1,7 @@
 // Fake board and playbook for browser tests. The selection lives in the shell's mock
 // (`select_card`), so this reads it from there. `?board=<scenario>` picks another state:
 // no-project, no-workflow, planner, discarded (a discarded plan still selected), task, slow,
-// error.
+// error, revising (a change to the running workflow is being drafted).
 import type {
   BoardCard,
   BoardGroup,
@@ -66,6 +66,7 @@ const summary =
 
 const prior: BoardCard = { cardId: "r0003-baseline-resnet", title: "Baseline ResNet-18 on STL-10", role: "prior-task", agent: "none", activity: null };
 const planner: BoardCard = { cardId: "r0015-plan-imagenet", title: "Scale LPL to ImageNet-100", role: "planning", agent: "working", activity: "Reading research/notes/lpl.md" };
+const revising: BoardCard = { cardId: "f0021-change-rewrite-finished-code", title: "Change: rewrite finished code as notebooks", role: "revising", agent: "idle", activity: null };
 
 const groupOf: Record<SubstepState, StatusGroup> = {
   "needs-you": "attention",
@@ -76,6 +77,7 @@ const groupOf: Record<SubstepState, StatusGroup> = {
   queued: "active",
   ready: "upcoming",
   waiting: "upcoming",
+  "out-of-date": "upcoming",
   done: "finished",
   abandoned: "finished",
 };
@@ -89,6 +91,7 @@ const allSubsteps = () => majors.flatMap((major) => major.substeps);
 
 function selected(): string | null {
   if (scenario() === "planner") return planner.cardId;
+  if (scenario() === "revising") return revising.cardId;
   if (scenario() === "task") return prior.cardId;
   if (scenario() === "no-workflow") return null;
   const overview = shell.overview?.({}) as Overview | undefined;
@@ -130,8 +133,9 @@ function board(): BoardView {
       done: steps.filter((step) => step.status === "done").length,
       total: steps.length,
       groups,
+      revision: 1,
     },
-    others: [prior],
+    others: scenario() === "revising" ? [revising, prior] : [prior],
     selectedCard: selected(),
   };
 }
@@ -173,6 +177,7 @@ function playbook(): PlaybookView {
   const base = { hasProject: true, cardId: null, cardTitle: "", workflow: null, steps: [], openStep: null };
   if (scenario() === "no-project") return { ...base, hasProject: false, kind: "nothing" };
   if (scenario() === "planner") return { ...base, kind: "planner", cardId: planner.cardId, cardTitle: planner.title };
+  if (scenario() === "revising") return { ...base, kind: "planner", cardId: revising.cardId, cardTitle: revising.title };
   if (scenario() === "discarded") return { ...base, kind: "discarded-plan", cardId: planner.cardId, cardTitle: planner.title };
   const current = selected();
   if (!current) return { ...base, kind: "nothing" };
