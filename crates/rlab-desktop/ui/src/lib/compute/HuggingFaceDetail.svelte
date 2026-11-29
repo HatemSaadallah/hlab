@@ -8,6 +8,7 @@
   import Panel from "$lib/ui/Panel.svelte";
   import { copy, openLink } from "./actions";
   import DetailHeader from "./DetailHeader.svelte";
+  import HfCompute from "./HfCompute.svelte";
   import ReadProblem from "./ReadProblem.svelte";
   import { useTab } from "./tab";
 
@@ -49,6 +50,11 @@
       {#each account.organizations as org (org)}<Badge>{org}</Badge>{:else}<span class="text-faint">none</span>{/each}
     </div>
   </Panel>
+  {#if detail.compute}
+    <HfCompute compute={detail.compute} />
+  {:else if detail.computeError}
+    <p role="alert" class="rounded-panel border border-danger/30 bg-danger/5 p-4 text-[12.5px] text-danger">Assay could not read Hugging Face's jobs and prices: {detail.computeError}</p>
+  {/if}
 {:else if detail.read.state === "ready"}
   <Panel>
     <EmptyState icon={KeyRound} title="No Hugging Face token on this computer" detail="Sign in once in a terminal; Assay then reads the account with the token Hugging Face's tools save.">

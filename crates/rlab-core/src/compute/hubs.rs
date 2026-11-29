@@ -97,17 +97,19 @@ fn kaggle_csv(text: &str, when: &str, size: Option<&str>) -> Vec<KaggleItem> {
         .collect()
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct HuggingFace {
     pub username: String,
     pub organizations: Vec<String>,
     pub models: usize,
     pub datasets: usize,
     pub spaces: usize,
+    /// The plan, hardware prices and jobs; `Err` says why they could not be read.
+    pub compute: std::result::Result<super::hf_jobs::HfCompute, String>,
 }
 
 /// Where Hugging Face's own tools keep the token.
-fn hf_token() -> Option<String> {
+pub(super) fn hf_token() -> Option<String> {
     if let Ok(token) = std::env::var("HF_TOKEN") {
         return Some(token);
     }
@@ -118,9 +120,20 @@ fn hf_token() -> Option<String> {
     Some(token.trim().to_string()).filter(|token| !token.is_empty())
 }
 
-fn hf_get(url: &str, token: &str) -> Result<Value> {
+pub(super) fn hf_get(url: &str, token: &str) -> Result<Value> {
+    hf_request(url, token, &[])
+}
+
+/// POST to the API (no body), e.g. to cancel a job.
+pub(super) fn hf_post(url: &str, token: &str) -> Result<Value> {
+    hf_request(url, token, &["-X", "POST"])
+}
+
+fn hf_request(url: &str, token: &str, extra: &[&str]) -> Result<Value> {
     let mut child = Command::new("curl")
-        .args(["-sS", "-f", "--max-time", "20", "-H", "@-", url])
+        .args(["-sS", "-f", "--max-time", "20", "-H", "@-"])
+        .args(extra)
+        .arg(url)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -138,6 +151,9 @@ fn hf_get(url: &str, token: &str) -> Result<Value> {
             "Hugging Face: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         )));
+    }
+    if output.stdout.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Value::Null);
     }
     serde_json::from_slice(&output.stdout).map_err(|source| Error::Json {
         path: url.into(),
@@ -168,6 +184,7 @@ pub fn hugging_face() -> Result<Option<HuggingFace>> {
         models: count("models")?,
         datasets: count("datasets")?,
         spaces: count("spaces")?,
+        compute: super::hf_jobs::compute_for(&token, &me).map_err(|err| err.to_string()),
         username,
     }))
 }

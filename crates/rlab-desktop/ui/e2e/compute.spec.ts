@@ -159,7 +159,7 @@ test("This computer, Kaggle, and Hugging Face views and keyboard list navigation
   await page.keyboard.press("ArrowDown");
   await expect(list.getByRole("option", { selected: true })).toContainText("Hugging Face");
   await expect(detail).toContainText("Signed in as hatems");
-  await expect(detail).toContainText("bocconi-neuro");
+  await expect(detail).toContainText("lpl-lab");
   await page.screenshot({ path: "e2e/screenshots/compute-huggingface.png" });
 });
 
@@ -267,4 +267,30 @@ test("the tab and each machine count runs running (green) and waiting in the que
   await page.screenshot({ path: "e2e/screenshots/compute-runs-here.png", animations: "disabled" });
   await runs.getByRole("button", { name: "Conv net ablations" }).click();
   await expect(page.getByRole("tab", { name: "Playbook" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("Hugging Face shows who pays, the spending rules, GPU prices and jobs with their cost", async ({ page }) => {
+  await openCompute(page);
+  await page.getByRole("listbox", { name: "Compute" }).getByRole("option", { name: /Hugging Face/ }).click();
+  const detail = page.getByRole("region", { name: "Compute detail" });
+  await expect(detail.getByText("Prepaid credits")).toBeVisible();
+  await expect(detail.getByText("two-lab cannot pay")).toBeVisible();
+  await expect(detail.getByRole("cell", { name: "Nvidia A100 - large" })).toBeVisible();
+  await expect(detail.getByRole("cell", { name: "CPU Basic" })).toHaveCount(0);
+  await expect(detail.getByText("lpl_shuffled-seed0-r12")).toBeVisible();
+  await expect(detail.getByText("$1.20", { exact: true })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/compute-hugging-face.png", fullPage: true, animations: "disabled" });
+
+  // Rules: stopping below the ask amount is refused; a valid change saves.
+  await detail.getByLabel("Stop at, in dollars").fill("5");
+  await detail.getByRole("button", { name: "Save rules" }).click();
+  await expect(page.getByText("Stopping a run must come at or above")).toBeVisible();
+  await detail.getByLabel("Stop at, in dollars").fill("30");
+  await detail.getByRole("button", { name: "Save rules" }).click();
+  await expect(page.getByText("Saved the spending rules.")).toBeVisible();
+
+  // Cancel the running job.
+  await detail.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Cancelled the job.")).toBeVisible();
+  await expect(detail.getByRole("button", { name: "Cancel" })).toHaveCount(0);
 });

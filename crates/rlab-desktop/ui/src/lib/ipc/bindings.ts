@@ -191,6 +191,10 @@ export const commands = {
 	gitSignOut: (login: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_sign_out", { login }, options)),
 	/**  The list, the selected item's detail, and what has been read so far. */
 	computeOverview: (options?: InvokeOptions) => typedError<ComputeOverview, string>(__TAURI_INVOKE("compute_overview", undefined, options)),
+	/**  Save the Hugging Face spending rules. */
+	hfSaveRules: (defaultFlavor: string, askAboveUsd: number | null, stopAtUsd: number | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("hf_save_rules", { defaultFlavor, askAboveUsd, stopAtUsd }, options)),
+	/**  Cancel one of the account's Hugging Face jobs, then read the account again. */
+	hfCancelJob: (namespace: string, jobId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("hf_cancel_job", { namespace, jobId }, options)),
 	/**  What runs where right now. */
 	computeRunning: (options?: InvokeOptions) => typedError<ComputeRunning, string>(__TAURI_INVOKE("compute_running", undefined, options)),
 	/**  Show `key` (or what was shown last) and start reading what it needs and was never read. */
@@ -1157,6 +1161,65 @@ export type GraphTile = {
 	eta: StepEta | null,
 };
 
+export type HfComputeView = {
+	namespace: string,
+	plan: HfPlanView,
+	rules: HfRulesView,
+	/**  Cheapest first. */
+	hardware: HfHardwareView[],
+	/**  Newest first. */
+	jobs: HfJobView[],
+	/**  What the listed jobs cost, where their running time is known. */
+	jobsCostUsd: number | null,
+};
+
+export type HfHardwareView = {
+	name: string,
+	label: string,
+	accelerator: string | null,
+	cpu: string,
+	ram: string,
+	usdPerHour: number | null,
+	gpu: boolean,
+};
+
+export type HfJobView = {
+	id: string,
+	name: string,
+	flavor: string,
+	stageLabel: string,
+	tone: Tone,
+	active: boolean,
+	/**  Unix seconds. */
+	created: number | null,
+	runningSecs: number | null,
+	costUsd: number | null,
+	/**  The card whose run it is, for jobs Assay's agents started. */
+	cardId: string | null,
+	url: string,
+};
+
+export type HfPlanView = {
+	pro: boolean,
+	prepaid: boolean,
+	canPay: boolean,
+	/**  "You", or why jobs cannot be paid for. */
+	billsTo: string,
+	/**  Organizations that cannot pay for jobs. */
+	orgsCannotPay: string[],
+	/**  Unix seconds. */
+	periodEnd: number | null,
+	billingUrl: string,
+};
+
+export type HfRulesView = {
+	defaultFlavor: string,
+	askAboveUsd: number | null,
+	stopAtUsd: number | null,
+	/**  Why the rules cannot be saved (the personal settings file is damaged). */
+	problem: string | null,
+};
+
 export type HuggingFaceAccount = {
 	username: string,
 	organizations: string[],
@@ -1170,6 +1233,10 @@ export type HuggingFaceDetail = {
 	read: ReadInfo,
 	/**  `None` once read means no token is saved on this computer. */
 	account: HuggingFaceAccount | null,
+	/**  Plan, rules, hardware and jobs, once the account is read. */
+	compute: HfComputeView | null,
+	/**  Why the compute part could not be read, while the account could. */
+	computeError: string | null,
 };
 
 export type InterruptedAgent = {

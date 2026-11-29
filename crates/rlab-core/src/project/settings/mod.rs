@@ -5,8 +5,8 @@ mod prefs;
 mod save;
 
 pub use prefs::{
-    AgentPrefs, FileOpener, UpdatePrefs, load_prefs, load_prefs_from, prefs_path, save_prefs,
-    save_prefs_to,
+    AgentPrefs, FileOpener, HfRules, UpdatePrefs, load_prefs, load_prefs_from, prefs_path,
+    save_prefs, save_prefs_to,
 };
 pub(crate) use save::edit_table;
 pub use save::{

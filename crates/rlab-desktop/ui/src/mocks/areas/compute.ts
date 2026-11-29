@@ -15,7 +15,8 @@ import type {
 } from "$lib/ipc/bindings";
 import { changed } from "../changed";
 import type { Handler } from "../install";
-import { cluster, folders, huggingFace, kaggle, local, tail, targets, type FakeTarget } from "./compute/data";
+import { cancelledJobs, hfRules } from "./compute/hf";
+import { cluster, folders, hfCompute, huggingFace, kaggle, local, tail, targets, type FakeTarget } from "./compute/data";
 
 type Read = { state: ReadState; at: number | null; data: unknown; error: string | null };
 type VpnState = "not-checked" | "checking" | "connecting" | "connected" | "disconnected";
@@ -171,7 +172,8 @@ function detail(id: string): Detail {
   const read = reads.get(id);
   if (id === "local") return { ...empty, local: { read: info(read), data: read?.data as typeof local } };
   if (id === "kaggle") return { ...empty, kaggle: { read: info(read), data: read?.data as typeof kaggle } };
-  return { ...empty, huggingFace: { read: info(read), account: (read?.data as typeof huggingFace) ?? null } };
+  const account = (read?.data as typeof huggingFace) ?? null;
+  return { ...empty, huggingFace: { read: info(read), account, compute: account ? hfCompute() : null, computeError: null } };
 }
 
 function overview(): ComputeOverview {
@@ -245,6 +247,19 @@ function running() {
 }
 
 export const handlers: Record<string, Handler> = {
+  hf_save_rules: ({ defaultFlavor, askAboveUsd, stopAtUsd }) => {
+    if ((stopAtUsd as number) < (askAboveUsd as number)) throw "Stopping a run must come at or above the amount Assay asks about.";
+    hfRules.defaultFlavor = defaultFlavor as string;
+    hfRules.askAboveUsd = askAboveUsd as number;
+    hfRules.stopAtUsd = stopAtUsd as number;
+    changed();
+    return null;
+  },
+  hf_cancel_job: ({ jobId }) => {
+    cancelledJobs.add(jobId as string);
+    changed();
+    return null;
+  },
   compute_running: () => running(),
   compute_overview: () => {
     // As in Rust: once the tab has opened, whatever shows gets read, e.g. the first item

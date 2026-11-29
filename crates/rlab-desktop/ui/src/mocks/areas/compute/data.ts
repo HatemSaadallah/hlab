@@ -136,7 +136,7 @@ export const kaggle: KaggleView = {
 
 export const huggingFace: HuggingFaceAccount = {
   username: "hatems",
-  organizations: ["bocconi-neuro"],
+  organizations: ["lpl-lab"],
   models: 4,
   datasets: 2,
   spaces: 1,
@@ -161,3 +161,5 @@ epoch 3/40  step 1300/3125  loss 2.0871  lr 3.0e-4  12.5 it/s
 epoch 3/40  step 1400/3125  loss 2.0712  lr 3.0e-4  12.4 it/s
 peak VRAM 31.8 GiB of 40 GiB (4g.40gb slice)
 epoch 3/40  step 1500/3125  loss 2.0533  lr 3.0e-4  12.6 it/s`;
+
+export { hfCompute } from "./hf";

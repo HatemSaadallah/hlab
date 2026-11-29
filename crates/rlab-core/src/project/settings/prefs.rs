@@ -32,6 +32,44 @@ pub struct AgentPrefs {
     /// What opens a file from the desktop app: the last choice made there.
     #[serde(default)]
     pub file_opener: FileOpener,
+    /// Spending rules for jobs on Hugging Face.
+    #[serde(default)]
+    pub hugging_face: HfRules,
+}
+
+/// How Assay spends on Hugging Face Jobs: the hardware it picks when an agent names none,
+/// the estimate above which it asks the researcher first, and the cost at which it stops
+/// a run.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, Deserialize)]
+pub struct HfRules {
+    #[serde(default = "default_flavor")]
+    pub default_flavor: String,
+    #[serde(default = "default_ask_above")]
+    pub ask_above_usd: f64,
+    #[serde(default = "default_stop_at")]
+    pub stop_at_usd: f64,
+}
+
+impl Default for HfRules {
+    fn default() -> Self {
+        HfRules {
+            default_flavor: default_flavor(),
+            ask_above_usd: default_ask_above(),
+            stop_at_usd: default_stop_at(),
+        }
+    }
+}
+
+fn default_flavor() -> String {
+    "a10g-small".to_string()
+}
+
+fn default_ask_above() -> f64 {
+    10.0
+}
+
+fn default_stop_at() -> f64 {
+    25.0
 }
 
 /// What opens a file the desktop app shows: an editor, or the system's default app.
@@ -55,6 +93,7 @@ impl Default for AgentPrefs {
             mcp_servers: BTreeMap::new(),
             updates: UpdatePrefs::default(),
             file_opener: FileOpener::default(),
+            hugging_face: HfRules::default(),
         }
     }
 }

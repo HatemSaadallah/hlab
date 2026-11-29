@@ -26,6 +26,10 @@ update notes are taken from the section for that version.
 - **Open files from the Timeline.** A file an agent wrote or read opens in VS Code,
   Cursor or the default app, or shows in its folder; the last choice becomes the
   default, and double-clicking a file's line uses it.
+- **Hugging Face compute.** The Compute tab's Hugging Face page shows your plan, whether
+  jobs can be paid for and when the billing period ends, the GPUs Jobs offers with their
+  hourly prices, and your jobs with what each has cost, with Cancel for running ones.
+  Spending rules (default GPU, ask above an amount, stop at an amount) are saved there.
 - **Per-step ETA.** Board rows and graph tiles show when each substep should be done;
   the substep header says how much work is left and where the estimate comes from.
 - **Compute counts.** The Compute tab's name carries how many runs are running (green)

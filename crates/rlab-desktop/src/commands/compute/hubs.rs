@@ -88,6 +88,10 @@ pub struct HuggingFaceDetail {
     pub read: ReadInfo,
     /// `None` once read means no token is saved on this computer.
     pub account: Option<HuggingFaceAccount>,
+    /// Plan, rules, hardware and jobs, once the account is read.
+    pub compute: Option<super::hf::HfComputeView>,
+    /// Why the compute part could not be read, while the account could.
+    pub compute_error: Option<String>,
 }
 
 /// A figure nvidia-smi did not give (it prints `[N/A]`, read as NaN) is left out.
@@ -179,6 +183,15 @@ pub fn kaggle(load: Option<&Load<Kaggle>>) -> KaggleDetail {
 
 pub fn hugging_face(load: Option<&Load<Option<HuggingFace>>>) -> HuggingFaceDetail {
     let (read, account) = ReadInfo::of(load);
+    let read_account = account.and_then(Option::as_ref);
+    let (compute, compute_error) = match read_account.map(|account| &account.compute) {
+        Some(Ok(compute)) => {
+            let (rules, problem) = super::hf::saved_rules();
+            (Some(super::hf::view(compute, rules, problem)), None)
+        }
+        Some(Err(error)) => (None, Some(error.clone())),
+        None => (None, None),
+    };
     let account = account
         .and_then(Option::as_ref)
         .map(|account| HuggingFaceAccount {
@@ -189,7 +202,12 @@ pub fn hugging_face(load: Option<&Load<Option<HuggingFace>>>) -> HuggingFaceDeta
             spaces: account.spaces as u32,
             url: format!("https://huggingface.co/{}", account.username),
         });
-    HuggingFaceDetail { read, account }
+    HuggingFaceDetail {
+        read,
+        account,
+        compute,
+        compute_error,
+    }
 }
 
 #[cfg(test)]

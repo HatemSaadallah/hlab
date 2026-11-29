@@ -4,6 +4,7 @@
 //! the background. Nothing here changes anything except [`files::cancel_job`].
 
 pub mod files;
+pub mod hf_jobs;
 pub mod hubs;
 pub mod local;
 pub mod slurm;

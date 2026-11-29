@@ -8,6 +8,7 @@ mod catalog;
 mod cluster;
 mod files;
 mod form;
+mod hf;
 mod hubs;
 mod jobs;
 mod plan;
@@ -343,4 +344,36 @@ pub async fn compute_tail_file(
 ) -> Result<FilePreview, String> {
     let target = here(&engine).await?.target(&name)?;
     blocking(move || files::tail(&name, &target, &path)).await
+}
+
+/// Save the Hugging Face spending rules.
+#[tauri::command]
+#[specta::specta]
+pub async fn hf_save_rules(
+    app: AppHandle,
+    default_flavor: String,
+    ask_above_usd: f64,
+    stop_at_usd: f64,
+) -> Result<(), String> {
+    let rules = rlab_core::project::settings::HfRules {
+        default_flavor,
+        ask_above_usd,
+        stop_at_usd,
+    };
+    blocking(move || hf::save_rules(rules)).await?;
+    notify(&app).await;
+    Ok(())
+}
+
+/// Cancel one of the account's Hugging Face jobs, then read the account again.
+#[tauri::command]
+#[specta::specta]
+pub async fn hf_cancel_job(
+    app: AppHandle,
+    namespace: String,
+    job_id: String,
+) -> Result<(), String> {
+    blocking(move || hf::cancel(&namespace, &job_id)).await?;
+    start(&app, vec![store::ReadJob::HuggingFace]);
+    Ok(())
 }

@@ -118,6 +118,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             git::git_sign_out,
             // compute: add this area's commands below this line.
             compute::compute_overview,
+            compute::hf_save_rules,
+            compute::hf_cancel_job,
             compute::running::compute_running,
             compute::compute_select,
             compute::compute_refresh,
