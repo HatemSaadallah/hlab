@@ -77,6 +77,8 @@ pub enum CardRole {
     Planning,
     /// A planner drafting a change to the approved workflow.
     Revising,
+    /// A substep a revision replaced or removed.
+    TakenOut,
     /// A task from before the workflow.
     PriorTask,
 }
@@ -212,12 +214,12 @@ fn backend_of(workspace: &Workspace, settings: &AgentSettings, card_id: &str) ->
 }
 
 fn others_of(workspace: &Workspace, project: &Project) -> Vec<BoardCard> {
-    let workflow_id = workspace.workflow.as_ref().map(|workflow| &workflow.id);
+    let workflow = workspace.workflow.as_ref();
     project
         .cards
         .iter()
         .filter_map(|card| {
-            let role = role_of(card, workflow_id)?;
+            let role = role_of(card, workflow)?;
             let state = workspace.agents.state(&card.meta.id);
             Some(BoardCard {
                 card_id: card.meta.id.clone(),
@@ -230,9 +232,10 @@ fn others_of(workspace: &Workspace, project: &Project) -> Vec<BoardCard> {
         .collect()
 }
 
-/// Planners still drafting, and cards with no parent that are not the workflow itself.
-/// A discarded plan stays in the history, not on the board.
-fn role_of(card: &Card, workflow_id: Option<&String>) -> Option<CardRole> {
+/// Planners still drafting, substeps a revision took out (so their history and runs stay
+/// in reach), and cards with no parent that are not the workflow itself. A discarded plan
+/// stays in the history, not on the board.
+fn role_of(card: &Card, workflow: Option<&WorkflowManifest>) -> Option<CardRole> {
     if is_planner(card) {
         let role = if rlab_core::project::plan::revision::is_revision_planner(card) {
             CardRole::Revising
@@ -241,6 +244,10 @@ fn role_of(card: &Card, workflow_id: Option<&String>) -> Option<CardRole> {
         };
         return (!is_discarded_plan(card)).then_some(role);
     }
+    if workflow.is_some_and(|workflow| workflow.retired_task(&card.meta.id).is_some()) {
+        return Some(CardRole::TakenOut);
+    }
+    let workflow_id = workflow.map(|workflow| &workflow.id);
     let prior = card.meta.parent.is_none() && workflow_id != Some(&card.meta.id);
     prior.then_some(CardRole::PriorTask)
 }
@@ -327,6 +334,31 @@ mod tests {
         assert_eq!(board.others[0].card_id, prior.meta.id);
         assert!(matches!(board.others[0].role, CardRole::PriorTask));
         assert_eq!(board.others[0].agent, AgentMarker::None);
+    }
+
+    #[test]
+    fn a_substep_a_revision_took_out_stays_on_the_board_as_taken_out() {
+        use rlab_core::project::plan::RetiredSubstep;
+        let dir = tempfile::tempdir().unwrap();
+        scaffold::init(dir.path(), None).unwrap();
+        let old = scaffold::new_card(dir.path(), Kind::Experiment, "Probe notes", None).unwrap();
+        let mut manifest = fixture::workflow(dir.path());
+        manifest.revision = 2;
+        manifest.retired.push(RetiredSubstep {
+            substep: "notes".to_string(),
+            title: "Probe notes".to_string(),
+            task: old.meta.id.clone(),
+            revision: 2,
+            verdict: rlab_core::types::Verdict::Replace,
+            reason: "A notebook replaces the notes".to_string(),
+            replaced_by: Vec::new(),
+        });
+        let path = rlab_core::project::layout::workflow_path(dir.path());
+        rlab_core::util::fs::write_json(&path, &manifest).unwrap();
+        let board = board_of(&open(dir.path()), &AgentSettings::default());
+        assert_eq!(board.others[0].card_id, old.meta.id);
+        assert!(matches!(board.others[0].role, CardRole::TakenOut));
+        assert_eq!(board.workflow.unwrap().revision, 2);
     }
 
     #[test]

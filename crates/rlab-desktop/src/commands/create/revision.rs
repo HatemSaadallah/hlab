@@ -229,8 +229,40 @@ mod tests {
         let planner = workspace.selection.card.clone().unwrap();
         let review = review_of(&workspace, &planner);
         assert!(review.is_revision && review.revision.is_none());
-        assert_eq!(review.planner.headline, "Drafting the change");
-        assert!(review.planner.detail.contains("as a diff of the workflow"));
+        // The stand-in agent may already have exited, so its state is not fixed here;
+        // the wording for each state is checked on its own below.
+        assert!(!review.planner.detail.contains("this plan"));
+    }
+
+    #[test]
+    fn a_revision_planner_speaks_of_the_change_not_a_plan() {
+        use super::super::planner::{PlannerState, PlannerStatus};
+        use super::super::revision_review::revision_planner_status;
+        let working = revision_planner_status(PlannerStatus {
+            state: PlannerState::Working,
+            headline: "Planning".to_string(),
+            detail: "The planner is reading your request and the project. Its proposed workflow appears here for you to review. Nothing runs until you approve it.".to_string(),
+        });
+        assert_eq!(working.headline, "Drafting the change");
+        assert!(
+            working
+                .detail
+                .ends_with("as a diff of the workflow. Nothing changes until you approve it.")
+        );
+        let stopped = revision_planner_status(PlannerStatus {
+            state: PlannerState::Stopped,
+            headline: "The planner stopped before proposing a plan".to_string(),
+            detail: "Start it again to have it draft the workflow, or discard this plan."
+                .to_string(),
+        });
+        assert_eq!(
+            stopped.headline,
+            "The planner stopped before proposing the change"
+        );
+        assert_eq!(
+            stopped.detail,
+            "Start it again to have it draft the change, or discard it."
+        );
     }
 
     #[test]

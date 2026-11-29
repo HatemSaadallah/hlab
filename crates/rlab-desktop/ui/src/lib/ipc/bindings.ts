@@ -550,6 +550,8 @@ export type CardRole =
 "planning" | 
 /**  A planner drafting a change to the approved workflow. */
 "revising" | 
+/**  A substep a revision replaced or removed. */
+"taken-out" | 
 /**  A task from before the workflow. */
 "prior-task";
 

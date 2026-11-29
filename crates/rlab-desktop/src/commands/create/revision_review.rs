@@ -156,7 +156,7 @@ pub fn snapshot(workspace: &Workspace, planner_id: &str) -> Option<Snapshot> {
 }
 
 /// The planner's words, for a planner that drafts a change rather than a new workflow.
-fn revision_planner_status(mut status: PlannerStatus) -> PlannerStatus {
+pub(super) fn revision_planner_status(mut status: PlannerStatus) -> PlannerStatus {
     status.headline = match status.headline.as_str() {
         "Planning" => "Drafting the change".to_string(),
         "The planner stopped before proposing a plan" => {

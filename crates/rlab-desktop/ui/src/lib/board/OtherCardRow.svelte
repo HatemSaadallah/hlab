@@ -19,7 +19,7 @@
   };
   const marker = $derived(markers[card.agent]);
   const planning = $derived(card.role === "planning" || card.role === "revising");
-  const roleLabel = $derived({ planning: "Planning", revising: "Changing the workflow", "prior-task": "Prior task" }[card.role]);
+  const roleLabel = $derived({ planning: "Planning", revising: "Changing the workflow", "taken-out": "Taken out by a revision", "prior-task": "Prior task" }[card.role]);
 </script>
 
 <button
