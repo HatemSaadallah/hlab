@@ -303,6 +303,11 @@ export const handlers: Record<string, Handler> = {
   },
   describe_chat_attachments: ({ paths }): ChatAttachment[] =>
     [...new Set(paths as string[])].map((path) => ({ path, name: path.split("/").pop() ?? path, image: /\.(png|jpe?g|gif|svg|webp)$/i.test(path) })),
+  paste_clipboard_image: (): ChatAttachment => ({
+    path: "/data/project/.rlab/state/pasted/pasted-1795900000000.png",
+    name: "pasted-1795900000000.png",
+    image: true,
+  }),
   jump_to_agent: ({ agent }) => {
     if (agent === LEAD) return "chat";
     shell.select_card?.({ cardId: agent });

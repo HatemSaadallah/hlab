@@ -55,7 +55,26 @@ test.describe("project chat", () => {
     await expect(page.getByText("The full run needs about")).toBeVisible();
   });
 
-  test("the model can be switched from the session settings", async ({ page }) => {
+  test("an image on the clipboard is attached when pasted, and text still pastes as text", async ({ page }) => {
+  await page.goto("/");
+  const box = page.getByRole("textbox", { name: "Message the lead" });
+  await box.click();
+  // A paste with no text: the image comes from the system clipboard.
+  await box.evaluate((element) => {
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByText("pasted-1795900000000.png")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/agents-pasted-image.png" });
+  await box.fill("");
+  await box.evaluate((element) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "plain words");
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByText("pasted-1795900000000.png")).toHaveCount(1);
+});
+
+test("the model can be switched from the session settings", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("combobox", { name: "Model" }).click();
     await page.getByRole("option", { name: "Sonnet" }).click();

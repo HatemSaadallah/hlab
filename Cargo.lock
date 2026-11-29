@@ -3486,6 +3486,7 @@ dependencies = [
 name = "rlab-desktop"
 version = "0.2.0"
 dependencies = [
+ "png",
  "rlab-app",
  "rlab-core",
  "serde",

@@ -3,11 +3,11 @@
   // Enter sends, Shift+Enter starts a new line.
   import { Paperclip, SendHorizontal } from "@lucide/svelte";
   import type { Snippet } from "svelte";
-  import type { ChatAttachment } from "$lib/ipc/bindings";
+  import { commands, type ChatAttachment } from "$lib/ipc/bindings";
   import Button from "$lib/ui/Button.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
   import { pickMore } from "./attachments";
-  import { isSubmitKey, type SubmitOutcome } from "./composer";
+  import { isSubmitKey, mayPasteImage, type SubmitOutcome } from "./composer";
 
   type Props = {
     placeholder: string;
@@ -54,6 +54,22 @@
     else error = picked.error;
   }
 
+  /** An image on the clipboard is attached (saved into the project) instead of pasted as text. */
+  async function onpaste(event: ClipboardEvent) {
+    const data = event.clipboardData;
+    const types = data ? [...data.items].map((item) => item.type) : [];
+    if (!mayPasteImage(types, data?.getData("text/plain") ?? "")) return;
+    event.preventDefault();
+    error = undefined;
+    const pasted = await commands.pasteClipboardImage();
+    if (pasted.status === "error") {
+      error = pasted.error;
+      return;
+    }
+    const image = pasted.data;
+    if (image && !attachments.some((file) => file.path === image.path)) attachments = [...attachments, image];
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if (!isSubmitKey(event)) return;
     event.preventDefault();
@@ -80,6 +96,7 @@
     bind:this={box}
     bind:value={text}
     {onkeydown}
+    {onpaste}
     {placeholder}
     aria-label={label}
     rows="1"
@@ -90,7 +107,7 @@
       type="button"
       class="grid size-7 place-items-center rounded-md text-muted hover:bg-surface-3 hover:text-text"
       aria-label="Attach files"
-      title="Attach files"
+      title="Attach files (or paste an image with Ctrl+V)"
       onclick={attach}
     >
       <Paperclip size={15} />

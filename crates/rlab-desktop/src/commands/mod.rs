@@ -74,6 +74,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             agents::retry_check,
             agents::skip_check,
             agents::describe_chat_attachments,
+            agents::paste::paste_clipboard_image,
             agents::jump_to_agent,
             // history: add this area's commands below this line.
             history::timeline,

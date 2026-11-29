@@ -12,6 +12,7 @@ mod feed;
 mod fixture;
 mod limit_banner;
 mod panel;
+pub mod paste;
 mod saved_chat;
 mod status_card;
 

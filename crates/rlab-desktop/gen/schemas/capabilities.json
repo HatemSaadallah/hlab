@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"What the main window may use.","local":true,"windows":["main"],"permissions":["core:default","opener:default","dialog:default","clipboard-manager:allow-write-text","notification:default"]}}
+{"default":{"identifier":"default","description":"What the main window may use.","local":true,"windows":["main"],"permissions":["core:default","opener:default","dialog:default","clipboard-manager:allow-write-text","clipboard-manager:allow-read-image","notification:default"]}}

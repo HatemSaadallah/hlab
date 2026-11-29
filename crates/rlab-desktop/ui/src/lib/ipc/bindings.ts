@@ -115,6 +115,11 @@ export const commands = {
 	/**  Files picked to send with a message, as chips: their name and whether each is an image. */
 	describeChatAttachments: (paths: string[], options?: InvokeOptions) => typedError<ChatAttachment[], string>(__TAURI_INVOKE("describe_chat_attachments", { paths }, options)),
 	/**
+	 *  Save the clipboard's image into the project and return it as an attachment; `None`
+	 *  when the clipboard holds no image (text, or nothing).
+	 */
+	pasteClipboardImage: (options?: InvokeOptions) => typedError<ChatAttachment | null, string>(__TAURI_INVOKE("paste_clipboard_image", undefined, options)),
+	/**
 	 *  Go to an agent from the activity list: the lead and planners talk in the project
 	 *  chat, every other agent in its card's feed.
 	 */

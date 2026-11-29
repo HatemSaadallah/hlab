@@ -8,6 +8,7 @@
     "opener:default",
     "dialog:default",
     "clipboard-manager:allow-write-text",
+    "clipboard-manager:allow-read-image",
     "notification:default"
   ]
 }

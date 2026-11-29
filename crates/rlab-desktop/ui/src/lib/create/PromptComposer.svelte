@@ -8,6 +8,7 @@
   import { ui } from "$lib/shell/ui.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Skeleton from "$lib/ui/Skeleton.svelte";
+  import { mayPasteImage } from "$lib/chat/composer";
   import AttachmentChips from "./AttachmentChips.svelte";
   import HowItWorks from "./HowItWorks.svelte";
   import Keys from "./Keys.svelte";
@@ -32,6 +33,25 @@
     textarea.focus();
   });
 
+  /** Add `paths` to what goes with the prompt, described as the planner will get them. */
+  async function addFiles(paths: string[]) {
+    const result = await commands.describeAttachments([...draft.attachments.map((known) => known.path), ...paths]);
+    if (result.status === "ok") draft.attachments = result.data;
+    else error = result.error;
+  }
+
+  /** An image on the clipboard is attached (saved into the project) instead of pasted as text. */
+  async function onpaste(event: ClipboardEvent) {
+    const data = event.clipboardData;
+    const types = data ? [...data.items].map((item) => item.type) : [];
+    if (!mayPasteImage(types, data?.getData("text/plain") ?? "")) return;
+    event.preventDefault();
+    error = undefined;
+    const pasted = await commands.pasteClipboardImage();
+    if (pasted.status === "error") error = pasted.error;
+    else if (pasted.data) await addFiles([pasted.data.path]);
+  }
+
   async function attach() {
     let picked: string[];
     try {
@@ -41,9 +61,7 @@
       return;
     }
     if (picked.length === 0) return;
-    const result = await commands.describeAttachments([...draft.attachments.map((known) => known.path), ...picked]);
-    if (result.status === "ok") draft.attachments = result.data;
-    else error = result.error;
+    await addFiles(picked);
   }
 
   function remove(path: string) {
@@ -111,6 +129,7 @@
         bind:this={textarea}
         bind:value={draft.text}
         {onkeydown}
+        {onpaste}
         rows="9"
         aria-label="What to research"
         placeholder="Describe the task, goals, constraints, and any important context"
