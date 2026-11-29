@@ -226,26 +226,8 @@ pub async fn accept_run_files(
     }
     let root = engine.read(|workspace| workspace.root.clone()).await?;
     tauri::async_runtime::spawn_blocking(move || {
-        let record = rlab_core::runs::record::list(&root, &card_id)
-            .map_err(|err| err.to_string())?
-            .into_iter()
-            .find(|record| record.run == run)
-            .ok_or_else(|| format!("{card_id} has no run {run}"))?;
-        let changed = match rlab_core::runs::fingerprint::verify(&root, &record) {
-            Ok(rlab_core::runs::fingerprint::Verdict::Changed(files)) => files.join(", "),
-            Ok(_) => return Err(format!("{run}'s files have not changed.")),
-            Err(err) => return Err(err.to_string()),
-        };
-        rlab_core::runs::fingerprint::reseal(&root, &record).map_err(|err| err.to_string())?;
-        rlab_core::project::decisions::by_researcher(
-            &root,
-            Some(&card_id),
-            &format!(
-                "Accepted run {run}'s changed files ({changed}): {}",
-                reason.trim()
-            ),
-        )
-        .map_err(|err| err.to_string())
+        rlab_core::runs::fingerprint::accept(&root, &card_id, &run, &reason)
+            .map_err(|err| err.to_string())
     })
     .await
     .map_err(|err| format!("Accepting the files stopped unexpectedly: {err}"))??;

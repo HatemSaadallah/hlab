@@ -7,6 +7,8 @@ export const ui = $state({
   tab: "playbook" as InspectorTab,
   boardOpen: true,
   chatOpen: true,
+  /** Raised to put the cursor in the chat's message box. */
+  focusChat: 0,
   settingsOpen: false,
   settingsTab: "agent" as SettingsTab,
   /** The new-project row or the plan-from-prompt page. */

@@ -18,8 +18,10 @@
     onsubmit: (text: string, attachments: string[]) => Promise<SubmitOutcome>;
     actions?: Snippet;
     label?: string;
+    /** Each change puts the cursor in the box (0 leaves it alone). */
+    focusOn?: number;
   };
-  let { placeholder, submitLabel = "Send", hint, allowEmpty = false, onsubmit, actions, label = "Message" }: Props = $props();
+  let { placeholder, submitLabel = "Send", hint, allowEmpty = false, onsubmit, actions, label = "Message", focusOn = 0 }: Props = $props();
 
   let text = $state("");
   let attachments = $state<ChatAttachment[]>([]);
@@ -28,6 +30,10 @@
   let box: HTMLTextAreaElement | undefined = $state();
 
   const empty = $derived(text.trim() === "" && attachments.length === 0);
+
+  $effect(() => {
+    if (focusOn > 0) box?.focus();
+  });
 
   /** Forget the draft, e.g. when the conversation changes. */
   export function clear() {

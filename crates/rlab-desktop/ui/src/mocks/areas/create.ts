@@ -49,7 +49,7 @@ const choices: ProjectChoices = {
 
 const planScenario = params.get("plan");
 const isRevision = planScenario?.startsWith("revision") ?? false;
-let plan: ProposedPlan | null = planScenario === "planning" || planScenario === "stopped" || isRevision ? null : proposedPlan();
+let plan: ProposedPlan | null = planScenario === "planning" || planScenario === "stopped" || planScenario === "waiting" || isRevision ? null : proposedPlan();
 let revision: ProposedRevision | null = null;
 if (planScenario === "revision") revision = proposedRevision();
 if (planScenario === "revision-problem") revision = { ...proposedRevision(), problem: "Give every substep of the approved workflow a verdict; missing: ablate." };

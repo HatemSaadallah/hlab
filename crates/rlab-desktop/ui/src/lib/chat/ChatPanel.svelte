@@ -160,7 +160,8 @@
           submitLabel={controls.sendLabel}
           allowEmpty={!controls.running}
           onsubmit={submit}
-          label="Message the lead"
+          label={view.target === "lead" ? "Message the lead" : "Message the planner"}
+          focusOn={ui.focusChat}
         >
           {#snippet actions()}
             {#if view.target === "lead"}<AgentModelChip role="lead" />{/if}

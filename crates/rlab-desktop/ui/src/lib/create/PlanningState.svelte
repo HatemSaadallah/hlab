@@ -11,6 +11,12 @@
   let { planner, restarting, ondiscard, onrestart, discardLabel = "Discard this plan" }: Props = $props();
 
   const working = $derived(planner.state === "working");
+
+  // Opens the chat if it is hidden, and puts the cursor in its message box either way.
+  function replyInChat() {
+    ui.chatOpen = true;
+    ui.focusChat += 1;
+  }
   const Icon = $derived(
     {
       working: Sparkles,
@@ -34,10 +40,10 @@
   {#if planner.state === "stopped"}
     <div class="mt-5 flex items-center gap-2">
       <Button size="sm" variant="primary" busy={restarting} onclick={onrestart}><Play size={13} />Start the planner again</Button>
-      <Button size="sm" variant="ghost" onclick={() => (ui.chatOpen = true)}>Open the chat</Button>
+      <Button size="sm" variant="ghost" onclick={replyInChat}>Reply in the chat</Button>
     </div>
   {:else if planner.state === "waiting-for-you"}
-    <Button class="mt-5" size="sm" variant="primary" onclick={() => (ui.chatOpen = true)}>Open the chat</Button>
+    <Button class="mt-5" size="sm" variant="primary" onclick={replyInChat}>Reply in the chat</Button>
   {/if}
   {#if working}
     <div class="mt-8 w-full max-w-lg space-y-2 opacity-60" aria-hidden="true">

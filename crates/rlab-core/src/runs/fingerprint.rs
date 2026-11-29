@@ -174,6 +174,52 @@ pub fn reseal(root: &Path, run: &RunRecord) -> Result<()> {
     seal(root, run)
 }
 
+/// The researcher accepts a run's files that changed after it ended: they are sealed
+/// again and the decision log says why. Returns the files that had changed.
+pub fn accept(root: &Path, card_id: &str, run: &str, reason: &str) -> Result<String> {
+    accept_with(root, card_id, run, reason, &personal_key()?)
+}
+
+/// [`accept`] with `key`.
+pub fn accept_with(
+    root: &Path,
+    card_id: &str,
+    run: &str,
+    reason: &str,
+    key: &[u8],
+) -> Result<String> {
+    if reason.trim().is_empty() {
+        return Err(Error::Config(
+            "say why these files can be trusted".to_string(),
+        ));
+    }
+    let record = crate::runs::record::list(root, card_id)?
+        .into_iter()
+        .find(|record| record.run == run)
+        .ok_or_else(|| Error::Config(format!("{card_id} has no run {run}")))?;
+    let changed = match verify_with(root, &record, key)? {
+        Verdict::Changed(files) => files.join(", "),
+        Verdict::Intact => return Err(Error::Config(format!("{run}'s files have not changed"))),
+        Verdict::Missing => {
+            return Err(Error::Config(format!(
+                "{run} is not sealed yet, so there is nothing to accept"
+            )));
+        }
+    };
+    let path = record.dir(root).join(FINGERPRINT);
+    std::fs::remove_file(&path).map_err(Error::io(&path))?;
+    seal_with(root, &record, key)?;
+    crate::project::decisions::by_researcher(
+        root,
+        Some(card_id),
+        &format!(
+            "Accepted run {run}'s changed files ({changed}): {}",
+            reason.trim()
+        ),
+    )?;
+    Ok(changed)
+}
+
 pub fn verify(root: &Path, run: &RunRecord) -> Result<Verdict> {
     verify_with(root, run, &personal_key()?)
 }
@@ -285,5 +331,24 @@ mod tests {
             hmac(b"Jefe", b"what do ya want for nothing?"),
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
         );
+    }
+
+    #[test]
+    fn accepting_changed_files_seals_them_again_and_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let run = finished(root);
+        std::fs::create_dir_all(root.join("research")).unwrap();
+        let key = b"test key";
+        seal_with(root, &run, key).unwrap();
+        std::fs::write(run.dir(root).join("metrics.jsonl"), "{\"loss\": 0.1}\n").unwrap();
+        let changed =
+            accept_with(root, &run.card, &run.run, "recovered from the job", key).unwrap();
+        assert_eq!(changed, "metrics.jsonl");
+        assert_eq!(verify_with(root, &run, key).unwrap(), Verdict::Intact);
+        let log = std::fs::read_to_string(root.join("research/decision-log.md")).unwrap();
+        assert!(log.contains("recovered from the job"), "{log}");
+        let again = accept_with(root, &run.card, &run.run, "again", key).unwrap_err();
+        assert!(again.to_string().contains("have not changed"));
     }
 }

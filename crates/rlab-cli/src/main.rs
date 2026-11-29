@@ -32,6 +32,16 @@ enum Command {
         #[arg(long, default_value = ".")]
         project: PathBuf,
     },
+    /// Accept a run's files that changed after it ended (the researcher only).
+    AcceptRun {
+        card: String,
+        run: String,
+        /// Why these files can be trusted.
+        #[arg(long)]
+        reason: String,
+        #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
+        project: PathBuf,
+    },
     /// Have the checker review a card's plan before its full run (a few minutes).
     ReviewPlan {
         card: String,
@@ -441,6 +451,12 @@ fn main() -> ExitCode {
                     project,
                 },
         } => actions::report(review::second_opinion(&project, &card, analyst.as_deref())),
+        Command::AcceptRun {
+            card,
+            run,
+            reason,
+            project,
+        } => actions::report(review::accept_run(&project, &card, &run, &reason)),
         Command::ReviewPlan { card, project } => {
             actions::report(review::review_plan(&project, &card))
         }

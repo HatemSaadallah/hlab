@@ -70,6 +70,11 @@ pub(super) fn codex_args(config: &SessionConfig) -> Vec<String> {
         format!(
             "mcp_servers.rlab.env={{RLAB_PROJECT={project}, RLAB_CARD={card}, RLAB_HOST={host}}}"
         ),
+        // Assay's own tools are how the agent reports back (complete_step, a workflow
+        // revision); Assay refuses what it should not allow. Without this, newer Codex asks
+        // to approve each call, and the studio's answer turned it into "user rejected".
+        "-c".to_string(),
+        "mcp_servers.rlab.default_tools_approval_mode=\"approve\"".to_string(),
     ]
 }
 
@@ -239,6 +244,7 @@ mod tests {
         assert_eq!(args[0], "app-server");
         let joined = args.join(" ");
         assert!(joined.contains("mcp_servers.rlab.command=\"/usr/local/bin/rlab\""));
+        assert!(joined.contains("mcp_servers.rlab.default_tools_approval_mode=\"approve\""));
         assert!(joined.contains("RLAB_HOST=\"codex\""));
         assert!(joined.contains("RLAB_CARD=\"e0001\""));
         assert!(joined.contains("RLAB_PROJECT=\"/proj/my study\""));

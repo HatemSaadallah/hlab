@@ -341,6 +341,13 @@ test.describe("plan review", () => {
     await snap(page, "plan-planning");
   });
 
+  test("a planner waiting for the researcher puts the cursor in the chat, even when it is already open", async ({ page }) => {
+    await page.goto(`${REVIEW}?plan=waiting`);
+    await expect(page.getByRole("heading", { name: "The planner is waiting for you" })).toBeVisible();
+    await page.getByRole("button", { name: "Reply in the chat" }).click();
+    await expect(page.getByRole("textbox", { name: /^Message the/ })).toBeFocused();
+  });
+
   test("a planner that stopped before proposing says so and starts again", async ({ page }) => {
     await page.goto(`${REVIEW}?plan=stopped`);
     await expect(page.getByRole("heading", { name: "The planner stopped before proposing a plan" })).toBeVisible();

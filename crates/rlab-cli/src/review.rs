@@ -111,6 +111,17 @@ pub fn withdraw(root: &Path, card: &str, claim: &str) -> Outcome {
     Ok(format!("{card}/{claim} is no longer signed off."))
 }
 
+/// Accept a run's changed files, so its results back claims again.
+pub fn accept_run(root: &Path, card: &str, run: &str, reason: &str) -> Outcome {
+    if std::env::var_os("RLAB_CARD").is_some() {
+        return Err("only the researcher accepts a run's changed files, not an agent".to_string());
+    }
+    let changed = rlab_core::runs::fingerprint::accept(root, card, run, reason).map_err(text)?;
+    Ok(format!(
+        "Accepted {run}'s changed files ({changed}); its results back claims again."
+    ))
+}
+
 pub fn second_opinion(root: &Path, card: &str, analyst: Option<&str>) -> Outcome {
     let opinion =
         second_analyst::analyse(root, card, analyst, &SkillHomes::from_env()).map_err(text)?;
