@@ -163,6 +163,10 @@ The script builds the Svelte UI and Rust binaries in release mode and installs `
 `rlab-desktop` into `~/.local/bin`, the desktop entry into `~/.local/share/applications`,
 and the icon into `~/.local/share/icons/hicolor`. rlab then appears in your application menu.
 
+Without building: download `rlab-<version>-linux-x86_64.tar.gz` from the **Releases**
+page, unpack it and run its `./install.sh` (same places, no sudo; `--uninstall` removes
+it). Both kinds of install in `~/.local` update themselves (see Updates below).
+
 **Build dependencies** (Debian and Ubuntu package names, plus Node.js 20+):
 
 ```sh
@@ -211,34 +215,72 @@ sudo pacman -U ./rlab-<version>-1-x86_64.pkg.tar.zst
 
 To remove it: `sudo pacman -R rlab`.
 
+## Install the Linux AppImage
+
+Download `rlab-<version>-linux-x86_64.AppImage` from the repository's **Releases** page,
+make it executable (`chmod +x rlab-*.AppImage`) and run it. It needs WebKitGTK 4.1 like
+the packages above. Keep it where you can write to it (your home folder): rlab replaces
+the file itself when it updates.
+
 ## Install on macOS and Windows
 
 Download the latest build from the repository's **Releases** page:
 
-- **macOS** (Apple silicon): open `rlab-<version>-macos-arm64.dmg` and drag rlab into
-  Applications. The app is not signed yet, so the first time, right-click it and choose
-  **Open**, or run `xattr -dr com.apple.quarantine /Applications/rlab.app`.
+- **macOS** (Apple silicon): open `rlab-<version>-macos-aarch64.dmg` and drag rlab into
+  Applications. The app is not signed by Apple yet, so the first time, right-click it and
+  choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/rlab.app`.
 - **Windows**: run `rlab-<version>-windows-x86_64-setup.exe` (installs for your user and
   puts the `rlab` CLI on your PATH), or unpack the portable `.zip`. Agents run project
   scripts with `bash`, so install [Git for Windows](https://git-scm.com/download/win).
+  If you installed 0.3.0 or earlier with the old setup program, uninstall it first
+  (Settings → Apps → rlab): the new one installs elsewhere and updates itself.
+
+## Updates
+
+rlab looks for a new version at startup and every 6 hours. When there is one, the top bar
+shows **Update to X.Y.Z**; click it for the release notes. Settings → Updates has two
+switches, **Check for updates** and **Install updates automatically** (both on), and
+**Check now**. Every download is checked against rlab's release key before it is
+installed, and installs never happen while an agent is working: rlab waits until they
+finish, or installs when you quit. What happens depends on how rlab was installed:
+
+| Installed as | Update |
+| --- | --- |
+| macOS app (`.dmg`) | Replaced in the background; restart rlab to use it. |
+| Windows setup program | Installs and reopens rlab when no agent is working. |
+| AppImage | The file is replaced; restart rlab to use it. |
+| `install.sh` or `scripts/install-linux.sh` (`~/.local`) | rlab runs the new release's `install.sh` for you, no sudo; restart to use it. |
+| `.deb`, `.rpm`, Arch package | Downloaded in the background. **Install** opens the system password prompt (pkexec); without it, rlab shows the `sudo apt/dnf/pacman` command and the downloaded file. |
+| Windows `.zip`, or a build run from its folder | rlab says a new version exists and links to the download page. |
 
 ## Releases
 
-`.github/workflows/release.yml` builds Linux (`.tar.gz`), Debian and Ubuntu (`.deb`),
-Fedora (`.rpm`), Arch Linux (`.pkg.tar.zst`), macOS (`.dmg`) and Windows (installer and
-`.zip`). Each Linux package is installed and started on its own distribution (a Debian,
-Fedora and Arch container) before anything is published. The workflow publishes them as a
-GitHub Release when a version tag is pushed:
+`.github/workflows/release.yml` builds Linux (`.tar.gz` and AppImage), Debian and Ubuntu
+(`.deb`), Fedora (`.rpm`), Arch Linux (`.pkg.tar.zst`), macOS (`.dmg`, built by Tauri's
+bundler) and Windows (Tauri's NSIS setup program and a `.zip`). Each Linux package is
+installed and started on its own distribution (a Debian, Fedora and Arch container) before
+anything is published. The workflow publishes them as a GitHub Release when a version tag
+is pushed:
 
 ```sh
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
+Before tagging, set the version in `crates/rlab-desktop/Cargo.toml` and
+`crates/rlab-desktop/tauri.conf.json` (the workflow refuses a tag that differs) and write a
+`## <version>` section in `CHANGELOG.md`: it becomes the release text and the notes rlab
+shows with the update (the workflow refuses a release without it). The release also
+carries `latest.json`, the update manifest rlab checks, and a `.sig` signature for every
+file rlab can update from. They are signed with the minisign key in the
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; its public half
+is in `tauri.conf.json`.
+
 Running the workflow by hand from the Actions tab builds the same files as downloadable
 artifacts without making a release. Locally, `scripts/package-linux.sh`,
 `scripts/package-deb.sh` (needs `dpkg-dev`), `scripts/package-rpm.sh` (needs `rpmbuild`),
-`scripts/package-arch.sh` (on Arch, from the tarball), `scripts/package-macos.sh` and
-`scripts/package-windows.ps1` produce the same packages in `dist/`.
+`scripts/package-arch.sh` (on Arch, from the tarball), `scripts/package-appimage.sh`,
+`scripts/package-macos.sh` and `scripts/package-windows.ps1` produce the same packages in
+`dist/`; the last three need the signing key in those two environment variables.
 
 ## Build from source
 
