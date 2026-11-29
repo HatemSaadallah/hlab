@@ -34,7 +34,7 @@ impl From<SubstepStatus> for SubstepState {
             SubstepStatus::Working => SubstepState::Working,
             SubstepStatus::NeedsYou => SubstepState::NeedsYou,
             SubstepStatus::Paused => SubstepState::Paused,
-            SubstepStatus::RunGoing => SubstepState::Working,
+            SubstepStatus::RunGoing | SubstepStatus::PlanReview => SubstepState::Working,
             SubstepStatus::Checking => SubstepState::Checking,
             SubstepStatus::Done => SubstepState::Done,
             SubstepStatus::OutOfDate => SubstepState::OutOfDate,
@@ -64,6 +64,7 @@ pub fn group_of(status: SubstepStatus) -> StatusGroup {
         }
         SubstepStatus::Working
         | SubstepStatus::RunGoing
+        | SubstepStatus::PlanReview
         | SubstepStatus::Checking
         | SubstepStatus::Queued => StatusGroup::Active,
         SubstepStatus::Ready | SubstepStatus::Waiting | SubstepStatus::OutOfDate => {

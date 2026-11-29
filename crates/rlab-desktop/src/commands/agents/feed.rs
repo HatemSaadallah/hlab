@@ -157,7 +157,10 @@ pub fn substep_feed(workspace: &Workspace, task: &str, all: bool) -> Result<Feed
         status: substep_card(&substep_status),
         // Waking an agent that waits on its runs only makes it look and go idle again.
         can_continue: state == AgentState::Idle
-            && !matches!(substep_status, SubstepStatus::WaitingForRuns(_)),
+            && !matches!(
+                substep_status,
+                SubstepStatus::WaitingForRuns(_) | SubstepStatus::WaitingForPlanReview
+            ),
         can_interrupt: running && live.is_some_and(|live| live.busy_since.is_some()),
         toggle: workspace.substep_toggle(task).map(ToggleView::from),
         can_reopen: workspace.can_reopen(task),

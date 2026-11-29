@@ -20,6 +20,7 @@ export const statusTone: Record<StatusKind, Tone> = {
   abandoned: "neutral",
   paused: "neutral",
   "waiting-for-runs": "agent",
+  "waiting-for-plan-review": "info",
   "stopped-early": "warning",
   "queued-long": "warning",
   quiet: "warning",

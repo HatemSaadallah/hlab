@@ -27,6 +27,8 @@ pub enum SubstepStatus {
     Paused,
     /// Its agent ended its turn and waits for these runs.
     WaitingForRuns(Vec<String>),
+    /// Its agent ended its turn while the checker reviews its plan before a full run.
+    WaitingForPlanReview,
     /// Its agent ended its turn without finishing, even after Assay asked it to carry on.
     StoppedEarly,
     /// Queued for a session slot for a long time.
@@ -53,6 +55,8 @@ pub struct SubstepFacts<'a> {
     pub check_running: bool,
     pub worked_on: bool,
     pub runs: Vec<String>,
+    /// Its plan is being reviewed now.
+    pub plan_review: bool,
     pub nudges: u32,
     /// How long it has waited for a session slot, while queued.
     pub queued_for: Option<std::time::Duration>,
@@ -69,6 +73,9 @@ pub fn substep_status(facts: SubstepFacts) -> SubstepStatus {
     if facts.state == AgentState::Idle && at_work(facts.card) {
         if !facts.runs.is_empty() {
             return SubstepStatus::WaitingForRuns(facts.runs);
+        }
+        if facts.plan_review {
+            return SubstepStatus::WaitingForPlanReview;
         }
         if facts.nudges >= MAX_NUDGES {
             return SubstepStatus::StoppedEarly;
@@ -132,6 +139,15 @@ impl Workspace {
             .collect()
     }
 
+    /// Cards whose plan the checker is reviewing, as the run monitor last saw.
+    pub fn cards_with_plan_reviews(&self) -> std::collections::HashSet<String> {
+        self.monitor
+            .iter()
+            .flat_map(|monitor| &monitor.reviewing)
+            .cloned()
+            .collect()
+    }
+
     pub fn substep_status(&self, task: &str) -> SubstepStatus {
         let state = self.agents.state(task);
         let Some(card) = self.card_of(task) else {
@@ -151,6 +167,10 @@ impl Workspace {
             check_running: self.checks.is_running(task),
             worked_on: self.worked_on.contains(task),
             runs,
+            plan_review: self
+                .monitor
+                .as_ref()
+                .is_some_and(|monitor| monitor.reviewing.iter().any(|card| card == task)),
             nudges: self.agents.live.get(task).map_or(0, |live| live.nudges),
             queued_for: self.agents.queued_for(task),
             quiet_for: self.agents.quiet_for(task),

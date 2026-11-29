@@ -19,7 +19,12 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 4] = [Preset::Graphite, Preset::Nord, Preset::Light, Preset::Contrast];
+    pub const ALL: [Preset; 4] = [
+        Preset::Graphite,
+        Preset::Nord,
+        Preset::Light,
+        Preset::Contrast,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -66,7 +71,12 @@ pub struct Bounds {
 }
 
 impl Setting {
-    pub const ALL: [Setting; 4] = [Setting::Font, Setting::Zoom, Setting::Density, Setting::Radius];
+    pub const ALL: [Setting; 4] = [
+        Setting::Font,
+        Setting::Zoom,
+        Setting::Density,
+        Setting::Radius,
+    ];
 
     pub fn bounds(self) -> Bounds {
         let (min, max, step, default) = match self {

@@ -150,11 +150,18 @@ fn each_substep_says_when_it_should_be_done() {
     let result = eta(dir.path(), &manifest, &pairs, 2);
     let start = result.finish_unix - 40 * 60;
     let finish = |id: &str| {
-        let row = result.substeps.iter().find(|row| row.substep == id).unwrap();
+        let row = result
+            .substeps
+            .iter()
+            .find(|row| row.substep == id)
+            .unwrap();
         row.finish_unix.map(|unix| (unix - start) / 60)
     };
     // c has 10 minutes of work but waits 30 for a first.
-    assert_eq!((finish("a"), finish("b"), finish("c")), (Some(30), Some(20), Some(40)));
+    assert_eq!(
+        (finish("a"), finish("b"), finish("c")),
+        (Some(30), Some(20), Some(40))
+    );
     // Nothing is known about d, so neither is when it finishes.
     assert_eq!(finish("d"), None);
 }

@@ -27,6 +27,8 @@ pub enum StatusKind {
     Abandoned,
     Paused,
     WaitingForRuns,
+    /// The checker is reviewing its plan before a full run.
+    WaitingForPlanReview,
     StoppedEarly,
     /// Waiting long for a session slot.
     QueuedLong,
@@ -66,6 +68,7 @@ fn card(kind: StatusKind, headline: impl Into<String>, hint: impl Into<String>) 
             | StatusKind::Queued
             | StatusKind::BeingChecked
             | StatusKind::WaitingForRuns
+            | StatusKind::WaitingForPlanReview
     );
     StatusCard {
         kind,
@@ -185,6 +188,11 @@ pub fn substep_card(status: &SubstepStatus) -> StatusCard {
             waiting_for_runs(runs),
             "Assay tells its agent when the run ends, and it carries on.",
         ),
+        SubstepStatus::WaitingForPlanReview => card(
+            StatusKind::WaitingForPlanReview,
+            "Waiting for its plan review",
+            "The checker is reviewing the plan before the full run starts, so problems are caught before compute is spent. Assay tells its agent the result, and it carries on.",
+        ),
         SubstepStatus::QueuedLong { minutes } => card(
             StatusKind::QueuedLong,
             format!("Waiting {minutes} min for a session slot"),
@@ -246,6 +254,14 @@ mod tests {
             "r6".into(),
         ]));
         assert_eq!(many.headline, "Waiting for runs r4, r5 and r6 to finish");
+    }
+
+    #[test]
+    fn a_plan_review_in_progress_is_a_wait_not_a_stop() {
+        let waiting = substep_card(&SubstepStatus::WaitingForPlanReview);
+        assert_eq!(waiting.kind, StatusKind::WaitingForPlanReview);
+        assert_eq!(waiting.headline, "Waiting for its plan review");
+        assert!(waiting.busy);
     }
 
     #[test]

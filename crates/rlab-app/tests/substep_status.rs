@@ -29,6 +29,7 @@ fn facts(card: &Card, state: AgentState) -> SubstepFacts<'_> {
         check_running: false,
         worked_on: false,
         runs: Vec::new(),
+        plan_review: false,
         nudges: 0,
         queued_for: None,
         quiet_for: None,
@@ -84,6 +85,16 @@ fn an_idle_agent_at_work_waits_for_its_runs_before_anything_else() {
         substep_status(waiting),
         SubstepStatus::WaitingForRuns(vec!["r4".to_string()])
     );
+}
+
+#[test]
+fn an_idle_agent_whose_plan_is_being_reviewed_waits_for_it_not_for_the_researcher() {
+    let card = card("implement", "");
+    let mut waiting = facts(&card, AgentState::Idle);
+    waiting.running = true;
+    waiting.plan_review = true;
+    waiting.nudges = MAX_NUDGES;
+    assert_eq!(substep_status(waiting), SubstepStatus::WaitingForPlanReview);
 }
 
 #[test]

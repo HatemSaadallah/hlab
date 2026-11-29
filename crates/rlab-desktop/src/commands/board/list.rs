@@ -140,6 +140,7 @@ fn workflow_of(
             project,
             &workspace.agents,
             &workspace.cards_with_runs_going(),
+            &workspace.cards_with_plan_reviews(),
         ),
         settings,
         etas: super::eta::step_etas(workspace),

@@ -481,6 +481,7 @@ fn a_working_agent_on_a_blocked_card_shows_as_working() {
         workspace.project.as_ref().unwrap(),
         &workspace.agents,
         &std::collections::HashSet::new(),
+        &std::collections::HashSet::new(),
     );
     assert_eq!(statuses["a"], rlab_app::graph::SubstepStatus::Working);
 }

@@ -166,6 +166,7 @@ pub fn playbook_of(workspace: &Workspace) -> PlaybookParts {
         project,
         &workspace.agents,
         &workspace.cards_with_runs_going(),
+        &workspace.cards_with_plan_reviews(),
     );
     let etas = super::eta::step_etas(workspace);
     let parts = WorkflowParts {

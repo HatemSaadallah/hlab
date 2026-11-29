@@ -92,6 +92,94 @@ pub fn plan_dir(root: &Path, card_id: &str) -> PathBuf {
     checks_dir(root, card_id).join("plan")
 }
 
+/// Marks a review in progress, so Assay shows the substep waiting for it and tells its
+/// agent when it ends.
+const RUNNING: &str = "running.lock";
+
+/// A plan review in progress.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Running {
+    pub pid: u32,
+    pub started_ms: u64,
+}
+
+/// Record that process `pid` is reviewing the card's plan.
+pub fn mark_running(root: &Path, card_id: &str, pid: u32) -> Result<()> {
+    let marker = Running {
+        pid,
+        started_ms: record::now_ms(),
+    };
+    let text = serde_json::to_string(&marker).map_err(|source| Error::Trace { line: 0, source })?;
+    crate::util::fs::write_atomic(&plan_dir(root, card_id).join(RUNNING), text)
+}
+
+/// The card's review in progress, if its process is still alive.
+pub fn running(root: &Path, card_id: &str) -> Option<Running> {
+    let text = std::fs::read_to_string(plan_dir(root, card_id).join(RUNNING)).ok()?;
+    let marker: Running = serde_json::from_str(&text).ok()?;
+    alive(marker.pid).then_some(marker)
+}
+
+/// Cards whose plan is being reviewed now.
+pub fn cards_reviewing(root: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(crate::project::layout::checks_dir(root)) else {
+        return Vec::new();
+    };
+    let mut cards: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
+        .filter(|card| running(root, card).is_some())
+        .collect();
+    cards.sort();
+    cards
+}
+
+#[cfg(target_os = "linux")]
+fn alive(pid: u32) -> bool {
+    Path::new("/proc").join(pid.to_string()).exists()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn alive(_pid: u32) -> bool {
+    true
+}
+
+/// Removes the in-progress marker when the review ends, however it ends.
+struct MarkerGuard(PathBuf);
+
+impl Drop for MarkerGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// What a full run of the card still needs before it may start.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Need {
+    /// No review of the current plan yet.
+    Review,
+    /// One is in progress.
+    InProgress(Running),
+    /// The latest review of the current plan failed.
+    Fix(PlanReview),
+}
+
+/// `None` when a full run may start.
+pub fn need(root: &Path, card_id: &str) -> Result<Option<Need>> {
+    let checks = ProjectChecks::load(root)?;
+    if !checks.check.enabled || !checks.check.plan_review {
+        return Ok(None);
+    }
+    let current = runner::config_hash(root, card_id);
+    let review = latest(root, card_id)?.filter(|review| review.config_hash == current);
+    Ok(match (review, running(root, card_id)) {
+        (Some(review), _) if review.outcome != PlanOutcome::Failed => None,
+        (_, Some(running)) => Some(Need::InProgress(running)),
+        (Some(review), None) => Some(Need::Fix(review)),
+        (None, None) => Some(Need::Review),
+    })
+}
+
 /// Review the card's plan with every configured checker and keep the result.
 pub fn review(root: &Path, card_id: &str, homes: &crate::skills::SkillHomes) -> Result<PlanReview> {
     let project = Project::load(root)?;
@@ -101,6 +189,8 @@ pub fn review(root: &Path, card_id: &str, homes: &crate::skills::SkillHomes) -> 
     let checks = ProjectChecks::load(root)?;
     let dir = plan_dir(root, card_id);
     let number = next_number(&dir)?;
+    mark_running(root, card_id, std::process::id())?;
+    let _marker = MarkerGuard(dir.join(RUNNING));
     let prompt = plan_prompt(root, card_id, &card.meta.title, &checks);
     let work_dir = crate::project::layout::check_work_dir(root)
         .join(card_id)
@@ -172,27 +262,25 @@ pub fn latest(root: &Path, card_id: &str) -> Result<Option<PlanReview>> {
 
 /// Refuse a full run whose current plan was not reviewed, or failed its review.
 pub fn gate(root: &Path, card_id: &str) -> Result<()> {
-    let checks = ProjectChecks::load(root)?;
-    if !checks.check.enabled || !checks.check.plan_review {
-        return Ok(());
-    }
-    let current = runner::config_hash(root, card_id);
-    let review = latest(root, card_id)?.filter(|review| review.config_hash == current);
-    refusal(card_id, review.as_ref()).map_or(Ok(()), |reason| Err(Error::Config(reason)))
+    need(root, card_id)?.map_or(Ok(()), |need| Err(Error::Config(refusal(card_id, &need))))
 }
 
-/// Why a full run may not start yet, if it may not.
-fn refusal(card_id: &str, review: Option<&PlanReview>) -> Option<String> {
-    let Some(review) = review else {
-        return Some(format!(
-            "A full run needs a review of its plan first, so problems are caught before compute \
-is spent. Run `rlab review-plan {card_id}` (it takes a few minutes; allow up to 15), fix \
-what it finds, then start the run again. Smoke runs do not need it."
-        ));
+/// Why a full run may not start yet.
+pub fn refusal(card_id: &str, need: &Need) -> String {
+    let review = match need {
+        Need::Review => {
+            return "A full run needs a review of its plan first, so problems are caught \
+before compute is spent. Smoke runs do not need it."
+                .to_string();
+        }
+        Need::InProgress(_) => {
+            return "The checker is reviewing this plan now (a few minutes). End your turn: \
+Assay tells you the result, then start the full run again. Do not wait in a loop or run \
+the review yourself."
+                .to_string();
+        }
+        Need::Fix(review) => review,
     };
-    if review.outcome != PlanOutcome::Failed {
-        return None;
-    }
     let findings: Vec<String> = review
         .blocking()
         .iter()
@@ -203,14 +291,14 @@ what it finds, then start the run again. Smoke runs do not need it."
             )
         })
         .collect();
-    Some(format!(
+    format!(
         "{} (.rlab/checks/{card_id}/plan/{:03}.md):\n{}\nChange the plan (config.yaml, \
-run.sh or the code) and run `rlab review-plan {card_id}` again. If you disagree with a \
-finding, ask the researcher with ask_user.",
+run.sh or the code), then start the full run again: Assay reviews the changed plan first. \
+If you disagree with a finding, ask the researcher with ask_user.",
         review.summary(),
         review.number,
         findings.join("\n")
-    ))
+    )
 }
 
 fn plan_prompt(root: &Path, card_id: &str, title: &str, checks: &ProjectChecks) -> String {
@@ -288,25 +376,59 @@ mod tests {
     }
 
     #[test]
-    fn a_full_run_without_a_review_is_refused_with_the_command_to_run() {
-        let reason = refusal("r0013-ablate", None).unwrap();
-        assert!(reason.contains("rlab review-plan r0013-ablate"));
+    fn a_review_in_progress_tells_the_agent_to_end_its_turn() {
+        let running = Running {
+            pid: 1,
+            started_ms: 0,
+        };
+        let reason = refusal("r0013-ablate", &Need::InProgress(running));
+        assert!(reason.contains("End your turn"), "{reason}");
     }
 
     #[test]
     fn a_failed_review_is_refused_with_its_blocking_findings() {
         let failed = review(PlanOutcome::Failed, vec![result(false, Severity::Major)]);
-        let reason = refusal("r0013-ablate", Some(&failed)).unwrap();
+        let reason = refusal("r0013-ablate", &Need::Fix(failed));
         assert!(reason.contains("A100 is slower"));
         assert!(reason.contains("plan/002.md"));
     }
 
     #[test]
     fn a_passed_or_unavailable_review_lets_the_run_start() {
-        let passed = review(PlanOutcome::Passed, vec![result(true, Severity::Minor)]);
-        assert_eq!(refusal("r0013-ablate", Some(&passed)), None);
-        let unavailable = review(PlanOutcome::Unavailable, Vec::new());
-        assert_eq!(refusal("r0013-ablate", Some(&unavailable)), None);
+        let dir = project_with_plan_review();
+        let root = dir.path();
+        for (number, outcome) in [(1, PlanOutcome::Passed), (2, PlanOutcome::Unavailable)] {
+            let mut done = review(outcome, Vec::new());
+            done.number = number;
+            done.card = "r0001-x".to_string();
+            done.config_hash = runner::config_hash(root, "r0001-x");
+            save(root, &done).unwrap();
+            assert_eq!(need(root, "r0001-x").unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn a_review_in_progress_is_seen_until_its_process_ends() {
+        let dir = project_with_plan_review();
+        let root = dir.path();
+        mark_running(root, "r0001-x", std::process::id()).unwrap();
+        assert!(matches!(
+            need(root, "r0001-x").unwrap(),
+            Some(Need::InProgress(_))
+        ));
+        assert_eq!(cards_reviewing(root), ["r0001-x"]);
+        // A process that no longer exists left the marker behind: it does not count.
+        mark_running(root, "r0001-x", u32::MAX).unwrap();
+        assert_eq!(need(root, "r0001-x").unwrap(), Some(Need::Review));
+        assert!(cards_reviewing(root).is_empty());
+    }
+
+    fn project_with_plan_review() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let config = crate::project::layout::config_path(dir.path());
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(&config, "[check]\nplan_review = true\n").unwrap();
+        dir
     }
 
     #[test]
@@ -326,7 +448,10 @@ mod tests {
         std::fs::create_dir_all(config.parent().unwrap()).unwrap();
         std::fs::write(&config, "[check]\nplan_review = true\n").unwrap();
         let refused = gate(root, "r0001-x").unwrap_err().to_string();
-        assert!(refused.contains("rlab review-plan r0001-x"));
+        assert!(
+            refused.contains("needs a review of its plan first"),
+            "{refused}"
+        );
     }
 
     #[test]

@@ -34,6 +34,9 @@ pub fn run(root: &Path, card: &str, target: &str, smoke: bool, hf: HfChoice) -> 
     } else if hf.flavor.is_some() || hf.max_hours.is_some() || hf.approved {
         return Err("--flavor, --max-hours and --approved are for `--target hf` only".to_string());
     }
+    if kind == RunKind::Full {
+        crate::review::before_full_run(root, card)?;
+    }
     let run = runner::start_on(root, card, target, chosen, kind).map_err(text)?;
     if run.waiting_to_submit(root) {
         return Ok(format!(

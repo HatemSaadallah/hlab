@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use rlab_core::project::decisions::Author;
 
+use rlab_core::checker::plan_review::{PlanOutcome, PlanReview};
 use rlab_core::project::Project;
 use rlab_core::project::card::Card;
 
@@ -368,15 +369,66 @@ impl Agents {
 
     /// Tell a card's agent that one of its runs ended.
     pub fn run_finished(&mut self, card_id: &str, run: &str, code: i32) {
+        let finished = format!("Run {run} finished with exit code {code}.");
+        let message = format!(
+            "{finished} Read its log (`rlab logs {card_id} {run}`) and metrics \
+             (`rlab metrics summary {card_id} {run}`), then continue with the current step."
+        );
+        self.wake_after(card_id, &finished, message, code != 0);
+    }
+
+    /// Tell a card's agent that its plan review ended, and what to do next.
+    pub fn plan_review_finished(&mut self, card_id: &str, review: &PlanReview) {
+        let (finished, next) = match review.outcome {
+            PlanOutcome::Passed => (
+                format!("{}.", review.summary()),
+                "Start the full run now with the same `rlab run` command.".to_string(),
+            ),
+            PlanOutcome::Unavailable => (
+                format!("{}: no checker could answer.", review.summary()),
+                "The full run may start without it: start it now with the same `rlab run` \
+                 command."
+                    .to_string(),
+            ),
+            PlanOutcome::Failed => {
+                let findings: Vec<String> = review
+                    .blocking()
+                    .iter()
+                    .map(|finding| {
+                        format!(
+                            "- {:?} {}: {}",
+                            finding.severity, finding.file, finding.message
+                        )
+                    })
+                    .collect();
+                (
+                    format!("{}.", review.summary()),
+                    format!(
+                        "Its findings:\n{}\nChange the plan to fix them, then start the full \
+                         run again: Assay reviews the changed plan first. If you disagree with a \
+                         finding, ask the researcher with ask_user.",
+                        findings.join("\n")
+                    ),
+                )
+            }
+        };
+        let message = format!("{finished} {next}");
+        self.wake_after(
+            card_id,
+            &finished,
+            message,
+            review.outcome == PlanOutcome::Failed,
+        );
+    }
+
+    /// Wake a card's agent after something it waited for ended: a parked agent is queued
+    /// to start again with `message`, a working one gets it when its turn allows, and an
+    /// agent that is not running only shows `finished`.
+    fn wake_after(&mut self, card_id: &str, finished: &str, message: String, error: bool) {
         let Some(live) = self.live.get_mut(card_id) else {
             return;
         };
-        let finished = format!("Run {run} finished with exit code {code}.");
         if self.parked.contains(card_id) && !live.running() {
-            let message = format!(
-                "{finished} Read its log (`rlab logs {card_id} {run}`) and metrics \
-                 (`rlab metrics summary {card_id} {run}`), then continue with the current step."
-            );
             let shown = format!("{finished} Assay starts the agent again to carry on.");
             let prompt = match self.first_prompts.remove(card_id) {
                 Some(FirstPrompt::Automatic {
@@ -398,16 +450,12 @@ impl Agents {
             return;
         }
         if !live.running() {
-            live.notice(&finished, code != 0);
+            live.notice(finished, error);
             return;
         }
-        let message = format!(
-            "{finished} Read its log (`rlab logs {card_id} {run}`) and metrics \
-             (`rlab metrics summary {card_id} {run}`), then continue with the current step."
-        );
         let shown = ChatItem::Notice {
             text: format!("{finished} Assay told the agent."),
-            error: code != 0,
+            error,
         };
         live.send_when_free(message, shown);
     }

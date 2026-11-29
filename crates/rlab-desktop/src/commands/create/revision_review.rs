@@ -152,6 +152,7 @@ pub fn snapshot(workspace: &Workspace, planner_id: &str) -> Option<Snapshot> {
             project,
             &workspace.agents,
             &workspace.cards_with_runs_going(),
+            &workspace.cards_with_plan_reviews(),
         ),
         project: project.clone(),
         manifest,

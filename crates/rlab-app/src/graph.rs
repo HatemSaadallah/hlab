@@ -54,6 +54,9 @@ pub enum SubstepStatus {
     /// Its agent is idle while a run it started is still going; Assay wakes it when the
     /// run ends.
     RunGoing,
+    /// Its agent is idle while the checker reviews its plan before a full run; Assay
+    /// wakes it with the result.
+    PlanReview,
     /// The independent checker is reviewing it.
     Checking,
     Done,
@@ -74,6 +77,7 @@ impl SubstepStatus {
             SubstepStatus::NeedsYou => "Needs you",
             SubstepStatus::Paused => "Waiting for you",
             SubstepStatus::RunGoing => "Run in progress",
+            SubstepStatus::PlanReview => "Plan being reviewed",
             SubstepStatus::Checking => "Being checked",
             SubstepStatus::Done => "Done",
             SubstepStatus::OutOfDate => "Out of date",
@@ -90,6 +94,7 @@ pub fn substep_statuses(
     project: &Project,
     agents: &Agents,
     runs_going: &HashSet<String>,
+    reviews_going: &HashSet<String>,
 ) -> HashMap<String, SubstepStatus> {
     manifest
         .tasks
@@ -100,6 +105,7 @@ pub fn substep_statuses(
                 agent: agents.state(task),
                 prerequisites_pending: !manifest.waiting_on(project, substep).is_empty(),
                 run_going: runs_going.contains(task),
+                review_going: reviews_going.contains(task),
             };
             (substep.clone(), status_of(&facts))
         })
@@ -112,6 +118,7 @@ pub struct StatusFacts {
     pub agent: AgentState,
     pub prerequisites_pending: bool,
     pub run_going: bool,
+    pub review_going: bool,
 }
 
 pub fn status_of(facts: &StatusFacts) -> SubstepStatus {
@@ -136,6 +143,7 @@ pub fn status_of(facts: &StatusFacts) -> SubstepStatus {
             AgentState::NeedsYou | AgentState::LimitReached => SubstepStatus::NeedsYou,
             // Assay wakes the agent when its run ends: nothing waits on the researcher.
             AgentState::Idle if facts.run_going => SubstepStatus::RunGoing,
+            AgentState::Idle if facts.review_going => SubstepStatus::PlanReview,
             AgentState::Idle | AgentState::Snoozed { .. } => SubstepStatus::Paused,
             AgentState::NotStarted | AgentState::Stopped if facts.prerequisites_pending => {
                 SubstepStatus::Waiting
@@ -573,7 +581,16 @@ mod status_tests {
             agent,
             prerequisites_pending: false,
             run_going,
+            review_going: false,
         }
+    }
+
+    #[test]
+    fn an_idle_agent_whose_plan_is_being_reviewed_shows_the_review() {
+        let mut waiting = facts(AgentState::Idle, false);
+        waiting.review_going = true;
+        assert_eq!(status_of(&waiting), SubstepStatus::PlanReview);
+        assert_eq!(SubstepStatus::PlanReview.label(), "Plan being reviewed");
     }
 
     #[test]

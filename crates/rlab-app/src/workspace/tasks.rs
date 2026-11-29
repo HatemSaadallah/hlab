@@ -26,9 +26,17 @@ impl Workspace {
             .monitor
             .get_or_insert_with(|| Monitor::start(self.root.clone(), self.waker.clone()));
         let finished = monitor.drain();
-        let mut changed = !finished.is_empty();
+        let reviewed = monitor.take_finished_reviews();
+        let mut changed = !finished.is_empty() || !reviewed.is_empty();
         for (card, run, code) in finished {
             self.agents.run_finished(&card, &run, code);
+        }
+        for card in reviewed {
+            match rlab_core::checker::plan_review::latest(&self.root, &card) {
+                Ok(Some(review)) => self.agents.plan_review_finished(&card, &review),
+                Ok(None) => {}
+                Err(err) => self.error = Some(format!("Cannot read {card}'s plan review: {err}")),
+            }
         }
         changed |= self.pump_agents();
         let records = self.checks.finished();
@@ -91,7 +99,10 @@ impl Workspace {
         let Some(project) = &self.project else {
             return false;
         };
-        let runs_going = self.cards_with_runs_going();
+        // An agent waiting on a run or a plan review gives its slot up; it is queued again
+        // when the wait ends.
+        let mut runs_going = self.cards_with_runs_going();
+        runs_going.extend(self.cards_with_plan_reviews());
         if self.agents.release_inactive_slots(project, &runs_going) == 0 {
             return false;
         }

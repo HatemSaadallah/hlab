@@ -5,7 +5,7 @@ import type { ChatEntry, ChatPanel, StatusCard, StatusKind, SubstepFeed } from "
 export const LEAD = "lead";
 export const now = () => Date.now() / 1000;
 
-const busyKinds: StatusKind[] = ["working", "queued", "being-checked", "waiting-for-runs"];
+const busyKinds: StatusKind[] = ["working", "queued", "being-checked", "waiting-for-runs", "waiting-for-plan-review"];
 
 export function status(kind: StatusKind, headline: string, hint: string, extra: Partial<StatusCard> = {}): StatusCard {
   return { kind, headline, hint, since: null, until: null, busy: busyKinds.includes(kind), ...extra };

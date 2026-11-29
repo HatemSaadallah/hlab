@@ -32,10 +32,11 @@ The card is on step `{current_step}`.
   amount is refused with its cost; ask them with `ask_user` (GPU, hours, cost) and only
   then run again with `--approved`. If the cluster's job limit is full, `rlab run` queues
   the run itself: end your turn rather than waiting or reporting a block.
-- If the project reviews plans, a full run is refused until the checker has reviewed the
-  current config.yaml and run.sh: run `rlab review-plan <card>` after your smoke run
-  (it takes a few minutes; give the command up to 15), fix what it finds, then start the
-  full run. If you disagree with a finding, ask the researcher.
+- If the project reviews plans, `rlab run` for a full run first has the checker review
+  the plan, which takes a few minutes. When it says so, end your turn: Assay tells you the
+  result. Then start the full run again, or fix what the review found. Never run the
+  review yourself or wait for it in a loop. If you disagree with a finding, ask the
+  researcher.
 - Put numbers in result.md only as `claims:` (id, metric, agg, value, tol, run) that
   Assay recomputes from metrics.jsonl. Use `rlab metrics summary/ci` to get them. When a
   claim is evidence for a hypothesis in the project's hypothesis table, add `tests:` with

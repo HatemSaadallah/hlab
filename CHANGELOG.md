@@ -16,6 +16,8 @@ update notes are taken from the section for that version.
   the first analysis, and gives its own verdict per hypothesis.
 - **Plan review before full runs** (Settings → Core checker): the checker reads the
   config, run script, budget and smoke run before compute is spent.
+  Assay starts the review itself when an agent asks for a full run; the substep shows
+  "Waiting for its plan review" and its agent is told the result, with no Continue loop.
 - Claims now say how many configurations and runs were tried (`\assaytried`).
 - Fixed: a workflow substep's claims were never recomputed before its check, so one could
   pass with claims that did not hold. A `result.md` whose claims have no ids no longer

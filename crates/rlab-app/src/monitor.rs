@@ -27,6 +27,10 @@ pub enum Report {
         run: String,
         code: i32,
     },
+    /// Cards whose plan is being reviewed now.
+    Reviewing(Vec<String>),
+    /// A card's plan review ended.
+    ReviewFinished(String),
 }
 
 pub struct Monitor {
@@ -36,6 +40,10 @@ pub struct Monitor {
     pub mem_history: VecDeque<f32>,
     /// Runs still going at the last look, as (card, run).
     pub running: Vec<(String, String)>,
+    /// Cards whose plan was being reviewed at the last look.
+    pub reviewing: Vec<String>,
+    /// Plan reviews that ended since [`Monitor::take_finished_reviews`].
+    finished_reviews: Vec<String>,
 }
 
 impl Monitor {
@@ -48,7 +56,14 @@ impl Monitor {
             util_history: VecDeque::new(),
             mem_history: VecDeque::new(),
             running: Vec::new(),
+            reviewing: Vec::new(),
+            finished_reviews: Vec::new(),
         }
+    }
+
+    /// Cards whose plan review ended since the last call.
+    pub fn take_finished_reviews(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.finished_reviews)
     }
 
     /// The runs of `card` still going at the last look.
@@ -69,6 +84,8 @@ impl Monitor {
                 Report::Gpu(samples) => self.record_gpu(samples),
                 Report::RunFinished { card, run, code } => finished.push((card, run, code)),
                 Report::Running(running) => self.running = running,
+                Report::Reviewing(cards) => self.reviewing = cards,
+                Report::ReviewFinished(card) => self.finished_reviews.push(card),
             }
         }
         finished
@@ -98,6 +115,7 @@ fn watch(root: &std::path::Path, sender: &Sender<Report>, waker: &Waker) {
     let mut known: HashMap<(String, String), RunState> = HashMap::new();
     let mut looked: HashMap<(String, String), Instant> = HashMap::new();
     let mut baseline = true;
+    let mut reviewing: Vec<String> = Vec::new();
     loop {
         if sender.send(Report::Gpu(gpu::sample(None))).is_err() {
             return;
@@ -121,9 +139,28 @@ fn watch(root: &std::path::Path, sender: &Sender<Report>, waker: &Waker) {
                 return;
             }
         }
+        let now = rlab_core::checker::plan_review::cards_reviewing(root);
+        for card in ended(&reviewing, &now) {
+            if sender.send(Report::ReviewFinished(card)).is_err() {
+                return;
+            }
+        }
+        reviewing = now;
+        if sender.send(Report::Reviewing(reviewing.clone())).is_err() {
+            return;
+        }
         waker();
         std::thread::sleep(TICK);
     }
+}
+
+/// Cards reviewed at the last look and not now.
+fn ended(before: &[String], now: &[String]) -> Vec<String> {
+    before
+        .iter()
+        .filter(|card| !now.contains(card))
+        .cloned()
+        .collect()
 }
 
 /// Runs that have finished since the last look. The first look (`baseline`) only notes
@@ -273,5 +310,12 @@ mod cadence_tests {
         assert!(due(&remote, None, now));
         assert!(!due(&remote, Some(now), now + Duration::from_secs(10)));
         assert!(due(&remote, Some(now), now + REMOTE_EVERY));
+    }
+
+    #[test]
+    fn a_review_is_reported_ended_once_its_card_stops_being_reviewed() {
+        let before = vec!["a".to_string(), "b".to_string()];
+        assert_eq!(ended(&before, &["b".to_string()]), ["a"]);
+        assert!(ended(&[], &["a".to_string()]).is_empty());
     }
 }

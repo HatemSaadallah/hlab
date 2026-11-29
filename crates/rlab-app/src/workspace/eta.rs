@@ -47,6 +47,7 @@ impl Workspace {
             project,
             &self.agents,
             &self.cards_with_runs_going(),
+            &self.cards_with_plan_reviews(),
         );
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)

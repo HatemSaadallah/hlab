@@ -4,7 +4,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use rlab_core::checker::plan_review::{self, PlanOutcome};
+use rlab_core::checker::plan_review::{self, Need, PlanOutcome};
 use rlab_core::checker::second_analyst;
 use rlab_core::skills::SkillHomes;
 use rlab_core::workflow::{claims_export, signoff};
@@ -13,6 +13,46 @@ use crate::research::Outcome;
 
 fn text<E: std::fmt::Display>(err: E) -> String {
     err.to_string()
+}
+
+/// Refuse a full run its plan review does not allow yet, starting the review itself when
+/// none has been done, so the agent only ends its turn and is told the result.
+pub fn before_full_run(root: &Path, card: &str) -> Result<(), String> {
+    let Some(need) = plan_review::need(root, card).map_err(text)? else {
+        return Ok(());
+    };
+    if need != Need::Review {
+        return Err(plan_review::refusal(card, &need));
+    }
+    start_review(root, card)?;
+    Err(
+        "A full run needs a review of its plan first, so Assay started one (a few minutes). \
+End your turn now: Assay tells you the result, then start the full run again. Do not wait \
+in a loop or run the review yourself."
+            .to_string(),
+    )
+}
+
+/// Run `rlab review-plan` detached, so it outlives the agent's command.
+fn start_review(root: &Path, card: &str) -> Result<(), String> {
+    let program = std::env::current_exe().map_err(text)?;
+    let mut command = std::process::Command::new(program);
+    command
+        .args(["review-plan", card, "--project"])
+        .arg(root)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let child = command
+        .spawn()
+        .map_err(|err| format!("Could not start the plan review: {err}"))?;
+    // Marked at once, so a second `rlab run` right after does not start another.
+    plan_review::mark_running(root, card, child.id()).map_err(text)
 }
 
 pub fn review_plan(root: &Path, card: &str) -> Outcome {
