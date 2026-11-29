@@ -39,7 +39,20 @@ tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-notification = "2.8.1"
 # A second launch shows the running window instead of a second workspace on the project.
 tauri-plugin-single-instance = "2.5.5"
+# Automatic updates. 2.14 still builds on Tauri 2.12; the crates below are the ones the
+# updater already brings, used for the Linux installs it does not handle itself.
+tauri-plugin-updater = "2.14.1"
+minisign-verify = "0.3"
+semver = "1"
+flate2 = "1"
+tar = "0.4"
+base64 = "0.23"
+time = { version = "0.3", features = ["parsing"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [dev-dependencies]
+# Signs test downloads with a key made inside each test.
+minisign = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["sync", "rt"] }
