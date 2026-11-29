@@ -2,15 +2,14 @@
   // New project (Ctrl+N), and the welcome page when no project is open: create one in a
   // new folder, or open an existing one.
   import { FlaskConical, Folder, FolderOpen, FolderPlus, History, X } from "@lucide/svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { commands, type CreateStatus, type ProjectChoices } from "$lib/ipc/bindings";
-  import { act } from "$lib/ipc/live.svelte";
   import { ui } from "$lib/shell/ui.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Skeleton from "$lib/ui/Skeleton.svelte";
   import Keys from "./Keys.svelte";
   import { pickerError, pickFolder } from "./pickers";
-  import { openProject } from "./run";
+  import { askToSetUp, openFolder, openProject } from "./run";
   import { dialogOpen, draft } from "./state.svelte";
 
   let { status }: { status: CreateStatus | undefined } = $props();
@@ -28,8 +27,11 @@
     if (result.status === "error") return;
     choices = result.data;
     if (!folder) folder = result.data.suggestedFolder;
+    await tick();
     input?.focus();
-    input?.setSelectionRange(folder.length, folder.length);
+    // The suggestion ends in a name to replace: typing overwrites it, never the parent.
+    const name = folder.lastIndexOf("/") + 1;
+    input?.setSelectionRange(name, folder.length);
   });
 
   async function browse() {
@@ -44,9 +46,15 @@
 
   async function create() {
     busy = "create";
-    error = await act(() => commands.createProject(folder));
+    const result = await commands.createProject(folder, false);
     busy = undefined;
-    if (error) return;
+    if (result.status === "error") {
+      error = result.error;
+      return;
+    }
+    error = undefined;
+    // The folder already holds files: say what rlab will write and commit, then ask.
+    if (result.data) return askToSetUp(result.data);
     draft.text = "";
     draft.attachments = [];
     ui.create = "prompt";
@@ -54,9 +62,8 @@
 
   async function openRecent(path: string) {
     busy = path;
-    error = await act(() => commands.openOrCreateProject(path));
+    error = await openFolder(path);
     busy = undefined;
-    if (!error) ui.create = "closed";
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -88,7 +95,7 @@
         <FolderPlus size={16} class="text-accent" />
         <h2 id="create-heading" class="text-[14px] font-semibold">Create a project</h2>
       </div>
-      <p class="mt-1 text-[12.5px] text-muted">The folder is created if it does not exist yet.</p>
+      <p class="mt-1 text-[12.5px] text-muted">The folder is created if it does not exist yet. One that already holds files is set up only after you confirm.</p>
       <form class="mt-4 flex flex-col gap-3" onsubmit={(event) => (event.preventDefault(), create())}>
         <label class="flex flex-col gap-1.5">
           <span class="text-[12px] font-medium text-muted">Folder</span>
@@ -121,7 +128,7 @@
         <FolderOpen size={16} class="text-info" />
         <h2 id="open-heading" class="text-[14px] font-semibold">Open a project</h2>
       </div>
-      <p class="mt-1 text-[12.5px] text-muted">Any folder works: rlab sets a project up in it if needed.</p>
+      <p class="mt-1 text-[12.5px] text-muted">A folder that is not a project yet is set up only after you confirm.</p>
       <Button class="mt-4 self-start" onclick={openProject}>Open folder…<Keys keys={["Ctrl", "O"]} /></Button>
       <div class="mt-5 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-faint uppercase"><History size={12} />Recent</div>
       <ul class="mt-2 flex flex-col gap-0.5" aria-label="Recent projects">

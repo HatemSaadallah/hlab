@@ -1,7 +1,8 @@
 //! Actions on many agents at once, from the resume banner and the Workflow and Agents
 //! menus (§25, §30), plus About and Quit.
 
-use rlab_app::agents::AgentCommand;
+use std::path::PathBuf;
+
 use rlab_app::workspace::{ResumeOutcome, Workspace};
 use rlab_core::types::AgentBackend;
 use tauri::State;
@@ -47,28 +48,47 @@ pub async fn resume_all_agents(engine: State<'_, Engine>) -> Result<String, Stri
         .await?
 }
 
-/// Stop every agent, the lead and the planner included; returns what to tell the
-/// researcher.
+/// Stop every agent, the lead and the planner included, and every agent waiting for a
+/// slot; returns what to tell the researcher.
 #[tauri::command]
 #[specta::specta]
 pub async fn stop_all_agents(engine: State<'_, Engine>) -> Result<String, String> {
-    engine.call(|workspace| Ok(stop_all(workspace))).await?
+    engine
+        .call(|workspace| stopped_message(workspace.stop_all_agents()))
+        .await
 }
 
-/// Stop the running workflow; unfinished substeps are marked abandoned.
+/// Stop the running workflow; unfinished substeps are marked abandoned. The cards are
+/// written off the workspace thread, which must not wait for the project lock.
 #[tauri::command]
 #[specta::specta]
 pub async fn abandon_workflow(engine: State<'_, Engine>) -> Result<(), String> {
+    let root = engine.call(stop_for_abandon).await??;
+    let project = root.clone();
+    super::off_engine(move || {
+        rlab_core::project::plan::abandon_workflow(&project).map_err(|err| err.to_string())
+    })
+    .await?;
     engine
-        .call(|workspace| {
-            if workspace.workflow.is_none() {
-                return Err("There is no workflow to abandon.".to_string());
+        .call(move |workspace| {
+            if workspace.root == root {
+                workspace.reload();
             }
-            let before = workspace.error.clone();
-            workspace.abandon_workflow();
-            super::new_error(workspace, before)
         })
-        .await?
+        .await
+}
+
+/// Refuse when there is nothing to abandon; otherwise end the workflow agents' sessions
+/// and return the project to write to.
+fn stop_for_abandon(workspace: &mut Workspace) -> Result<PathBuf, String> {
+    if workspace.workflow.is_none() {
+        return Err("There is no workflow to abandon.".to_string());
+    }
+    if !workspace.workflow_running() {
+        return Err("This workflow has already finished.".to_string());
+    }
+    workspace.discard_workflow_agents();
+    Ok(workspace.root.clone())
 }
 
 /// The About line.
@@ -92,26 +112,8 @@ fn about() -> String {
     )
 }
 
-fn stop_all(workspace: &mut Workspace) -> String {
-    let cards: Vec<String> = workspace.agents.live.keys().cloned().collect();
-    let running = cards
-        .iter()
-        .filter(|card| {
-            workspace
-                .agents
-                .live
-                .get(*card)
-                .is_some_and(|live| live.running())
-        })
-        .count();
-    for card in &cards {
-        workspace.command(card, AgentCommand::Stop);
-    }
-    stopped_message(running)
-}
-
-fn stopped_message(running: usize) -> String {
-    match running {
+fn stopped_message(stopped: usize) -> String {
+    match stopped {
         0 => "No agents were working.".to_string(),
         1 => "Stopped 1 agent.".to_string(),
         count => format!("Stopped {count} agents."),
@@ -152,7 +154,9 @@ fn resume_message(outcome: &ResumeOutcome) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::project;
+    use rlab_core::project::plan;
+
+    use super::super::testing::{drafted_plan, project};
     use super::*;
 
     fn outcome(resumed: usize, at_limit: &[AgentBackend]) -> ResumeOutcome {
@@ -205,9 +209,47 @@ mod tests {
     fn stopping_with_nothing_live_says_so() {
         let dir = tempfile::tempdir().unwrap();
         let mut workspace = project(dir.path());
-        assert_eq!(stop_all(&mut workspace), "No agents were working.");
+        assert_eq!(
+            stopped_message(workspace.stop_all_agents()),
+            "No agents were working."
+        );
         assert_eq!(stopped_message(1), "Stopped 1 agent.");
         assert_eq!(stopped_message(4), "Stopped 4 agents.");
+    }
+
+    #[test]
+    fn a_finished_workflow_is_not_abandoned_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut workspace = project(dir.path());
+        let planner = drafted_plan(&mut workspace);
+        let revision = plan::load_draft(dir.path(), &planner)
+            .unwrap()
+            .unwrap()
+            .revision;
+        plan::approve(dir.path(), &planner, &revision).unwrap();
+        workspace.reload();
+        assert_eq!(
+            stop_for_abandon(&mut workspace),
+            Ok(dir.path().to_path_buf())
+        );
+        plan::abandon_workflow(dir.path()).unwrap();
+        workspace.reload();
+        assert!(workspace.workflow.is_some());
+
+        assert_eq!(
+            stop_for_abandon(&mut workspace),
+            Err("This workflow has already finished.".to_string())
+        );
+    }
+
+    #[test]
+    fn abandoning_without_a_workflow_says_there_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut workspace = project(dir.path());
+        assert_eq!(
+            stop_for_abandon(&mut workspace),
+            Err("There is no workflow to abandon.".to_string())
+        );
     }
 
     #[test]

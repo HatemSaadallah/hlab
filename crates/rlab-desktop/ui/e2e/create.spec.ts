@@ -32,8 +32,51 @@ test.describe("new project", () => {
     await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
     await expect(page.getByText("open now")).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Recent projects" }).getByRole("button")).toHaveCount(3);
-    await expect(page.getByPlaceholder("Project folder path")).toHaveValue("~/research/");
+    await expect(page.getByPlaceholder("Project folder path")).toHaveValue("~/research/new-project");
     await snap(page, "welcome");
+  });
+
+  test("typing replaces only the suggested name, never the shared parent folder", async ({ page }) => {
+    await page.goto("/?create=none");
+    const folder = page.getByPlaceholder("Project folder path");
+    await expect(folder).toHaveValue("~/research/new-project");
+    await expect(folder).toBeFocused();
+    await page.keyboard.type("lpl-stl10");
+    await expect(folder).toHaveValue("~/research/lpl-stl10");
+  });
+
+  test("the folder new projects go in is refused as a project", async ({ page }) => {
+    await page.goto("/?create=none");
+    await page.getByPlaceholder("Project folder path").fill("~/research/");
+    await page.getByRole("button", { name: "Create project" }).click();
+    await expect(page.getByRole("alert")).toContainText("is where your projects go");
+    expect(await callsTo(page, "create_project")).toHaveLength(1);
+  });
+
+  test("a folder that already holds files is set up only after confirming what rlab writes", async ({ page }) => {
+    await page.goto("/?create=none");
+    await page.getByPlaceholder("Project folder path").fill("/home/researcher/code/lpl-scripts");
+    await page.getByRole("button", { name: "Create project" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Set up a research project in “lpl-scripts”?");
+    await expect(confirm).toContainText("commits the 14 files already there");
+    await snap(page, "confirm-setup");
+    await confirm.getByRole("button", { name: "Set up project" }).click();
+    await expect(page.getByRole("heading", { name: "What should we research?" })).toBeVisible();
+    const calls = await callsTo(page, "create_project");
+    expect(calls.map((call) => call.args.confirmed)).toEqual([false, true]);
+  });
+
+  test("opening a folder that is not a project asks first, and cancelling writes nothing", async ({ page }) => {
+    await page.goto("/?create=none");
+    await page.getByRole("list", { name: "Recent projects" }).getByRole("button", { name: /ViT probing/ }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Set up a research project in “vit-probing”?");
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Welcome to rlab" })).toBeVisible();
+    expect(await callsTo(page, "open_folder")).toHaveLength(1);
+    expect(await callsTo(page, "create_project")).toHaveLength(0);
   });
 
   test("an empty folder path is refused next to the field", async ({ page }) => {
@@ -126,7 +169,7 @@ test.describe("menus and the command palette", () => {
     await openProject(page);
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Command palette" });
-    await expect(palette.getByRole("option")).toHaveCount(11);
+    await expect(palette.getByRole("option")).toHaveCount(14);
     await snap(page, "palette");
     await page.keyboard.type("stop all");
     await expect(palette.getByRole("option").first()).toContainText("Stop all agents");
@@ -156,6 +199,30 @@ test.describe("menus and the command palette", () => {
     await page.getByRole("alertdialog").getByRole("button", { name: "Abandon workflow" }).click();
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     expect(await callsTo(page, "abandon_workflow")).toHaveLength(1);
+    // The abandoned workflow is still shown, but has nothing left to abandon.
+    await page.keyboard.press("Control+k");
+    await palette.getByRole("combobox").fill("abandon");
+    await expect(palette.getByRole("option").first()).toContainText("No workflow running");
+  });
+
+  test("the text size can be changed from the palette, as from the View menu", async ({ page }) => {
+    await openProject(page);
+    await page.keyboard.press("Control+k");
+    await page.getByRole("option", { name: /Larger text/ }).click();
+    await page.keyboard.press("Control+,");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("tab", { name: "Appearance" }).click();
+    await expect(dialog.getByRole("group", { name: "Text size" }).locator("output")).toHaveText("17 px");
+  });
+
+  test("Ctrl+, while Settings is open keeps the tab being read", async ({ page }) => {
+    await openProject(page);
+    await page.keyboard.press("Control+,");
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("tab", { name: "Appearance" }).click();
+    await page.keyboard.press("Control+,");
+    await page.waitForTimeout(150);
+    await expect(dialog.getByRole("tab", { name: "Appearance" })).toHaveAttribute("aria-selected", "true");
   });
 
   test("resume all and about report back in a toast", async ({ page }) => {
@@ -175,7 +242,7 @@ test.describe("menus and the command palette", () => {
     await page.getByRole("option", { name: /Open decision log/ }).click();
     await expect(page.getByRole("tab", { name: "Decision log" })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Control+o");
-    await expect.poll(async () => (await callsTo(page, "open_or_create_project")).length).toBe(1);
+    await expect.poll(async () => (await callsTo(page, "open_folder")).length).toBe(1);
   });
 });
 
@@ -235,14 +302,18 @@ test.describe("plan review", () => {
     });
   });
 
-  test("Escape in the note clears the selection; a chip removes one step", async ({ page }) => {
+  test("Escape in the note clears the selection but keeps the note; a chip removes one step", async ({ page }) => {
     await page.goto(REVIEW);
     await page.getByRole("checkbox", { name: "LPL ConvNet implementation" }).click();
     await page.getByRole("checkbox", { name: "Choose the training budget" }).click();
     await page.getByRole("list", { name: "Selected steps" }).getByRole("button", { name: "Remove LPL ConvNet implementation" }).click();
     await expect(page.getByRole("heading", { name: "Note on 1 step" })).toBeVisible();
-    await page.getByRole("textbox", { name: "Your suggestion for the selected steps" }).press("Escape");
+    const note = page.getByRole("textbox", { name: "Your suggestion for the selected steps" });
+    await note.fill("Use 200 epochs.");
+    await note.press("Escape");
     await expect(page.getByRole("heading", { name: /note on/i })).toHaveCount(0);
+    await page.getByRole("checkbox", { name: "Choose the training budget" }).click();
+    await expect(note).toHaveValue("Use 200 epochs.");
   });
 
   test("approving asks first and names the reviewed revision", async ({ page }) => {
@@ -256,11 +327,11 @@ test.describe("plan review", () => {
     expect((await callsTo(page, "approve_plan")).at(-1)?.args).toEqual({ plannerId: "f0014-reproduce-lpl-on-stl-10", revision: "rev-3" });
   });
 
-  test("discarding asks first, then the planner is back to planning", async ({ page }) => {
+  test("discarding asks first, and the review is gone", async ({ page }) => {
     await page.goto(REVIEW);
     await page.getByRole("button", { name: "Discard plan" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Discard plan" }).click();
-    await expect(page.getByRole("heading", { name: "Planning" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve workflow & start" })).toHaveCount(0);
     expect(await callsTo(page, "discard_plan")).toHaveLength(1);
   });
 
@@ -268,5 +339,26 @@ test.describe("plan review", () => {
     await page.goto(`${REVIEW}?plan=planning`);
     await expect(page.getByRole("heading", { name: "Planning" })).toBeVisible();
     await snap(page, "plan-planning");
+  });
+
+  test("a planner that stopped before proposing says so and starts again", async ({ page }) => {
+    await page.goto(`${REVIEW}?plan=stopped`);
+    await expect(page.getByRole("heading", { name: "The planner stopped before proposing a plan" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Planning" })).toHaveCount(0);
+    await snap(page, "plan-stopped");
+    await page.getByRole("button", { name: "Start the planner again" }).click();
+    await expect(page.getByRole("heading", { name: "Planning" })).toBeVisible();
+    expect(await callsTo(page, "restart_planner")).toHaveLength(1);
+  });
+
+  test("while the planner revises, the review says so and approving asks about it", async ({ page }) => {
+    await page.goto(`${REVIEW}?plan=revising`);
+    await expect(page.getByRole("status").filter({ hasText: "The planner is revising the plan" })).toBeVisible();
+    await page.getByRole("button", { name: "Approve workflow & start" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("The planner is still revising this plan.");
+    await snap(page, "confirm-approve-revising");
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    expect(await callsTo(page, "approve_plan")).toHaveLength(0);
   });
 });

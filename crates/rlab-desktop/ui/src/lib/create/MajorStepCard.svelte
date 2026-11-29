@@ -70,7 +70,7 @@
                 </span>
               {/if}
               {#if substep.gate}<span class="flex items-center gap-1.5"><ShieldCheck size={12} />{substep.gate}</span>{/if}
-              {#each substep.asks as question (question)}
+              {#each substep.asks as question, index (index)}
                 <span class="flex items-start gap-1.5"><CircleHelp size={12} class="mt-0.5 shrink-0 text-warning" />Will ask you: {question}</span>
               {/each}
             </span>

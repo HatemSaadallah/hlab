@@ -2,7 +2,7 @@
   // Area: create. Reviewing a planner's proposed workflow, embedded by the board's Playbook
   // when a planner card is selected: approve it, discard it, or select steps and send the
   // planner one shared note.
-  import { CircleAlert, Rocket, Sparkles, Trash2 } from "@lucide/svelte";
+  import { CircleAlert, LoaderCircle, Rocket, Sparkles, Trash2 } from "@lucide/svelte";
   import { untrack } from "svelte";
   import { commands } from "$lib/ipc/bindings";
   import { act, Live } from "$lib/ipc/live.svelte";
@@ -15,18 +15,23 @@
   import PlanGraph from "./PlanGraph.svelte";
   import PlanningState from "./PlanningState.svelte";
   import { counted, stepKey, toggle, type StepKey } from "./review";
-  import { confirmFirst } from "./state.svelte";
+  import { confirmFirst, toast } from "./state.svelte";
 
   let { plannerId }: { plannerId: string } = $props();
 
   const review = new Live(() => commands.planReview(plannerId));
   let selected = $state<StepKey[]>([]);
+  // Kept here so closing the note (Escape, or removing the last step) never loses it.
+  let note = $state("");
+  let restarting = $state(false);
   const plan = $derived(review.data?.plan ?? undefined);
+  const revising = $derived(review.data?.planner.state === "working");
 
   $effect(() => {
     void plannerId;
     untrack(() => {
       selected = [];
+      note = "";
       void review.refresh();
     });
   });
@@ -51,8 +56,10 @@
     const ready = plan.readyCount === 1 ? "1 substep starts" : `${plan.readyCount} substeps start`;
     confirmFirst({
       title: "Approve and start this workflow?",
-      detail: `${ready} right away; the rest follow as their prerequisites pass. Every substep is checked independently before work that depends on it begins.`,
-      confirmLabel: "Approve & start",
+      detail: revising
+        ? `The planner is still revising this plan. Approving now starts this version and stops the planner, so its revision is lost. ${ready} right away.`
+        : `${ready} right away; the rest follow as their prerequisites pass. Every substep is checked independently before work that depends on it begins.`,
+      confirmLabel: revising ? "Approve this version" : "Approve & start",
       danger: false,
       run: async () => {
         const error = await act(() => commands.approvePlan(plannerId, revision));
@@ -60,6 +67,13 @@
         return error;
       },
     });
+  }
+
+  async function restart() {
+    restarting = true;
+    const error = await act(() => commands.restartPlanner(plannerId));
+    restarting = false;
+    if (error) toast(error, true);
   }
 
   function discard() {
@@ -85,7 +99,7 @@
       <Button size="sm" onclick={() => review.refresh()}>Try again</Button>
     </EmptyState>
   {:else if !plan}
-    <PlanningState ondiscard={discard} />
+    {#if review.data}<PlanningState planner={review.data.planner} {restarting} ondiscard={discard} onrestart={restart} />{/if}
   {:else}
     <header class="shrink-0 border-b border-line bg-surface px-5 py-3.5">
       <div class="flex items-start gap-4">
@@ -95,6 +109,11 @@
           <p class="mt-0.5 text-[12.5px] text-muted tabular-nums">
             {counted(plan.majorSteps.length, "major step")} · {counted(plan.substepCount, "substep")} · {plan.readyCount} start right away
           </p>
+          {#if revising}
+            <p class="mt-1 flex items-center gap-1.5 text-[12.5px] text-agent" role="status">
+              <LoaderCircle size={13} class="animate-spin" />The planner is revising the plan; the new version replaces this one when it is ready.
+            </p>
+          {/if}
         </div>
         <div class="flex shrink-0 items-center gap-2 pt-1">
           <Button variant="ghost" class="hover:text-danger" onclick={discard}><Trash2 size={14} />Discard plan</Button>
@@ -116,7 +135,7 @@
 
     {#if selected.length > 0}
       <div class="pointer-events-none absolute inset-x-0 bottom-0">
-        <NoteComposer {plannerId} {plan} plannerRunning={review.data?.plannerRunning ?? false} {selected} {ontoggle} onclear={() => (selected = [])} />
+        <NoteComposer {plannerId} {plan} plannerRunning={review.data?.plannerRunning ?? false} {selected} bind:note {ontoggle} onclear={() => (selected = [])} />
       </div>
     {/if}
   {/if}

@@ -1,5 +1,7 @@
 // Every app-wide action: the window menu (src/menu.rs sends these ids), the command
 // palette and the keyboard shortcuts all go through this list.
+import type { CreateStatus } from "$lib/ipc/bindings";
+
 export type AppAction =
   | "new-project"
   | "open-project"
@@ -11,6 +13,9 @@ export type AppAction =
   | "resume-all"
   | "stop-all"
   | "appearance"
+  | "text-larger"
+  | "text-smaller"
+  | "text-reset"
   | "command-palette"
   | "about";
 
@@ -39,8 +44,20 @@ export const ACTIONS: ActionInfo[] = [
   { id: "settings", label: "Settings", group: "Project", keys: ["Ctrl", ","], keywords: ["preferences", "options", "agents", "checker"] },
   { id: "quit", label: "Quit rlab", group: "Project", keys: ["Ctrl", "Q"], keywords: ["exit", "close"] },
   { id: "appearance", label: "Appearance…", group: "View", keywords: ["theme", "dark", "light", "colours"] },
+  { id: "text-larger", label: "Larger text", group: "View", keys: ["Ctrl", "="], keywords: ["zoom", "font", "size", "bigger"] },
+  { id: "text-smaller", label: "Smaller text", group: "View", keys: ["Ctrl", "-"], keywords: ["zoom", "font", "size"] },
+  { id: "text-reset", label: "Reset text size", group: "View", keys: ["Ctrl", "0"], keywords: ["zoom", "font", "size", "default"] },
   { id: "about", label: "About rlab", group: "Help", keywords: ["version"] },
 ];
+
+/** Why the palette cannot run an action right now, or undefined when it can. */
+export function unavailableReason(id: AppAction, status: Pick<CreateStatus, "hasProject" | "workflowRunning" | "activeAgents"> | undefined): string | undefined {
+  const info = ACTIONS.find((action) => action.id === id);
+  if (info?.needsProject && !status?.hasProject) return "Needs an open project";
+  if (id === "abandon-workflow" && !status?.workflowRunning) return "No workflow running";
+  if (id === "stop-all" && !status?.activeAgents) return "No agents running";
+  return undefined;
+}
 
 export const GROUP_ORDER: ActionGroup[] = ["Workflow", "Agents", "Project", "View", "Help"];
 

@@ -14,9 +14,14 @@ const FILE: [(&str, &str, Option<&str>); 3] = [
     ("open-project", "Open Project…", Some("CmdOrCtrl+O")),
     ("settings", "Settings…", Some("CmdOrCtrl+,")),
 ];
-const VIEW: [(&str, &str, Option<&str>); 2] = [
+/// The text size items carry no accelerator: Ctrl+= / Ctrl+- / Ctrl+0 are handled by the
+/// page itself, and a menu accelerator as well would change the size twice per press.
+const VIEW: [(&str, &str, Option<&str>); 5] = [
     ("command-palette", "Command Palette…", Some("CmdOrCtrl+K")),
     ("appearance", "Appearance…", None),
+    ("text-larger", "Larger Text (Ctrl+=)", None),
+    ("text-smaller", "Smaller Text (Ctrl+-)", None),
+    ("text-reset", "Reset Text Size (Ctrl+0)", None),
 ];
 const WORKFLOW: [(&str, &str, Option<&str>); 3] = [
     (

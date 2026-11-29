@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, actionForKey, onceWithin } from "./actions";
+import { ACTIONS, actionForKey, onceWithin, unavailableReason } from "./actions";
 
 const press = (key: string, extra: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, ...extra });
 
@@ -56,5 +56,25 @@ describe("ACTIONS", () => {
     for (const id of ["new-project", "open-project", "settings", "quit", "new-plan"] as const) {
       expect(ACTIONS.find((action) => action.id === id)?.keys).toBeDefined();
     }
+  });
+});
+
+describe("unavailableReason", () => {
+  const status = { hasProject: true, workflowRunning: true, activeAgents: 2 };
+
+  it("offers abandon only while the workflow still runs", () => {
+    expect(unavailableReason("abandon-workflow", status)).toBeUndefined();
+    expect(unavailableReason("abandon-workflow", { ...status, workflowRunning: false })).toBe("No workflow running");
+  });
+
+  it("offers stop all only while an agent works or waits for a slot", () => {
+    expect(unavailableReason("stop-all", status)).toBeUndefined();
+    expect(unavailableReason("stop-all", { ...status, activeAgents: 0 })).toBe("No agents running");
+  });
+
+  it("needs a project for project actions but not for the text size", () => {
+    const none = { hasProject: false, workflowRunning: false, activeAgents: 0 };
+    expect(unavailableReason("new-plan", none)).toBe("Needs an open project");
+    expect(unavailableReason("text-larger", none)).toBeUndefined();
   });
 });

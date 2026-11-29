@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use rlab_app::agents::live::prompt_with_attachments;
+use rlab_core::project::plan;
 use serde::Serialize;
 use tauri::State;
 
@@ -32,7 +33,9 @@ pub async fn describe_attachments(paths: Vec<String>) -> Result<Vec<Attachment>,
     Ok(attachments(&paths))
 }
 
-/// Ask the planner for a workflow. Nothing runs until the researcher approves it.
+/// Ask the planner for a workflow. Nothing runs until the researcher approves it. The
+/// planner's card is written off the workspace thread (it takes the project lock); if
+/// its agent then cannot start, the plan review says so and offers to start it again.
 #[tauri::command]
 #[specta::specta]
 pub async fn create_plan(
@@ -41,18 +44,19 @@ pub async fn create_plan(
     attachments: Vec<String>,
 ) -> Result<(), String> {
     let prompt = planner_prompt(&prompt, &attachments)?;
+    let root = engine.read(|workspace| workspace.root.clone()).await?;
+    let project = root.clone();
+    let planner = super::off_engine(move || {
+        plan::start_planning(&project, &prompt).map_err(|err| super::sentence(&err))
+    })
+    .await?;
     engine
         .call(move |workspace| {
-            if workspace.create_plan(&prompt) {
-                Ok(())
-            } else {
-                Err(workspace
-                    .error
-                    .take()
-                    .unwrap_or_else(|| "The planner could not start.".to_string()))
+            if workspace.root == root {
+                workspace.planning_started(&planner.meta.id);
             }
         })
-        .await?
+        .await
 }
 
 /// The planner's first message: the researcher's words and the attached files' paths.
