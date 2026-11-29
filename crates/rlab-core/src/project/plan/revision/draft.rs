@@ -148,7 +148,8 @@ pub fn validate(proposal: &RevisionProposal, manifest: &WorkflowManifest) -> Res
     for rule in &proposal.rules {
         check_rule(rule)?;
     }
-    let changes_something = !new_ids.is_empty()
+    // Moving kept substeps (their prerequisites, their grouping) is a change too.
+    let changes_something = proposal.workflow != manifest.proposal
         || !proposal.rules.is_empty()
         || verdicts.values().any(|v| v.verdict != Verdict::Keep);
     if !changes_something {

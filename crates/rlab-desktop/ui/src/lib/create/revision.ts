@@ -1,6 +1,6 @@
 // Presentation helpers for reviewing a change to the workflow: how each kind of change
 // looks, the counts line, and what approving it will do, in the researcher's words.
-import type { ChangeCounts, ProposedRevision, SubstepChange } from "$lib/ipc/bindings";
+import type { ChangeCounts, PlannedSubstep, ProposedPlan, ProposedRevision, SubstepChange } from "$lib/ipc/bindings";
 import type { Tone } from "$lib/ui/tone";
 
 export const changeTone: Record<SubstepChange, Tone> = {
@@ -12,9 +12,31 @@ export const changeTone: Record<SubstepChange, Tone> = {
   "out-of-date": "info",
 };
 
-/** Substeps the change takes out cannot carry a note: the planner no longer has them. */
+/** Substeps the change takes out: shown struck through, last. */
 export function takenOut(change: SubstepChange): boolean {
   return change === "replaced" || change === "removed";
+}
+
+/**
+ * The steps a note can name: the changed workflow, plus the substeps it takes out, so a
+ * note can also say "keep this one".
+ */
+export function notePlan(revision: ProposedRevision): ProposedPlan {
+  const out = revision.majorSteps.find((step) => step.substeps.some((substep) => takenOut(substep.change)));
+  if (!out) return revision.plan;
+  const substeps: PlannedSubstep[] = out.substeps.map((substep) => ({
+    id: substep.id,
+    title: substep.title,
+    summary: "",
+    kind: "Work",
+    starts: "",
+    dependsOn: [],
+    produces: [],
+    asks: [],
+    gate: null,
+    estimate: null,
+  }));
+  return { ...revision.plan, majorSteps: [...revision.plan.majorSteps, { id: out.id, title: out.title, summary: "", label: `${out.title} (whole step)`, substeps }] };
 }
 
 /** "1 redone · 2 new · 1 out of date · 3 unchanged", leaving out what does not happen. */

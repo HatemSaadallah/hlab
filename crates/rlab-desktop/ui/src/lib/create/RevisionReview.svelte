@@ -13,7 +13,7 @@
   import PlanGraph from "./PlanGraph.svelte";
   import PlanningState from "./PlanningState.svelte";
   import { stepKey, toggle, type StepKey } from "./review";
-  import { approveDetail, countsLine } from "./revision";
+  import { approveDetail, countsLine, notePlan } from "./revision";
   import RevisionImpact from "./RevisionImpact.svelte";
   import RevisionStepCard from "./RevisionStepCard.svelte";
   import { confirmFirst, toast } from "./state.svelte";
@@ -30,7 +30,7 @@
   $effect(() => {
     const current = revision;
     if (!current) return;
-    const known = new Set(current.plan.majorSteps.flatMap((major) => [stepKey("major", major.id), ...major.substeps.map((substep) => stepKey("substep", substep.id))]));
+    const known = new Set(notePlan(current).majorSteps.flatMap((major) => [stepKey("major", major.id), ...major.substeps.map((substep) => stepKey("substep", substep.id))]));
     untrack(() => {
       if (selected.some((key) => !known.has(key))) selected = selected.filter((key) => known.has(key));
     });
@@ -124,7 +124,7 @@
 
   {#if selected.length > 0}
     <div class="pointer-events-none absolute inset-x-0 bottom-0">
-      <NoteComposer {plannerId} plan={revision.plan} plannerRunning={review.plannerRunning} {selected} bind:note {ontoggle} onclear={() => (selected = [])} />
+      <NoteComposer {plannerId} plan={notePlan(revision)} plannerRunning={review.plannerRunning} {selected} bind:note {ontoggle} onclear={() => (selected = [])} />
     </div>
   {/if}
 {/if}

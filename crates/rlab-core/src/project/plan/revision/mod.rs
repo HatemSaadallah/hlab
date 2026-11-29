@@ -27,4 +27,6 @@ pub fn is_revision_planner(card: &Card) -> bool {
 }
 
 #[cfg(test)]
+mod impact_tests;
+#[cfg(test)]
 mod tests;

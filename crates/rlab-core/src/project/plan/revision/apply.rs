@@ -66,7 +66,6 @@ pub fn approve_revision(root: &Path, planner_id: &str, reviewed: &str) -> Result
         Ok(redo_now) => redo_now,
         Err(cause) => return Err(transaction.roll_back(cause)),
     };
-    record_decisions(root, &revised, &draft, &diff)?;
     let retired = diff
         .entries
         .iter()
@@ -220,6 +219,7 @@ impl Approval<'_> {
             &draft_path,
             transaction,
         )?;
+        record_decisions(self.root, self.revised, self.draft, self.diff, transaction)?;
         write_manifest(self.root, self.revised, transaction)?;
         Ok(redo_now)
     }

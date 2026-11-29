@@ -13,7 +13,7 @@ use crate::project::trace::{self, Role, TraceEvent, TraceKind};
 use crate::types::{ChangeKind, Gate, GateState, Status, Verdict};
 
 /// data → train → eval, and notes on its own.
-fn workflow() -> Proposal {
+pub(super) fn workflow() -> Proposal {
     proposal(vec![
         substep("data", &[]),
         substep("train", &["data"]),
@@ -22,14 +22,14 @@ fn workflow() -> Proposal {
     ])
 }
 
-fn approved(root: &Path) -> WorkflowManifest {
+pub(super) fn approved(root: &Path) -> WorkflowManifest {
     let planner = plan::start_planning(root, "Prepare data, train, evaluate").unwrap();
     let revision = store::save_draft(root, &planner.meta.id, &workflow()).unwrap();
     plan::approve(root, &planner.meta.id, &revision).unwrap()
 }
 
 /// Mark a substep's card with `status`, with agent activity in its trace.
-fn set_status(root: &Path, manifest: &WorkflowManifest, substep: &str, status: Status) {
+pub(super) fn set_status(root: &Path, manifest: &WorkflowManifest, substep: &str, status: Status) {
     let project = Project::load(root).unwrap();
     let task = manifest.task_of(substep).unwrap();
     let mut card = project.card(task).unwrap().clone();
@@ -54,7 +54,7 @@ fn set_status(root: &Path, manifest: &WorkflowManifest, substep: &str, status: S
     .unwrap();
 }
 
-fn verdict(substep: &str, verdict: Verdict, reason: &str) -> SubstepVerdict {
+pub(super) fn verdict(substep: &str, verdict: Verdict, reason: &str) -> SubstepVerdict {
     SubstepVerdict {
         substep: substep.to_string(),
         verdict,
@@ -64,7 +64,7 @@ fn verdict(substep: &str, verdict: Verdict, reason: &str) -> SubstepVerdict {
 }
 
 /// Redo `data` as notebooks, replace `notes` with `report`, keep the rest.
-fn notebook_change() -> RevisionProposal {
+pub(super) fn notebook_change() -> RevisionProposal {
     let mut revised = workflow();
     revised.major_steps[0].substeps[0].summary = "Rewrite as a notebook".to_string();
     revised.major_steps[0]
@@ -101,7 +101,7 @@ fn notebook_change() -> RevisionProposal {
 
 /// A workflow with data and train done, and a drafted notebook change. Returns the
 /// manifest, the revision planner and the draft's revision.
-fn drafted(root: &Path) -> (WorkflowManifest, String, String) {
+pub(super) fn drafted(root: &Path) -> (WorkflowManifest, String, String) {
     let manifest = approved(root);
     set_status(root, &manifest, "data", Status::Done);
     set_status(root, &manifest, "train", Status::Done);

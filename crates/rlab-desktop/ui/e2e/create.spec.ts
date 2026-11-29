@@ -406,7 +406,7 @@ test.describe("changing the workflow", () => {
     await expect(page.locator('[data-change="out-of-date"]')).toHaveCount(2);
     const taken = page.getByRole("region", { name: "Taken out of the workflow" });
     await expect(taken).toContainText("Replaced by");
-    await expect(taken.getByRole("checkbox")).toHaveCount(0);
+    await expect(taken.getByRole("checkbox")).toHaveCount(1);
     await expect(page.getByRole("region", { name: "Rule changes" })).toContainText("AGENTS.md");
     await expect(page.getByRole("region", { name: "Time left" })).toContainText("Adds about 3 h 25 min");
     await expect(page.getByRole("region", { name: "Time left" })).toContainText("18.5 slice-hours");
@@ -444,6 +444,8 @@ test.describe("changing the workflow", () => {
   test("a note on substeps of the change goes to its planner", async ({ page }) => {
     await page.goto(CHANGE);
     await page.locator("main").getByRole("checkbox", { name: "Probe analysis notebook" }).click();
+    await page.getByRole("region", { name: "Taken out of the workflow" }).getByRole("checkbox", { name: "Layer-wise linear probe analysis" }).click();
+    await expect(page.getByRole("list", { name: "Selected steps" }).getByRole("listitem")).toHaveCount(2);
     const note = page.getByRole("textbox", { name: "Your suggestion for the selected steps" });
     await note.fill("Keep the per-layer CSV next to the notebook.");
     await snap(page, "revision-note");
@@ -451,7 +453,10 @@ test.describe("changing the workflow", () => {
     await expect(page.getByRole("heading", { name: /note on/i })).toHaveCount(0);
     expect((await callsTo(page, "send_plan_note")).at(-1)?.args).toEqual({
       plannerId: "f0014-reproduce-lpl-on-stl-10",
-      steps: [{ level: "substep", id: "probe-notebook" }],
+      steps: [
+        { level: "substep", id: "probe-notebook" },
+        { level: "substep", id: "probe" },
+      ],
       note: "Keep the per-layer CSV next to the notebook.",
     });
   });

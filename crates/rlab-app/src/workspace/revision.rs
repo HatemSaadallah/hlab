@@ -6,28 +6,14 @@
 //! As with plans, the file steps take the project lock; a frontend whose workspace thread
 //! must never wait runs them elsewhere and then calls only the workspace step here.
 
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
-
 use rlab_core::project::decisions::Author;
 use rlab_core::project::plan::revision::{self, AppliedRevision};
 use rlab_core::project::plan::{self, WorkflowManifest};
 use rlab_core::types::Status;
-use rlab_core::util::fs;
 
 use super::Workspace;
 use crate::agents::AgentCommand;
 use crate::agents::live::LiveSession;
-
-/// Substeps put on hold for the revision being drafted, so that discarding or approving
-/// it releases exactly those and never one the researcher stopped themselves.
-fn holds_path(root: &Path) -> PathBuf {
-    rlab_core::project::layout::state_dir(root).join("revision-held.json")
-}
-
-fn revision_holds(root: &Path) -> rlab_core::Result<BTreeSet<String>> {
-    Ok(fs::read_json(&holds_path(root))?.unwrap_or_default())
-}
 
 impl Workspace {
     /// Ask for a change to the approved workflow, for callers that can wait for the lock.
@@ -86,7 +72,6 @@ impl Workspace {
         let (Some(project), Some(workflow)) = (&self.project, &self.workflow) else {
             return Ok(());
         };
-        let mut placed = revision_holds(&self.root)?;
         let candidates: Vec<String> = workflow
             .tasks
             .values()
@@ -106,30 +91,19 @@ impl Workspace {
             .cloned()
             .collect();
         for task in candidates {
+            // Waiting for a slot is not running: it would start by itself, so it waits.
             self.agents.queue.retain(|queued| *queued != task);
-            self.agents.held.hold(&self.root, &task)?;
-            placed.insert(task);
+            self.agents.held.hold_for_revision(&self.root, &task)?;
         }
-        fs::write_json(&holds_path(&self.root), &placed)
+        Ok(())
     }
 
-    /// Release the holds placed for the revision, once it is approved or discarded.
+    /// Release the holds placed for the revision, once it is approved or discarded. A
+    /// substep the researcher started or stopped meanwhile keeps their choice.
     pub fn release_revision_holds(&mut self) {
-        let placed = match revision_holds(&self.root) {
-            Ok(placed) => placed,
-            Err(err) => {
-                self.error = Some(format!("Cannot read which substeps the change held: {err}"));
-                return;
-            }
-        };
-        for task in &placed {
-            if let Some(error) = self.agents.release_hold(&self.root, task) {
-                self.error = Some(error);
-            }
-        }
-        if let Err(err) = fs::remove_if_present(&holds_path(&self.root)) {
+        if let Err(err) = self.agents.held.release_revision_holds(&self.root) {
             self.error = Some(format!(
-                "Cannot record that the change released its holds: {err}"
+                "Cannot release the substeps the change held: {err}"
             ));
         }
     }

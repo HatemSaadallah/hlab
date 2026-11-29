@@ -295,6 +295,30 @@ mod tests {
     }
 
     #[test]
+    fn a_note_can_name_a_substep_the_change_takes_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut workspace = project(dir.path());
+        approved(&mut workspace);
+        let mut change = redo_data();
+        change.workflow.major_steps.pop();
+        change.verdicts[1] = SubstepVerdict {
+            substep: "train".to_string(),
+            verdict: Verdict::Remove,
+            reason: "No training in this project after all".to_string(),
+            replaced_by: Vec::new(),
+        };
+        assert!(workspace.request_revision("Drop the training"));
+        let planner = workspace.selection.card.clone().unwrap();
+        revision::propose_revision(dir.path(), &planner, &change).unwrap();
+        let workflow = super::super::revision_review::changed_workflow(&workspace, &planner)
+            .unwrap()
+            .unwrap();
+        let taken_out = workflow.major_steps.last().unwrap();
+        assert_eq!(taken_out.title, "Taken out of the workflow");
+        assert_eq!(taken_out.substeps[0].title, "Train the baseline");
+    }
+
+    #[test]
     fn approving_gives_the_workflow_its_next_revision() {
         let dir = tempfile::tempdir().unwrap();
         let mut workspace = project(dir.path());

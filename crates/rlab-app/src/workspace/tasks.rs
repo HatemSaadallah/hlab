@@ -19,6 +19,9 @@ impl Workspace {
         if !self.has_project() {
             return false;
         }
+        // A change the lead asked for holds unstarted and queued substeps before the queue
+        // is drained below.
+        self.pick_up_revision_planner();
         let monitor = self
             .monitor
             .get_or_insert_with(|| Monitor::start(self.root.clone(), self.waker.clone()));
@@ -42,7 +45,7 @@ impl Workspace {
         self.nudge_idle_agents();
         changed |= self.free_slots();
         self.run_checks();
-        // A change the lead asked for holds unstarted substeps before any of them starts.
+        // Again, for a change that only appeared with this tick's reload.
         self.pick_up_revision_planner();
         self.start_ready_workflow_tasks();
         self.rerun_out_of_date();

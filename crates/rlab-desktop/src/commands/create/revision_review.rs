@@ -11,7 +11,7 @@ use rlab_app::graph::{SubstepStatus, substep_statuses};
 use rlab_app::workspace::Workspace;
 use rlab_core::project::Project;
 use rlab_core::project::plan::revision::{self, DiffEntry, RevisionDiff, RevisionDraft};
-use rlab_core::project::plan::{Proposal, WorkflowManifest};
+use rlab_core::project::plan::{MajorStep, Proposal, Substep, WorkflowManifest};
 use rlab_core::types::ChangeKind;
 use serde::Serialize;
 
@@ -199,8 +199,35 @@ pub fn changed_workflow(
     let draft = revision::load_draft(&workspace.root, planner_id)
         .map_err(|err| err.to_string())?
         .ok_or_else(|| "This change is no longer waiting for review.".to_string())?;
-    Ok(Some(draft.proposal.workflow))
+    let mut workflow = draft.proposal.workflow;
+    // A note may be about a substep the change takes out; name it as it stands today.
+    let taken_out: Vec<Substep> = draft
+        .proposal
+        .verdicts
+        .iter()
+        .filter(|verdict| !verdict.verdict.stays())
+        .filter_map(|verdict| {
+            workspace
+                .workflow
+                .as_ref()?
+                .proposal
+                .substep(&verdict.substep)
+        })
+        .cloned()
+        .collect();
+    if !taken_out.is_empty() {
+        workflow.major_steps.push(MajorStep {
+            id: TAKEN_OUT.to_string(),
+            title: "Taken out of the workflow".to_string(),
+            summary: String::new(),
+            substeps: taken_out,
+        });
+    }
+    Ok(Some(workflow))
 }
+
+/// The group of substeps a change takes out, in the review and in notes.
+const TAKEN_OUT: &str = "taken-out";
 
 /// The proposed change, or `None` while the planner has not submitted one.
 pub fn proposed_revision(
@@ -269,7 +296,7 @@ fn major_steps(
         .collect();
     if !taken_out.is_empty() {
         steps.push(RevisedMajorStep {
-            id: "taken-out".to_string(),
+            id: TAKEN_OUT.to_string(),
             title: "Taken out of the workflow".to_string(),
             substeps: taken_out,
         });

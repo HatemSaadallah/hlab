@@ -1,7 +1,7 @@
 <script lang="ts">
   // One major step of a proposed change: each substep marked with what the change does
-  // to it, the planner's reason and where it stands now. Substeps still in the changed
-  // workflow can be selected for a note; ones it takes out cannot.
+  // to it, the planner's reason and where it stands now. Any substep can be selected
+  // for a note, including one the change takes out ("keep this one").
   import { ArrowRight, Check } from "@lucide/svelte";
   import type { RevisedMajorStep } from "$lib/ipc/bindings";
   import Badge from "$lib/ui/Badge.svelte";
@@ -32,7 +32,7 @@
       {@const quiet = substep.change === "unchanged"}
       <li class="border-t border-line first:border-t-0" data-change={substep.change}>
         {#snippet row()}
-          <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded border {out ? 'invisible' : chosen ? 'border-warning bg-warning text-bg' : 'border-line-strong'}">
+          <span class="mt-0.5 grid size-4 shrink-0 place-items-center rounded border {chosen ? 'border-warning bg-warning text-bg' : 'border-line-strong'}">
             {#if chosen}<Check size={11} strokeWidth={3} />{/if}
           </span>
           <span class="flex min-w-0 flex-1 flex-col gap-1 {quiet ? 'opacity-70' : ''}">
@@ -50,20 +50,16 @@
             {/if}
           </span>
         {/snippet}
-        {#if out}
-          <div class="flex w-full items-start gap-3 bg-danger/[0.03] px-4 py-3">{@render row()}</div>
-        {:else}
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={chosen}
-            aria-label={substep.title}
-            class="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2 {chosen ? 'bg-warning/10' : ''}"
-            onclick={() => ontoggle(key)}
-          >
-            {@render row()}
-          </button>
-        {/if}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={chosen}
+          aria-label={substep.title}
+          class="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2 {chosen ? 'bg-warning/10' : out ? 'bg-danger/[0.03]' : ''}"
+          onclick={() => ontoggle(key)}
+        >
+          {@render row()}
+        </button>
       </li>
     {/each}
   </ul>

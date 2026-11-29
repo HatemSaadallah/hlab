@@ -144,4 +144,16 @@ mod tests {
         let record: RunRecord = serde_json::from_str(json).unwrap();
         assert_eq!(record.workflow_revision, 1);
     }
+
+    #[test]
+    fn a_successful_run_from_before_the_card_changed_does_not_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = r#"{"run":"r1","card":"e1","kind":"full","target":"local","started_ms":1}"#;
+        let run: RunRecord = serde_json::from_str(json).unwrap();
+        run.save(dir.path()).unwrap();
+        std::fs::write(run.dir(dir.path()).join("exit_code"), "0").unwrap();
+        let counted = |from| latest_success(dir.path(), "e1", RunKind::Full, from).unwrap();
+        assert_eq!(counted(1).map(|run| run.run), Some("r1".to_string()));
+        assert_eq!(counted(2), None);
+    }
 }

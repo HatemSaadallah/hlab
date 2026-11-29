@@ -9,7 +9,7 @@ use super::diff::RevisionDiff;
 use super::draft::{self, RevisionDraft, RuleChange};
 use crate::error::{Error, Result};
 use crate::project::card::Card;
-use crate::project::decisions;
+use crate::project::decisions::{self, Author, Entry};
 use crate::project::layout;
 use crate::project::plan::store::WorkflowManifest;
 use crate::project::plan::transaction::Transaction;
@@ -20,6 +20,7 @@ pub(super) fn add_rule(
     rule: &RuleChange,
     transaction: &mut Transaction,
 ) -> Result<()> {
+    refuse_links(root, &rule.file)?;
     let path = root.join(&rule.file);
     let starts_on_new_line = crate::util::fs::read_optional(&path)?
         .is_none_or(|text| text.is_empty() || text.ends_with('\n'));
@@ -61,6 +62,23 @@ pub(super) fn archive(
     transaction.create(&change, &pretty(&record, &change)?)
 }
 
+/// A rule file must really be inside the project: no folder on the way to it, and not
+/// the file itself, may be a symbolic link that leads elsewhere.
+fn refuse_links(root: &Path, relative: &str) -> Result<()> {
+    let mut path = root.to_path_buf();
+    for part in Path::new(relative).components() {
+        path.push(part);
+        let linked =
+            std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink());
+        if linked {
+            return Err(Error::Config(format!(
+                "rule change `{relative}` goes through a symbolic link, so it might write outside the project"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn pretty(value: &impl Serialize, path: &Path) -> Result<String> {
     serde_json::to_string_pretty(value).map_err(|source| Error::Json {
         path: path.to_path_buf(),
@@ -68,13 +86,37 @@ fn pretty(value: &impl Serialize, path: &Path) -> Result<String> {
     })
 }
 
+/// The decision-log entries, written as part of the approval so that a log that cannot
+/// be written undoes the approval instead of leaving it half recorded.
 pub(super) fn record_decisions(
     root: &Path,
     revised: &WorkflowManifest,
     draft: &RevisionDraft,
     diff: &RevisionDiff,
+    transaction: &mut Transaction,
 ) -> Result<()> {
-    let what = format!(
+    let lines = decision_lines(revised, draft, diff);
+    let entries: Vec<Entry> = lines
+        .iter()
+        .map(|(author, task, what)| Entry {
+            author: *author,
+            task: task.as_deref(),
+            what,
+            why: None,
+        })
+        .collect();
+    let text = decisions::pending_text(root, &entries)?;
+    transaction.append(&decisions::path(root), &text)
+}
+
+/// Who, about which task, and what: the summary, then one line per changed substep and
+/// rule file.
+fn decision_lines(
+    revised: &WorkflowManifest,
+    draft: &RevisionDraft,
+    diff: &RevisionDiff,
+) -> Vec<(Author, Option<String>, String)> {
+    let summary = format!(
         "Approved revision {} of the workflow “{}” (draft {}): {} redone, {} replaced, {} removed, {} new, {} out of date. {}",
         revised.revision,
         revised.proposal.title,
@@ -86,7 +128,7 @@ pub(super) fn record_decisions(
         diff.count(ChangeKind::OutOfDate),
         draft.proposal.summary.trim()
     );
-    decisions::by_researcher(root, None, &what)?;
+    let mut lines = vec![(Author::Researcher, None, summary)];
     for entry in &diff.entries {
         let verb = match entry.change {
             ChangeKind::Unchanged => continue,
@@ -99,19 +141,20 @@ pub(super) fn record_decisions(
         let task = entry
             .task
             .as_deref()
-            .or_else(|| revised.task_of(&entry.substep));
+            .or_else(|| revised.task_of(&entry.substep))
+            .map(str::to_string);
         let what = format!(
             "Revision {}: {verb}: {}: {}",
             revised.revision, entry.title, entry.reason
         );
-        decisions::event(root, task, &what)?;
+        lines.push((Author::Rlab, task, what));
     }
     for rule in &draft.proposal.rules {
         let what = format!(
             "Revision {} changed {}: {}",
             revised.revision, rule.file, rule.change
         );
-        decisions::event(root, None, &what)?;
+        lines.push((Author::Rlab, None, what));
     }
-    Ok(())
+    lines
 }

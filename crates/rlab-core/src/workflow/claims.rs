@@ -114,7 +114,7 @@ pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String
             claim.id, run.run, run.workflow_revision
         )));
     }
-    if let Some(reason) = picked_among_repeats(root, card_id, claim, &run)? {
+    if let Some(reason) = picked_among_repeats(root, card_id, claim, &run, counts_from)? {
         return Ok(Some(reason));
     }
     let path = run.dir(root).join("metrics.jsonl");
@@ -149,6 +149,7 @@ fn picked_among_repeats(
     card_id: &str,
     claim: &Claim,
     run: &record::RunRecord,
+    counts_from: u32,
 ) -> Result<Option<String>> {
     if claim.run.is_none() || run.config_hash.is_none() {
         return Ok(None);
@@ -156,6 +157,7 @@ fn picked_among_repeats(
     let repeats: Vec<String> = record::list(root, card_id)?
         .into_iter()
         .filter(|other| other.run != run.run && other.kind == RunKind::Full)
+        .filter(|other| other.workflow_revision >= counts_from)
         .filter(|other| other.config_hash == run.config_hash)
         .filter(|other| other.local_state(root) == crate::types::RunState::Finished(0))
         .map(|other| other.run)

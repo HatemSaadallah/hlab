@@ -155,6 +155,24 @@ fn discarding_the_change_releases_only_its_own_holds() {
 }
 
 #[test]
+fn a_substep_started_and_stopped_by_hand_during_the_review_stays_stopped() {
+    use rlab_app::agents::AgentCommand;
+    let (_folder, mut workspace, manifest) = project();
+    assert!(workspace.request_revision("Use notebooks"));
+    let planner = workspace.selection.card.clone().unwrap();
+    let notes = manifest.task_of("notes").unwrap();
+    workspace.command(notes, AgentCommand::Start);
+    assert!(
+        !workspace.agents.held.contains(notes),
+        "an explicit start releases it"
+    );
+    workspace.command(notes, AgentCommand::Stop);
+    workspace.discard_plan(&planner);
+    assert_eq!(workspace.error, None);
+    assert!(workspace.agents.held.contains(notes));
+}
+
+#[test]
 fn approving_redoes_with_the_note_and_the_out_of_date_substep_reruns_after_it_passes() {
     let (_folder, mut workspace, manifest) = project();
     let root = workspace.root.clone();

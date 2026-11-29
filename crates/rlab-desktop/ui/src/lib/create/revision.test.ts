@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProposedRevision } from "$lib/ipc/bindings";
-import { approveDetail, countsLine, takenOut } from "./revision";
+import { approveDetail, countsLine, notePlan, takenOut } from "./revision";
 
 const none = { unchanged: 0, redo: 0, replaced: 0, new: 0, removed: 0, outOfDate: 0 };
 
@@ -17,6 +17,27 @@ describe("takenOut", () => {
     expect(takenOut("removed")).toBe(true);
     expect(takenOut("redo")).toBe(false);
     expect(takenOut("out-of-date")).toBe(false);
+  });
+});
+
+describe("notePlan", () => {
+  it("adds the substeps the change takes out, so a note can name them", () => {
+    const plan = { majorSteps: [{ id: "setup", title: "Setup", summary: "", label: "Setup (whole step)", substeps: [] }] };
+    const revision = {
+      plan,
+      majorSteps: [
+        { id: "setup", title: "Setup", substeps: [] },
+        { id: "taken-out", title: "Taken out of the workflow", substeps: [{ id: "probe", title: "Probe analysis", change: "replaced" }] },
+      ],
+    } as unknown as ProposedRevision;
+    const steps = notePlan(revision).majorSteps;
+    expect(steps.map((step) => step.id)).toEqual(["setup", "taken-out"]);
+    expect(steps[1]?.substeps.map((substep) => substep.title)).toEqual(["Probe analysis"]);
+  });
+
+  it("is the changed workflow itself when nothing is taken out", () => {
+    const revision = { plan: { majorSteps: [] }, majorSteps: [{ id: "setup", title: "Setup", substeps: [{ id: "a", change: "redo" }] }] } as unknown as ProposedRevision;
+    expect(notePlan(revision)).toBe(revision.plan);
   });
 });
 
