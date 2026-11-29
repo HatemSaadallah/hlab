@@ -136,6 +136,7 @@ fn file_read(summary: &str, context: &Context) -> Item {
     .detail(short.clone());
     item.detail_mono = true;
     item.entry = Some(short);
+    item.file = context.local_file(summary);
     item
 }
 
@@ -155,6 +156,7 @@ fn file_written(
         return None;
     }
     let verb = if tool == "Write" { "Wrote" } else { "Edited" };
+    let file = context.local_file(summary);
     let mut item = Item::new(
         Class::FileWrite,
         EventKind::Files,
@@ -164,6 +166,7 @@ fn file_written(
     .detail(short.clone());
     item.detail_mono = true;
     item.entry = Some(short);
+    item.file = file;
     Some(item)
 }
 

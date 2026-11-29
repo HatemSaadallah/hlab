@@ -8,6 +8,7 @@ mod decisions;
 mod events;
 mod fold;
 mod metrics;
+pub mod open;
 mod review;
 mod run_events;
 mod runs;

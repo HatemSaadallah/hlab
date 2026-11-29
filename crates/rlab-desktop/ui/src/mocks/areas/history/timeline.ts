@@ -14,6 +14,7 @@ export const workKeyLines: EventLine[] = [
     at: minAgo(18),
     from: null,
     items: [],
+    file: null,
     facts: [
       { label: "Step", value: "work", mono: true, tone: null },
       { label: "Outcome", value: "Ready for independent check", mono: false, tone: "success" },
@@ -29,6 +30,7 @@ export const workKeyLines: EventLine[] = [
     at: minAgo(22),
     from: null,
     items: [],
+    file: null,
     facts: [
       { label: "Target", value: "Nour's HPC · hpc-nour", mono: false, tone: null },
       { label: "Slurm job", value: "797791", mono: true, tone: null },
@@ -45,11 +47,12 @@ export const workKeyLines: EventLine[] = [
     at: minAgo(29),
     from: minAgo(34),
     items: [
-      { text: "uv run pytest tests/test_lpl_convnet.py -q", at: minAgo(34), hint: null },
-      { text: "uv run python -m lpl.smoke --epochs 3 --batch-size 128 --bf16", at: minAgo(32), hint: null },
-      { text: "rlab run --card r0010-smoke-run-and-vram-time --target hpc-nour --full", at: minAgo(30), hint: null },
-      { text: "squeue -j 797791 -o '%i %T %M'", at: minAgo(29), hint: null },
+      { text: "uv run pytest tests/test_lpl_convnet.py -q", at: minAgo(34), hint: null, file: "/projects/lpl/uv run pytest tests/test_lpl_convnet.py -q" },
+      { text: "uv run python -m lpl.smoke --epochs 3 --batch-size 128 --bf16", at: minAgo(32), hint: null, file: "/projects/lpl/uv run python -m lpl.smoke --epochs 3 --batch-size 128 --bf16" },
+      { text: "rlab run --card r0010-smoke-run-and-vram-time --target hpc-nour --full", at: minAgo(30), hint: null, file: "/projects/lpl/rlab run --card r0010-smoke-run-and-vram-time --target hpc-nour --full" },
+      { text: "squeue -j 797791 -o '%i %T %M'", at: minAgo(29), hint: null, file: "/projects/lpl/squeue -j 797791 -o '%i %T %M'" },
     ],
+    file: null,
     facts: [],
   },
   {
@@ -62,10 +65,11 @@ export const workKeyLines: EventLine[] = [
     at: minAgo(36),
     from: minAgo(41),
     items: [
-      { text: "src/lpl/train_lpl.py", at: minAgo(41), hint: "sha256:4a91c0f8" },
-      { text: "src/lpl/probe_eval.py", at: minAgo(38), hint: "sha256:9e31b20d" },
-      { text: "configs/smoke_bf16.yaml", at: minAgo(36), hint: "sha256:7f128aa4" },
+      { text: "src/lpl/train_lpl.py", at: minAgo(41), hint: "sha256:4a91c0f8", file: "/projects/lpl/src/lpl/train_lpl.py" },
+      { text: "src/lpl/probe_eval.py", at: minAgo(38), hint: "sha256:9e31b20d", file: "/projects/lpl/src/lpl/probe_eval.py" },
+      { text: "configs/smoke_bf16.yaml", at: minAgo(36), hint: "sha256:7f128aa4", file: "/projects/lpl/configs/smoke_bf16.yaml" },
     ],
+    file: null,
     facts: [],
   },
   {
@@ -78,6 +82,7 @@ export const workKeyLines: EventLine[] = [
     at: minAgo(43),
     from: null,
     items: [],
+    file: null,
     facts: [{ label: "Session", value: "claude-opus · turn 14", mono: true, tone: null }],
   },
   {
@@ -90,6 +95,7 @@ export const workKeyLines: EventLine[] = [
     at: minAgo(48),
     from: null,
     items: [],
+    file: null,
     facts: [
       { label: "Question", value: "Which batch size should we use for the 8 GiB smoke budget?", mono: false, tone: null },
       { label: "Your answer", value: "Start with 128 and enable bf16 mixed precision", mono: false, tone: "accent" },
@@ -105,6 +111,7 @@ export const workKeyLines: EventLine[] = [
     at: minAgo(52),
     from: null,
     items: [],
+    file: null,
     facts: [],
   },
 ];
@@ -120,6 +127,7 @@ const checkKeyLines: EventLine[] = [
     at: minAgo(6),
     from: null,
     items: [],
+    file: null,
     facts: [
       { label: "Checker", value: "Codex", mono: false, tone: null },
       { label: "Blocker", value: "src/lpl/probe_eval.py:118 — validation split reused for probe fitting", mono: false, tone: "danger" },
@@ -136,6 +144,7 @@ const checkKeyLines: EventLine[] = [
     at: minAgo(6),
     from: null,
     items: [],
+    file: null,
     facts: [{ label: "Reason", value: "Probe accuracy was fitted and scored on the same validation fold.", mono: false, tone: "danger" }],
   },
 ];
@@ -167,6 +176,7 @@ const timelines: Record<TimelineFilter, TimelineSection[]> = {
           at: item.at,
           from: null,
           items: [],
+          file: null,
           facts: [],
         })),
     },
@@ -192,6 +202,7 @@ const timelines: Record<TimelineFilter, TimelineSection[]> = {
           at: item.at,
           from: null,
           items: [],
+          file: item.file,
           facts: [],
         })),
     },
@@ -217,9 +228,10 @@ const timelines: Record<TimelineFilter, TimelineSection[]> = {
           at: minAgo(56),
           from: minAgo(58),
           items: [
-            { text: "docs/lpl_paper_notes.md", at: minAgo(58), hint: null },
-            { text: "src/lpl/stl10_loader.py", at: minAgo(56), hint: null },
+            { text: "docs/lpl_paper_notes.md", at: minAgo(58), hint: null, file: "/projects/lpl/docs/lpl_paper_notes.md" },
+            { text: "src/lpl/stl10_loader.py", at: minAgo(56), hint: null, file: "/projects/lpl/src/lpl/stl10_loader.py" },
           ],
+          file: null,
           facts: [],
         },
       ],

@@ -26,6 +26,7 @@ const line = (id: string, title: string, at: number): EventLine => ({
   from: null,
   items: [],
   facts: [],
+  file: null,
 });
 
 describe("StepEvents", () => {

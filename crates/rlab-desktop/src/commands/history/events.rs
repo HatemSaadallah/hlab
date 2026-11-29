@@ -106,6 +106,8 @@ pub struct Item {
     pub entry: Option<String>,
     /// More about the entry, shown on hover (a file's hash).
     pub entry_hint: Option<String>,
+    /// The file it is about, as an absolute path, when that file is on this computer.
+    pub file: Option<String>,
 }
 
 impl Item {
@@ -123,6 +125,7 @@ impl Item {
             facts: Vec::new(),
             entry: None,
             entry_hint: None,
+            file: None,
         }
     }
 
@@ -176,6 +179,20 @@ impl Context<'_> {
 
     pub fn path(&self, path: &str) -> String {
         short_path(path, self.root, self.card_id, self.home)
+    }
+
+    /// `path` (absolute, or relative to the project) as an absolute path, when that file
+    /// exists on this computer; files on a cluster or since deleted give `None`.
+    pub fn local_file(&self, path: &str) -> Option<String> {
+        let path = std::path::Path::new(path.trim());
+        let absolute = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            self.root.join(path)
+        };
+        absolute
+            .is_file()
+            .then(|| absolute.to_string_lossy().into_owned())
     }
 }
 
@@ -331,6 +348,7 @@ fn file_produced(path: &str, sha256: &str, context: &Context) -> Item {
     item.detail_mono = true;
     item.entry = Some(short);
     item.entry_hint = Some(format!("SHA-256 {sha256}"));
+    item.file = context.local_file(path);
     item
 }
 

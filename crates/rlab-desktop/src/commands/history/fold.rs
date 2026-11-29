@@ -62,6 +62,8 @@ pub struct BurstItem {
     pub text: String,
     pub at: f64,
     pub hint: Option<String>,
+    /// The file, as an absolute path, when it is on this computer.
+    pub file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -81,6 +83,8 @@ pub struct EventLine {
     /// The files or commands of a folded burst, oldest first; empty otherwise.
     pub items: Vec<BurstItem>,
     pub facts: Vec<EventFact>,
+    /// The one file the line is about, as an absolute path, when it is on this computer.
+    pub file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -210,6 +214,7 @@ fn line(item: &Item) -> EventLine {
         from: None,
         items: Vec::new(),
         facts: item.facts.clone(),
+        file: item.file.clone(),
     }
 }
 
@@ -223,6 +228,7 @@ fn unique_entries(run: &[&Item]) -> Vec<BurstItem> {
             text,
             at: item.at,
             hint: item.entry_hint.clone(),
+            file: item.file.clone(),
         });
     }
     entries
@@ -238,6 +244,7 @@ fn burst_line(run: &[&Item]) -> Option<EventLine> {
                 text: item.entry.clone().unwrap_or_default(),
                 at: item.at,
                 hint: None,
+                file: None,
             })
             .collect(),
         Burst::Files | Burst::Reads => unique_entries(run),
@@ -266,6 +273,7 @@ fn burst_line(run: &[&Item]) -> Option<EventLine> {
         from: Some(first.at),
         items,
         facts: Vec::new(),
+        file: None,
     })
 }
 

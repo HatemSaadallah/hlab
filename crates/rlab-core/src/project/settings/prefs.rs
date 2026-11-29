@@ -29,6 +29,19 @@ pub struct AgentPrefs {
     /// Whether the desktop app looks for and installs new versions.
     #[serde(default)]
     pub updates: UpdatePrefs,
+    /// What opens a file from the desktop app: the last choice made there.
+    #[serde(default)]
+    pub file_opener: FileOpener,
+}
+
+/// What opens a file the desktop app shows: an editor, or the system's default app.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FileOpener {
+    #[default]
+    VsCode,
+    Cursor,
+    DefaultApp,
 }
 
 impl Default for AgentPrefs {
@@ -41,6 +54,7 @@ impl Default for AgentPrefs {
             api_key_command: String::new(),
             mcp_servers: BTreeMap::new(),
             updates: UpdatePrefs::default(),
+            file_opener: FileOpener::default(),
         }
     }
 }

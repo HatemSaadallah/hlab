@@ -132,6 +132,10 @@ export const commands = {
 	jumpToAgent: (agent: string, options?: InvokeOptions) => typedError<JumpTarget, string>(__TAURI_INVOKE("jump_to_agent", { agent }, options)),
 	/**  The selected card's events in plain language, grouped by step, newest first. */
 	timeline: (filter: TimelineFilter, options?: InvokeOptions) => typedError<TimelineView, string>(__TAURI_INVOKE("timeline", { filter }, options)),
+	/**  What can open files on this computer, and which one comes first. */
+	fileOpeners: (options?: InvokeOptions) => typedError<FileOpeners, string>(__TAURI_INVOKE("file_openers", undefined, options)),
+	/**  Open `path` with `how`, and remember the choice (showing the folder is not one). */
+	openFile: (path: string, how: OpenWith, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_file", { path, how }, options)),
 	/**  The latest key events of one playbook step. */
 	stepEvents: (cardId: string, stepId: string, options?: InvokeOptions) => typedError<StepEventsView, string>(__TAURI_INVOKE("step_events", { cardId, stepId }, options)),
 	/**  The selected card's runs, newest first, with their measurements. */
@@ -546,6 +550,8 @@ export type BurstItem = {
 	text: string,
 	at: number | null,
 	hint: string | null,
+	/**  The file, as an absolute path, when it is on this computer. */
+	file: string | null,
 };
 
 export type Busy = {
@@ -1027,6 +1033,8 @@ export type EventLine = {
 	/**  The files or commands of a folded burst, oldest first; empty otherwise. */
 	items: BurstItem[],
 	facts: EventFact[],
+	/**  The one file the line is about, as an absolute path, when it is on this computer. */
+	file: string | null,
 };
 
 export type EventTone = "neutral" | "accent" | "agent" | "success" | "warning" | "danger" | "info";
@@ -1044,6 +1052,13 @@ export type FileEntry = {
 	sizeBytes: number | null,
 	/**  `YYYY-MM-DD HH:MM` on the server. */
 	modified: string,
+};
+
+export type FileOpeners = {
+	/**  Installed editors first, then the default app and the folder. */
+	available: OpenWith[],
+	/**  The one "Open in" uses: the last choice, when it is still installed. */
+	preferred: OpenWith,
 };
 
 export type FilePreview = {
@@ -1393,6 +1408,10 @@ export type ObsoleteRun = {
 	started: number | null,
 	changeLabel: string,
 };
+
+export type OpenWith = "vs-code" | "cursor" | "default-app" | 
+/**  Show the file in its folder. */
+"folder";
 
 export type Overview = {
 	root: string,

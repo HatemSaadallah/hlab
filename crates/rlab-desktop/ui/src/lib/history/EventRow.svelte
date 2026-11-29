@@ -2,6 +2,8 @@
   // One timeline line: time, an icon in the event's tone, the title and a short detail.
   // Opening it shows the burst's files or commands, or the facts behind the event.
   import { ChevronRight } from "@lucide/svelte";
+  import OpenFileButton from "$lib/files/OpenFileButton.svelte";
+  import { openFile, openers } from "$lib/files/openers.svelte";
   import type { EventLine } from "$lib/ipc/bindings";
   import { toneSoft, toneText } from "$lib/ui/tone";
   import { clock, exact, iso, span } from "./format";
@@ -21,6 +23,7 @@
     class="relative grid w-full grid-cols-[44px_28px_minmax(0,1fr)_16px] items-start gap-x-2.5 rounded-lg px-2 py-1.5 text-left transition-colors {open ? 'bg-surface-2' : 'hover:bg-surface-2/70'}"
     aria-expanded={expandable ? open : undefined}
     onclick={ontoggle}
+    ondblclick={() => line.file && void openFile(line.file, openers.value?.preferred ?? "default-app")}
   >
     <time class="pt-[5px] text-right text-[12px] text-faint tabular-nums" title={exact(line.at)} datetime={iso(line.at)}>{clock(line.at)}</time>
     <span class="relative z-10 grid size-7 place-items-center rounded-full ring-4 ring-bg {toneSoft[line.tone]}"><Icon size={14} /></span>
@@ -35,6 +38,12 @@
     {/if}
   </button>
 
+  {#if line.file}
+    <span class="absolute top-1.5 right-8 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100">
+      <OpenFileButton path={line.file} />
+    </span>
+  {/if}
+
   {#if open && expandable}
     <div class="relative mt-1 mb-2 ml-[100px] mr-2 rounded-lg border border-line bg-surface p-3 text-[12.5px]">
       {#if line.items.length > 0}
@@ -45,7 +54,10 @@
           {#each line.items as item, index (index)}
             <li class="grid grid-cols-[40px_minmax(0,1fr)] gap-2">
               <time class="text-[11.5px] text-faint tabular-nums" title={exact(item.at)}>{clock(item.at)}</time>
-              <span class="font-mono text-[11.5px] [overflow-wrap:anywhere] text-text/90" title={item.hint ?? undefined}>{item.text}</span>
+              <span class="flex min-w-0 items-start gap-2">
+                <span class="min-w-0 flex-1 font-mono text-[11.5px] [overflow-wrap:anywhere] text-text/90" title={item.hint ?? undefined}>{item.text}</span>
+                {#if item.file}<OpenFileButton path={item.file} small />{/if}
+              </span>
             </li>
           {/each}
         </ol>

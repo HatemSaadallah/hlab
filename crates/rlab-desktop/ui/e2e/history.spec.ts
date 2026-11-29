@@ -146,3 +146,23 @@ test("Decision log groups by day, filters by category, and searches text", async
   await page.getByRole("button", { name: "Show everything" }).click();
   await expect(page.getByText(/Approved batch size/)).toBeVisible();
 });
+
+test("a file in the Timeline opens in the preferred editor, and the menu offers the others", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Timeline" }).click();
+  const filesRow = page.getByRole("button", { name: /Wrote 3 files/ });
+  await filesRow.click();
+  const path = "/projects/lpl/src/lpl/train_lpl.py";
+  await page.getByTitle(`Open in VS Code: ${path}`).first().click();
+  await page.getByRole("button", { name: `Other ways to open ${path}` }).click();
+  await expect(page.getByRole("menuitem", { name: "Cursor" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Show in folder" })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/timeline-open-file.png", animations: "disabled" });
+  await page.getByRole("menuitem", { name: "Cursor" }).click();
+  const opened = await page.evaluate(() => (window as unknown as { openedFiles: [string, string][] }).openedFiles);
+  expect(opened).toEqual([
+    [path, "vs-code"],
+    [path, "cursor"],
+  ]);
+  await expect(page.getByTitle(`Open in Cursor: ${path}`).first()).toBeAttached();
+});

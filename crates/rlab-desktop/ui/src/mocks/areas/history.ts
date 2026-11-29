@@ -250,7 +250,18 @@ function decisionLogFor(filter: DecisionFilter, query: string): DecisionLogView 
   };
 }
 
+/** Files the fake app was asked to open, for browser tests: [path, how]. */
+const opened: [string, string][] = [];
+(window as unknown as { openedFiles: typeof opened }).openedFiles = opened;
+let preferredOpener: string = "vs-code";
+
 export const handlers: Record<string, Handler> = {
+  file_openers: () => ({ available: ["vs-code", "cursor", "default-app", "folder"], preferred: preferredOpener }),
+  open_file: ({ path, how }) => {
+    opened.push([path as string, how as string]);
+    if (how !== "folder") preferredOpener = how as string;
+    return null;
+  },
   timeline: ({ filter }) => {
     const card = selectedCard();
     const active = (filter as TimelineFilter | undefined) ?? "key";

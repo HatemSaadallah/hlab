@@ -12,6 +12,9 @@ update notes are taken from the section for that version.
   packages download in the background and install when you click Install. Settings has
   the switches and Check now. Every download is checked against rlab's signing key.
   Windows now installs with a new setup program: uninstall the old one first.
+- **Open files from the Timeline.** A file an agent wrote or read opens in VS Code,
+  Cursor or the default app, or shows in its folder; the last choice becomes the
+  default, and double-clicking a file's line uses it.
 - **Per-step ETA.** Board rows and graph tiles show when each substep should be done;
   the substep header says how much work is left and where the estimate comes from.
 - **Compute counts.** The Compute tab's name carries how many runs are running (green)
