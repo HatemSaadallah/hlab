@@ -6,6 +6,12 @@ update notes are taken from the section for that version.
 ## Unreleased
 
 ### New
+- **Automatic updates.** rlab checks for a new version at startup and every 6 hours and
+  installs it when no agent is working (or when you quit): macOS app, Windows setup
+  program, AppImage and `~/.local` installs update themselves; .deb, .rpm and Arch
+  packages download in the background and install when you click Install. Settings has
+  the switches and Check now. Every download is checked against rlab's signing key.
+  Windows now installs with a new setup program: uninstall the old one first.
 - **Per-step ETA.** Board rows and graph tiles show when each substep should be done;
   the substep header says how much work is left and where the estimate comes from.
 - **Compute counts.** The Compute tab's name carries how many runs are running (green)
