@@ -1263,6 +1263,8 @@ export type PermissionOption = {
 	label: string,
 	/**  What the mode lets an agent do, in a few words. */
 	hint: string,
+	/**  Asked before the footer saves this mode, which a misclick must not turn on. */
+	confirm: string | null,
 };
 
 export type PlanEdge = {
