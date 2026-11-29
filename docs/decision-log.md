@@ -306,6 +306,19 @@ changes; distinguish confirmed requirements from assumptions.
   reset time, so the suggestion never points at a backend that cannot work (on
   2026-11-28 agents were moved onto AGY while it was out of quota).
 
+- **Automatic commits run off the workspace thread and share one git slot
+  (2026-11-29).** A passed check only queues its substep; a background pass commits
+  (running the project's hooks) and pushes, then reports back on a later tick, so a slow
+  hook or push no longer freezes every screen. The app has one git slot
+  (`rlab-app/src/git_slot.rs`): the Git tab's actions are refused while it is taken and
+  automatic commits wait for it. Read-only git calls set `GIT_OPTIONAL_LOCKS=0`, and the
+  Git tab reads git at most every two seconds unless a git action just finished.
+- **Commit all in the Git tab (2026-11-29).** With nothing staged it commits the work and
+  rlab's records but leaves out files over 20 MB, as substep commits do, and says which.
+  When only rlab's records changed, there is nothing for the researcher to commit. Status
+  is read with `-z`, limited to the project folder, so accented names, renames and
+  projects inside a larger repository work.
+
 ## Provisional assumptions
 
 - **One active workflow per project.** A new workflow is blocked until the current
