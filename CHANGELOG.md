@@ -29,6 +29,10 @@ update notes are taken from the section for that version.
   committed too.
 
 ### Fixed
+- **Starting a cluster run no longer overwrites the output of runs still going there.**
+  rlab copied the project to the cluster including every run folder, so the laptop's
+  older copies replaced the log and metrics files of jobs that were running; they kept
+  writing to the replaced files. Only the run being launched is copied now.
 - An agent that is only waiting for its runs gives its session slot to a substep queued
   for one, and starts again when a run ends. Two agents waiting hours on cluster jobs
   used to keep every other substep from starting.

@@ -58,19 +58,12 @@ impl SshRunner {
             .unwrap_or_default()
     }
 
-    /// Copy the project (without environments, artifacts and git) to the remote machine.
-    fn push(&self, root: &Path) -> Result<String> {
+    /// Copy the project (without environments, artifacts, git and other runs' folders)
+    /// to the remote machine, for launching `run`.
+    fn push(&self, root: &Path, run: &RunRecord) -> Result<String> {
         let project = self.project_dir(root);
         ssh(&self.host, &format!("mkdir -p {project}"))?;
-        let mut args = vec!["-az".to_string()];
-        args.extend(
-            SYNC_EXCLUDES
-                .iter()
-                .map(|exclude| format!("--exclude={exclude}")),
-        );
-        args.push(format!("{}/", root.display()));
-        args.push(format!("{}:{project}/", self.host));
-        rsync(&args)?;
+        rsync(&push_args(root, &self.host, &project, run))?;
         Ok(project)
     }
 
@@ -126,7 +119,7 @@ impl SshRunner {
 
 impl Runner for SshRunner {
     fn launch(&self, root: &Path, run: &mut RunRecord) -> Result<()> {
-        let project = self.push(root)?;
+        let project = self.push(root, run)?;
         let dir = relative_dir(run);
         let script = wrapped(run, &dir).replace('\'', "'\\''");
         let command = format!(
@@ -260,7 +253,7 @@ impl Runner for SlurmRunner {
         let script_path = run.dir(root).join("job.sbatch");
         let script = self.batch_script(&project, run, &dir);
         crate::util::fs::write_atomic(&script_path, script)?;
-        self.remote.push(root)?;
+        self.remote.push(root, run)?;
         let submitted = ssh(
             &self.remote.host,
             &format!("cd {project} && sbatch --parsable {dir}/job.sbatch"),
@@ -329,6 +322,26 @@ pub fn ssh(host: &str, command: &str) -> Result<String> {
 /// back would overwrite the record and lose track of the job.
 const LOCAL_RECORDS: [&str; 3] = ["run.json", "job.sbatch", record::QUEUE_STATE];
 
+/// `rsync` arguments that copy the project to `host:project` for launching `run`. Other
+/// runs' folders stay out: on the machine they hold the live output of jobs that may
+/// still be running, and the local copies (fetched a while ago) are older. Copying them
+/// replaced files under running jobs, which kept writing to the replaced ones.
+fn push_args(root: &Path, host: &str, project: &str, run: &RunRecord) -> Vec<String> {
+    let mut args = vec!["-az".to_string()];
+    args.extend(
+        SYNC_EXCLUDES
+            .iter()
+            .map(|exclude| format!("--exclude={exclude}")),
+    );
+    // rsync takes the first rule that matches: the launched run's folder first, then
+    // every other run folder of every card.
+    args.push(format!("--include=/{}/***", relative_dir(run)));
+    args.push("--exclude=/research/experiments/*/runs/*".to_string());
+    args.push(format!("{}/", root.display()));
+    args.push(format!("{host}:{project}/"));
+    args
+}
+
 /// `rsync` arguments that bring a run's remote folder back, leaving rlab's records alone.
 fn fetch_args(host: &str, remote: &str, local: &Path) -> Vec<String> {
     let mut args = vec!["-az".to_string()];
@@ -359,6 +372,81 @@ fn rsync(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn launched(card: &str, run: &str) -> RunRecord {
+        RunRecord {
+            run: run.to_string(),
+            card: card.to_string(),
+            kind: crate::types::RunKind::Full,
+            target: "cluster".to_string(),
+            started_ms: 0,
+            job_id: None,
+            remote_dir: None,
+            environment: serde_json::Value::Null,
+            config_hash: None,
+            workflow_revision: 1,
+        }
+    }
+
+    /// Run rsync locally with `push_args`' filters into `dest`, and list what arrived.
+    fn pushed(root: &Path, dest: &Path, run: &RunRecord) -> Vec<String> {
+        let args = push_args(root, "unused", "unused", run);
+        let filters: Vec<&String> = args.iter().filter(|arg| arg.starts_with("--")).collect();
+        let status = std::process::Command::new("rsync")
+            .arg("-a")
+            .args(filters)
+            .arg(format!("{}/", root.display()))
+            .arg(format!("{}/", dest.display()))
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let mut files: Vec<String> = walk(dest)
+            .into_iter()
+            .map(|path| path.strip_prefix(dest).unwrap().display().to_string())
+            .collect();
+        files.sort();
+        files
+    }
+
+    fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                found.extend(walk(&path));
+            } else {
+                found.push(path);
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn a_push_copies_the_launched_run_but_never_other_runs_folders() {
+        let project = tempfile::tempdir().unwrap();
+        let dest = tempfile::tempdir().unwrap();
+        let root = project.path();
+        for file in [
+            "research/experiments/e0001/run.sh",
+            "research/experiments/e0001/runs/r1/metrics.jsonl",
+            "research/experiments/e0001/runs/r2/job.sbatch",
+            "research/experiments/e0002/runs/r4/metrics.jsonl",
+            "src/model.py",
+        ] {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "x").unwrap();
+        }
+        let files = pushed(root, dest.path(), &launched("e0001", "r2"));
+        assert_eq!(
+            files,
+            [
+                "research/experiments/e0001/run.sh",
+                "research/experiments/e0001/runs/r2/job.sbatch",
+                "src/model.py",
+            ]
+        );
+    }
 
     fn slurm_run(root: &Path) -> RunRecord {
         let run = RunRecord {
