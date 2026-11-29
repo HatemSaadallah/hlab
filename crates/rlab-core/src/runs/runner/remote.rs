@@ -95,7 +95,7 @@ impl SshRunner {
         slurm: Option<RunState>,
     ) -> Result<RunState> {
         let error = match fetched {
-            Ok(()) => return Ok(slurm.unwrap_or_else(|| run.local_state(root))),
+            Ok(()) => return settle_fetched(root, run, slurm),
             Err(error) => error,
         };
         let gone = match (&run.remote_dir, slurm) {
@@ -149,6 +149,23 @@ impl Runner for SshRunner {
     fn cancel(&self, root: &Path, run: &RunRecord) -> Result<()> {
         ssh(&self.host, &remote_cancel_script(run))?;
         self.fetch(root, run)
+    }
+}
+
+/// The state of a run whose folder came back: its own exit code if it wrote one. A job
+/// Slurm says has ended without writing one (cancelled, killed, or failed in its setup)
+/// gets Slurm's exit code recorded, so it is not asked about again and stays known while
+/// the machine is out of reach.
+fn settle_fetched(root: &Path, run: &RunRecord, slurm: Option<RunState>) -> Result<RunState> {
+    let local = run.local_state(root);
+    match (local, slurm) {
+        (RunState::Finished(code), _) => Ok(RunState::Finished(code)),
+        (RunState::Running, Some(RunState::Finished(code))) => run.record_ended(
+            root,
+            "rlab recorded the exit code Slurm gave: the job ended without writing its own",
+            code,
+        ),
+        (RunState::Running, _) => Ok(RunState::Running),
     }
 }
 
@@ -342,6 +359,50 @@ fn rsync(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn slurm_run(root: &Path) -> RunRecord {
+        let run = RunRecord {
+            run: "r1".to_string(),
+            card: "e0001".to_string(),
+            kind: crate::types::RunKind::Full,
+            target: "cluster".to_string(),
+            started_ms: 0,
+            job_id: Some("7".to_string()),
+            remote_dir: Some("/x".to_string()),
+            environment: serde_json::Value::Null,
+            config_hash: None,
+            workflow_revision: 1,
+        };
+        run.save(root).unwrap();
+        run
+    }
+
+    #[test]
+    fn a_job_slurm_says_ended_without_an_exit_code_gets_slurms_code_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = slurm_run(dir.path());
+        let state = settle_fetched(dir.path(), &run, Some(RunState::Finished(130))).unwrap();
+        assert_eq!(state, RunState::Finished(130));
+        assert_eq!(run.local_state(dir.path()), RunState::Finished(130));
+    }
+
+    #[test]
+    fn a_runs_own_exit_code_wins_over_slurms() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = slurm_run(dir.path());
+        std::fs::write(run.dir(dir.path()).join("exit_code"), "0").unwrap();
+        let state = settle_fetched(dir.path(), &run, Some(RunState::Finished(1))).unwrap();
+        assert_eq!(state, RunState::Finished(0));
+    }
+
+    #[test]
+    fn a_job_still_in_slurm_stays_running_with_nothing_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = slurm_run(dir.path());
+        let state = settle_fetched(dir.path(), &run, Some(RunState::Running)).unwrap();
+        assert_eq!(state, RunState::Running);
+        assert!(!run.dir(dir.path()).join("exit_code").exists());
+    }
 
     #[test]
     fn a_run_whose_folder_is_gone_is_recorded_with_slurms_end_or_as_lost() {
