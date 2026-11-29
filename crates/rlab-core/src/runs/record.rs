@@ -41,9 +41,40 @@ pub fn run_dir(root: &Path, card_id: &str, run: &str) -> PathBuf {
     runs_dir(root, card_id).join(run)
 }
 
+/// The exit code rlab records for a run that never reached its machine.
+pub const NOT_LAUNCHED: i32 = 255;
+
+/// How long a remote run may go without a remote folder before rlab takes it that the
+/// launch never got through. Launching syncs the project first, which can take a while.
+const LAUNCH_GRACE_MS: u64 = 60 * 60 * 1000;
+
 impl RunRecord {
     pub fn dir(&self, root: &Path) -> PathBuf {
         run_dir(root, &self.card, &self.run)
+    }
+
+    /// A remote run that has no remote folder long after it started: its launch failed
+    /// before rlab learned to record that, so nothing will ever finish it.
+    pub fn never_launched(&self, now_ms: u64) -> bool {
+        self.target != super::targets::LOCAL
+            && self.remote_dir.is_none()
+            && now_ms.saturating_sub(self.started_ms) > LAUNCH_GRACE_MS
+    }
+
+    /// Record that the run never started on its machine: the reason in its log and
+    /// [`NOT_LAUNCHED`] as its exit code, so nothing waits for it.
+    pub fn record_not_launched(&self, root: &Path, reason: &str) -> Result<RunState> {
+        let dir = self.dir(root);
+        std::fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
+        let log = dir.join("log.txt");
+        let mut text = std::fs::read_to_string(&log).unwrap_or_default();
+        text.push_str(&format!(
+            "rlab could not start this run on {}: {reason}\n",
+            self.target
+        ));
+        crate::util::fs::write_atomic(&log, text)?;
+        crate::util::fs::write_atomic(&dir.join("exit_code"), format!("{NOT_LAUNCHED}\n"))?;
+        Ok(RunState::Finished(NOT_LAUNCHED))
     }
 
     pub fn save(&self, root: &Path) -> Result<()> {

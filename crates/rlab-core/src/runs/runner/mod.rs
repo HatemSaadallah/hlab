@@ -74,16 +74,33 @@ pub fn start(root: &Path, card_id: &str, target_name: &str, kind: RunKind) -> Re
         workflow_revision: crate::project::plan::current_revision(root),
     };
     run.save(root)?;
-    runner.launch(root, &mut run)?;
+    if let Err(error) = runner.launch(root, &mut run) {
+        // Without this the record would say "running" forever and its agent would wait.
+        run.record_not_launched(root, &error.to_string())?;
+        return Err(error);
+    }
     run.save(root)?;
     Ok(run)
 }
 
 pub fn refresh(root: &Path, run: &RunRecord) -> Result<RunState> {
+    if let RunState::Finished(code) = run.local_state(root) {
+        return Ok(RunState::Finished(code));
+    }
+    if run.never_launched(record::now_ms()) {
+        return run.record_not_launched(
+            root,
+            "it never reached the machine (no remote folder was recorded)",
+        );
+    }
     runner_for(root, &run.target)?.refresh(root, run)
 }
 
 pub fn cancel(root: &Path, run: &RunRecord) -> Result<()> {
+    if run.target != targets::LOCAL && run.remote_dir.is_none() {
+        run.record_not_launched(root, "it was cancelled before it reached the machine")?;
+        return Ok(());
+    }
     runner_for(root, &run.target)?.cancel(root, run)
 }
 
@@ -192,6 +209,72 @@ mod tests {
         }
         assert!(!child_running(), "cancel left the run's child running");
         assert_eq!(run.local_state(dir.path()), RunState::Finished(130));
+    }
+
+    fn remote_run(root: &Path, started_ms: u64) -> RunRecord {
+        let run = RunRecord {
+            run: "r2".to_string(),
+            card: "e0001".to_string(),
+            kind: RunKind::Full,
+            target: "cluster".to_string(),
+            started_ms,
+            job_id: None,
+            remote_dir: None,
+            environment: serde_json::Value::Null,
+            config_hash: None,
+            workflow_revision: 1,
+        };
+        run.save(root).unwrap();
+        run
+    }
+
+    #[test]
+    fn a_remote_run_that_never_reached_its_machine_ends_with_its_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = remote_run(dir.path(), 0);
+        let state = refresh(dir.path(), &run).unwrap();
+        assert_eq!(state, RunState::Finished(record::NOT_LAUNCHED));
+        assert_eq!(
+            run.local_state(dir.path()),
+            RunState::Finished(record::NOT_LAUNCHED)
+        );
+        let log = std::fs::read_to_string(run.dir(dir.path()).join("log.txt")).unwrap();
+        assert!(log.contains("never reached the machine"), "{log}");
+    }
+
+    #[test]
+    fn a_remote_run_still_being_launched_is_not_given_up_on() {
+        let run = remote_run(tempfile::tempdir().unwrap().path(), record::now_ms());
+        assert!(!run.never_launched(record::now_ms()));
+    }
+
+    #[test]
+    fn cancelling_a_remote_run_that_never_launched_needs_no_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = remote_run(dir.path(), record::now_ms());
+        cancel(dir.path(), &run).unwrap();
+        assert_eq!(
+            run.local_state(dir.path()),
+            RunState::Finished(record::NOT_LAUNCHED)
+        );
+    }
+
+    #[test]
+    fn a_failed_launch_is_recorded_so_nothing_waits_for_it() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), &run_script("e0001"), "echo hi\n");
+        // `.invalid` never resolves, so the launch fails without touching the network.
+        let target = "[targets.cluster]\nkind = \"ssh\"\nhost = \"rlab-test.invalid\"\nworkdir = \"/tmp/rlab\"\n";
+        write(dir.path(), "research/targets.toml", target);
+        assert!(start(dir.path(), "e0001", "cluster", RunKind::Full).is_err());
+        let runs = record::list(dir.path(), "e0001").unwrap();
+        let [run] = runs.as_slice() else {
+            panic!("expected one run record, got {runs:?}");
+        };
+        assert_eq!(
+            run.local_state(dir.path()),
+            RunState::Finished(record::NOT_LAUNCHED)
+        );
     }
 
     #[test]
