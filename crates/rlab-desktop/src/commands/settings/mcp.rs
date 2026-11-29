@@ -41,7 +41,6 @@ pub fn pretty(value: &impl Serialize) -> String {
     serde_json::to_string_pretty(value).expect("JSON values serialize")
 }
 
-
 /// The configuration rlab builds for a session, from the same code the sessions use.
 fn preview(places: &Places, servers: &BTreeMap<String, Value>) -> String {
     let project = places.project.clone().unwrap_or_default();
@@ -94,7 +93,10 @@ pub fn save(places: &Places, text: &str) -> Result<String, String> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn settings_check_mcp(engine: State<'_, Engine>, text: String) -> Result<McpCheck, String> {
+pub async fn settings_check_mcp(
+    engine: State<'_, Engine>,
+    text: String,
+) -> Result<McpCheck, String> {
     let places = super::places(&engine).await?;
     Ok(check(&places, &text))
 }
@@ -114,15 +116,24 @@ mod tests {
     #[test]
     fn the_preview_includes_saved_servers_and_rlabs_own_for_the_card() {
         let fixture = Fixture::new("");
-        let message = save(&fixture.places, r#"{"files": {"command": "node", "args": ["s.js"]}}"#);
+        let message = save(
+            &fixture.places,
+            r#"{"files": {"command": "node", "args": ["s.js"]}}"#,
+        );
         assert!(message.unwrap().starts_with("Saved"));
         let view = mcp_view(&fixture.places, &mut Vec::new());
         assert!(view.text.contains("\"files\""));
         let preview: Value = serde_json::from_str(&view.preview).unwrap();
         assert_eq!(preview["mcpServers"]["files"]["command"], "node");
-        assert_eq!(preview["mcpServers"]["rlab"]["env"]["RLAB_CARD"], "e0001-data");
+        assert_eq!(
+            preview["mcpServers"]["rlab"]["env"]["RLAB_CARD"],
+            "e0001-data"
+        );
         let project = fixture.root().display().to_string();
-        assert_eq!(preview["mcpServers"]["rlab"]["env"]["RLAB_PROJECT"], project);
+        assert_eq!(
+            preview["mcpServers"]["rlab"]["env"]["RLAB_PROJECT"],
+            project
+        );
     }
 
     #[test]
@@ -135,7 +146,10 @@ mod tests {
         };
         settings::save_prefs_to(&path, &personal).unwrap();
         save(&fixture.places, "{}").unwrap();
-        assert_eq!(settings::load_prefs_from(&path).api_key_command, "pass show key");
+        assert_eq!(
+            settings::load_prefs_from(&path).api_key_command,
+            "pass show key"
+        );
     }
 
     #[test]

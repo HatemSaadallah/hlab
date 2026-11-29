@@ -190,7 +190,10 @@ mod tests {
         form.model = "  ".into();
         form.use_api_key = true;
         let problems = check(&form);
-        assert_eq!(problems.model.as_deref(), Some("Enter a model alias or model ID."));
+        assert_eq!(
+            problems.model.as_deref(),
+            Some("Enter a model alias or model ID.")
+        );
         assert!(problems.api_key_command.unwrap().contains("helper command"));
     }
 
@@ -263,7 +266,10 @@ mod tests {
         let error = save(&fixture.places, &form).unwrap_err();
         assert!(error.starts_with("Not saved."), "{error}");
         assert_eq!(fixture.config(), "[agents]\nmodel = \"opus\"\n");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"mcp_servers\": {");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{\"mcp_servers\": {"
+        );
     }
 
     #[test]
@@ -296,7 +302,10 @@ mod tests {
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o555)).unwrap();
         let error = save(&fixture.places, &form()).unwrap_err();
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(error.starts_with("Project settings saved, but personal settings failed"), "{error}");
+        assert!(
+            error.starts_with("Project settings saved, but personal settings failed"),
+            "{error}"
+        );
         assert!(fixture.config().contains("[agents]"));
     }
 }

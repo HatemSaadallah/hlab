@@ -149,7 +149,10 @@ mod tests {
         assert_eq!(row.headline, "a@uni.edu");
         assert_eq!(row.detail.as_deref(), Some("Lab · max"));
         assert!(row.can_sign_in);
-        assert_eq!(refreshed_message(&row), "Refreshed the Claude Code account.");
+        assert_eq!(
+            refreshed_message(&row),
+            "Refreshed the Claude Code account."
+        );
     }
 
     #[test]

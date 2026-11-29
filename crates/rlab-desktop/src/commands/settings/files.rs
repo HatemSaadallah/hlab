@@ -123,7 +123,10 @@ fn project_config_error(text: &str) -> Option<String> {
 /// Write `text` to `path` if it is valid TOML, creating the folder.
 pub fn save_toml(path: &Path, text: &str) -> Result<(), String> {
     if let Some(problem) = check_toml(text) {
-        let at = problem.line.map(|line| format!(" (line {line})")).unwrap_or_default();
+        let at = problem
+            .line
+            .map(|line| format!(" (line {line})"))
+            .unwrap_or_default();
         return Err(format!("Not saved: invalid TOML{at}: {}", problem.message));
     }
     let parent = path
@@ -255,7 +258,12 @@ mod tests {
     fn a_config_the_other_tabs_cannot_read_is_not_written() {
         let fixture = Fixture::new("[agents]\n");
         let unknown = "[agents]\nruns_on = \"claud\"\n";
-        assert!(check_project_config(unknown).unwrap().message.starts_with("[agents]"));
+        assert!(
+            check_project_config(unknown)
+                .unwrap()
+                .message
+                .starts_with("[agents]")
+        );
         let error = save_project_config(fixture.root(), unknown).unwrap_err();
         assert!(error.starts_with("Not saved: [agents]"), "{error}");
         let wrong_type = "[agents]\nmax_sessions = \"3\"\n";

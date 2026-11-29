@@ -204,7 +204,11 @@ fn layout_vars(prefs: &Preferences) -> Vec<CssVar> {
     vars
 }
 
-pub fn appearance_view(prefs: &Preferences, saved: bool, problem: Option<String>) -> AppearanceView {
+pub fn appearance_view(
+    prefs: &Preferences,
+    saved: bool,
+    problem: Option<String>,
+) -> AppearanceView {
     let current = tokens::tokens(prefs.preset, prefs.custom_palette());
     let presets = Preset::ALL
         .into_iter()
@@ -226,7 +230,8 @@ pub fn appearance_view(prefs: &Preferences, saved: bool, problem: Option<String>
         .map(|(name, value)| var(name, value))
         .collect();
     vars.extend(layout_vars(prefs));
-    let zoom = f64::from(prefs.get(Setting::Font)) / 16.0 * f64::from(prefs.get(Setting::Zoom)) / 100.0;
+    let zoom =
+        f64::from(prefs.get(Setting::Font)) / 16.0 * f64::from(prefs.get(Setting::Zoom)) / 100.0;
     AppearanceView {
         preset: prefs.preset.into(),
         presets,
@@ -276,7 +281,11 @@ pub fn follow_theme(prefs: &mut Preferences, light: bool) -> bool {
     if tokens::is_light(&current) == light {
         return false;
     }
-    prefs.preset = if light { Preset::Light } else { Preset::Graphite };
+    prefs.preset = if light {
+        Preset::Light
+    } else {
+        Preset::Graphite
+    };
     true
 }
 
@@ -368,7 +377,10 @@ pub async fn appearance_set_colors(
     webview: tauri::Webview,
     colors: ColorSet,
 ) -> Result<AppearanceView, String> {
-    run(webview, move |prefs| set_colors(prefs, &colors).map(|()| true)).await
+    run(webview, move |prefs| {
+        set_colors(prefs, &colors).map(|()| true)
+    })
+    .await
 }
 
 /// Go back to the current preset's own colours.

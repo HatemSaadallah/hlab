@@ -99,7 +99,10 @@ pub fn save_checker(root: &Path, form: &CheckerForm) -> Result<String, String> {
     let model = (!model.is_empty()).then_some(model);
     save_primary_checker(root, &view.name, form.program.into(), model)
         .map_err(|err| err.to_string())?;
-    Ok(format!("Saved {} as the core checker.", form.program.label()))
+    Ok(format!(
+        "Saved {} as the core checker.",
+        form.program.label()
+    ))
 }
 
 #[tauri::command]
@@ -167,7 +170,11 @@ mod tests {
         let view = checker_view(fixture.root());
         assert_eq!(view.form.program, CheckerProgram::Agy);
         assert_eq!(view.form.model, "");
-        assert!(fixture.config().contains("[checkers.first]\nbackend = \"codex\""));
+        assert!(
+            fixture
+                .config()
+                .contains("[checkers.first]\nbackend = \"codex\"")
+        );
     }
 
     #[test]
@@ -175,7 +182,11 @@ mod tests {
         let fixture = Fixture::new("[check\n");
         let view = checker_view(fixture.root());
         assert_eq!(view.checks, ChecksState::Unreadable);
-        assert!(view.problem.unwrap().starts_with("Cannot read the checker settings"));
+        assert!(
+            view.problem
+                .unwrap()
+                .starts_with("Cannot read the checker settings")
+        );
         let form = CheckerForm {
             program: CheckerProgram::Claude,
             model: String::new(),
@@ -187,7 +198,11 @@ mod tests {
     #[test]
     fn turning_checks_off_and_on_is_saved() {
         let fixture = Fixture::new("");
-        assert!(set_checks_enabled(fixture.root(), false).unwrap().contains("off"));
+        assert!(
+            set_checks_enabled(fixture.root(), false)
+                .unwrap()
+                .contains("off")
+        );
         assert_eq!(checker_view(fixture.root()).checks, ChecksState::Off);
         set_checks_enabled(fixture.root(), true).unwrap();
         assert_eq!(checker_view(fixture.root()).checks, ChecksState::On);

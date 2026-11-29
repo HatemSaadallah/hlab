@@ -208,7 +208,9 @@ mod tests {
 
     #[test]
     fn a_project_shows_every_tab_from_its_files() {
-        let fixture = Fixture::new("[project]\nname = \"Grid cells\"\n\n[agents]\nmodel = \"opus\"\nmax_sessions = 3\n");
+        let fixture = Fixture::new(
+            "[project]\nname = \"Grid cells\"\n\n[agents]\nmodel = \"opus\"\nmax_sessions = 3\n",
+        );
         let view = settings_view(&fixture.places);
         let project = view.project.unwrap();
         assert_eq!(project.name, "Grid cells");
@@ -227,7 +229,12 @@ mod tests {
     fn an_unreadable_config_locks_the_agent_tab_and_says_why() {
         let fixture = Fixture::new("[agents\n");
         let view = settings_view(&fixture.places);
-        assert!(view.agent.locked.unwrap().starts_with("Cannot read the agent settings"));
+        assert!(
+            view.agent
+                .locked
+                .unwrap()
+                .starts_with("Cannot read the agent settings")
+        );
         assert!(!view.problems.is_empty());
         assert_eq!(view.project.unwrap().config.text, "[agents\n");
     }

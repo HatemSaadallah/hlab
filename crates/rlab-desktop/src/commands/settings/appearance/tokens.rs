@@ -157,7 +157,11 @@ pub fn derive(preset: Preset, palette: Palette) -> Tokens {
         line: towards_text(if contrast { 0.6 } else { 0.12 }),
         line_strong: towards_text(if contrast { 0.85 } else { 0.2 }),
         text,
-        muted: if contrast { text } else { mix(background, text, 0.62) },
+        muted: if contrast {
+            text
+        } else {
+            mix(background, text, 0.62)
+        },
         faint: mix(background, text, if contrast { 0.78 } else { 0.42 }),
         accent,
         accent_fg: if lightness(accent) > 0.55 {

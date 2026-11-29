@@ -6,8 +6,8 @@
 mod account;
 mod changes;
 mod diff;
-mod fresh;
 mod flight;
+mod fresh;
 mod names;
 mod plain;
 #[cfg(test)]

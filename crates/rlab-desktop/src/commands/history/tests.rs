@@ -102,7 +102,11 @@ fn a_step_with_only_file_reads_says_so_instead_of_nothing() {
     append(dir.path(), &card_id, "quiet", read);
     let workspace = open(dir.path(), &card_id);
     let events = step_events_of(&snapshot(&workspace, &card_id).unwrap(), "quiet");
-    let titles: Vec<&str> = events.lines.iter().map(|line| line.title.as_str()).collect();
+    let titles: Vec<&str> = events
+        .lines
+        .iter()
+        .map(|line| line.title.as_str())
+        .collect();
     assert!(titles.is_empty(), "{titles:?}");
     assert_eq!(events.hidden, 1);
     assert_eq!(events.empty_note, "Only file reads and tool use so far.");
@@ -183,7 +187,10 @@ fn review_shows_gates_and_the_latest_verdict_worst_finding_first() {
             ("G4", GateStatus::Failed)
         ]
     );
-    assert_eq!(view.gates[0].failure.as_deref(), Some("Failed on attempt 2"));
+    assert_eq!(
+        view.gates[0].failure.as_deref(),
+        Some("Failed on attempt 2")
+    );
     assert_eq!(view.gates[0].title, "Plan frozen before the run");
     assert_eq!(view.gates[2].failure.as_deref(), Some("Failed at check #1"));
     assert_eq!(view.gates[1].failure, None);
