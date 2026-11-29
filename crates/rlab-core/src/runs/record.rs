@@ -43,6 +43,9 @@ pub fn run_dir(root: &Path, card_id: &str, run: &str) -> PathBuf {
 
 /// The file in a run folder holding its Slurm job's queue state, as `squeue` last said.
 pub const QUEUE_STATE: &str = "queue_state";
+/// The queue state of a run the cluster would not take yet (its per-user job limit was
+/// reached): Assay submits it when there is room.
+pub const WAITING_TO_SUBMIT: &str = "WAITING_TO_SUBMIT";
 
 /// The exit code Assay records for a run that never reached its machine, or whose folder
 /// there is gone before it said how it ended.
@@ -68,7 +71,10 @@ impl RunRecord {
     /// Record that the run never started on its machine: the reason in its log and
     /// [`NOT_LAUNCHED`] as its exit code, so nothing waits for it.
     pub fn record_not_launched(&self, root: &Path, reason: &str) -> Result<RunState> {
-        let line = format!("Assay could not start this run on {}: {reason}", self.target);
+        let line = format!(
+            "Assay could not start this run on {}: {reason}",
+            self.target
+        );
         self.record_ended(root, &line, NOT_LAUNCHED)
     }
 
@@ -109,10 +115,22 @@ impl RunRecord {
         crate::util::fs::write_atomic(&path, format!("{state}\n"))
     }
 
-    /// Whether its Slurm job is still waiting in the queue rather than running.
-    pub fn waiting_in_queue(&self, root: &Path) -> bool {
+    fn queue_state(&self, root: &Path) -> Option<String> {
         std::fs::read_to_string(self.dir(root).join(QUEUE_STATE))
-            .is_ok_and(|state| state.trim() == "PENDING")
+            .ok()
+            .map(|state| state.trim().to_string())
+    }
+
+    /// Whether it waits for the cluster: its job pending in the queue, or not submitted
+    /// yet because the per-user job limit was reached.
+    pub fn waiting_in_queue(&self, root: &Path) -> bool {
+        self.queue_state(root)
+            .is_some_and(|state| state == "PENDING" || state == WAITING_TO_SUBMIT)
+    }
+
+    /// Whether Assay still has to submit it (the cluster's job limit was reached).
+    pub fn waiting_to_submit(&self, root: &Path) -> bool {
+        self.job_id.is_none() && self.queue_state(root).as_deref() == Some(WAITING_TO_SUBMIT)
     }
 
     /// The state as far as the local copy of the run folder knows.

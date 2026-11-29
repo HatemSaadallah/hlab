@@ -18,6 +18,14 @@ fn text<E: std::fmt::Display>(err: E) -> String {
 pub fn run(root: &Path, card: &str, target: &str, smoke: bool) -> Outcome {
     let kind = if smoke { RunKind::Smoke } else { RunKind::Full };
     let run = runner::start(root, card, target, kind).map_err(text)?;
+    if run.waiting_to_submit(root) {
+        return Ok(format!(
+            "Created {} ({kind:?}) on {target}, but the cluster's per-user job limit is reached, \
+             so it is waiting to be submitted. Assay submits it as soon as a job slot frees and the \
+             studio tells you when it ends: end your turn instead of waiting or reporting a block.",
+            run.run
+        ));
+    }
     let job = run
         .job_id
         .map(|id| format!(" (Slurm job {id})"))

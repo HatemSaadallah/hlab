@@ -246,18 +246,25 @@ impl SlurmRunner {
     }
 }
 
-impl Runner for SlurmRunner {
-    fn launch(&self, root: &Path, run: &mut RunRecord) -> Result<()> {
-        let project = self.remote.project_dir(root);
+impl SlurmRunner {
+    /// Submit the run's batch script, pushed with the project. Returns false when the
+    /// cluster refused it only for the per-user job limit: it can be submitted later.
+    fn submit(&self, run: &mut RunRecord) -> Result<bool> {
         let dir = relative_dir(run);
-        let script_path = run.dir(root).join("job.sbatch");
-        let script = self.batch_script(&project, run, &dir);
-        crate::util::fs::write_atomic(&script_path, script)?;
-        self.remote.push(root, run)?;
-        let submitted = ssh(
-            &self.remote.host,
-            &format!("cd {project} && sbatch --parsable {dir}/job.sbatch"),
-        )?;
+        let remote = run
+            .remote_dir
+            .clone()
+            .ok_or_else(|| Error::Config(format!("{} was never copied to the cluster", run.run)))?;
+        let project = remote
+            .strip_suffix(&format!("/{dir}"))
+            .unwrap_or(&remote)
+            .to_string();
+        let command = format!("cd {project} && sbatch --parsable {dir}/job.sbatch");
+        let submitted = match ssh(&self.remote.host, &command) {
+            Ok(output) => output,
+            Err(error) if submit_limit_reached(&error.to_string()) => return Ok(false),
+            Err(error) => return Err(error),
+        };
         run.job_id = Some(
             submitted
                 .trim()
@@ -266,8 +273,39 @@ impl Runner for SlurmRunner {
                 .unwrap_or_default()
                 .to_string(),
         );
+        Ok(true)
+    }
+}
+
+/// Whether `sbatch` refused a job only because the account has as many jobs submitted as
+/// its QOS or association allows (it would take the job later).
+fn submit_limit_reached(error: &str) -> bool {
+    const MARKERS: [&str; 4] = [
+        "QOSMaxSubmitJobPerUserLimit",
+        "AssocMaxSubmitJobLimit",
+        "MaxSubmitJobs",
+        "job submit limit",
+    ];
+    MARKERS.iter().any(|marker| error.contains(marker))
+}
+
+impl Runner for SlurmRunner {
+    fn launch(&self, root: &Path, run: &mut RunRecord) -> Result<()> {
+        let project = self.remote.project_dir(root);
+        let dir = relative_dir(run);
+        let script_path = run.dir(root).join("job.sbatch");
+        let script = self.batch_script(&project, run, &dir);
+        crate::util::fs::write_atomic(&script_path, script)?;
+        self.remote.push(root, run)?;
         run.remote_dir = Some(format!("{project}/{dir}"));
+        if !self.submit(run)? {
+            run.save_queue_state(root, record::WAITING_TO_SUBMIT)?;
+        }
         Ok(())
+    }
+
+    fn submit_waiting(&self, _root: &Path, run: &mut RunRecord) -> Result<bool> {
+        self.submit(run)
     }
 
     /// A job that left the queue without writing an exit code was killed or never started.
@@ -372,6 +410,18 @@ fn rsync(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_job_limit_is_told_apart_from_other_sbatch_errors() {
+        let full = "ssh hpc failed: sbatch: error: Batch job submission failed: Job violates accounting/QOS policy (job submit limit, user's size and/or time limits)";
+        assert!(submit_limit_reached(full));
+        assert!(submit_limit_reached(
+            "sbatch: error: QOSMaxSubmitJobPerUserLimit"
+        ));
+        assert!(!submit_limit_reached(
+            "sbatch: error: Invalid partition name specified"
+        ));
+    }
 
     fn launched(card: &str, run: &str) -> RunRecord {
         RunRecord {

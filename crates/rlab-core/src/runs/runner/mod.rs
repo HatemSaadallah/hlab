@@ -32,7 +32,16 @@ pub trait Runner {
 
     /// Stop the run.
     fn cancel(&self, root: &Path, run: &RunRecord) -> Result<()>;
+
+    /// Try again to submit a run the target would not take yet. Returns whether it is
+    /// submitted now. Only targets with a job limit ever have such runs.
+    fn submit_waiting(&self, _root: &Path, _run: &mut RunRecord) -> Result<bool> {
+        Ok(false)
+    }
 }
+
+/// The exit code of a run that was stopped on purpose.
+pub const CANCELLED: i32 = 130;
 
 /// The runner for a named target (`local`, or one from targets.toml).
 pub fn runner_for(root: &Path, target_name: &str) -> Result<Box<dyn Runner>> {
@@ -87,6 +96,14 @@ pub fn refresh(root: &Path, run: &RunRecord) -> Result<RunState> {
     if let RunState::Finished(code) = run.local_state(root) {
         return Ok(RunState::Finished(code));
     }
+    if run.waiting_to_submit(root) {
+        let mut waiting = run.clone();
+        if runner_for(root, &run.target)?.submit_waiting(root, &mut waiting)? {
+            waiting.save(root)?;
+            waiting.save_queue_state(root, "PENDING")?;
+        }
+        return Ok(RunState::Running);
+    }
     if run.never_launched(record::now_ms()) {
         return run.record_not_launched(
             root,
@@ -97,6 +114,11 @@ pub fn refresh(root: &Path, run: &RunRecord) -> Result<RunState> {
 }
 
 pub fn cancel(root: &Path, run: &RunRecord) -> Result<()> {
+    if run.waiting_to_submit(root) {
+        let line = "Assay cancelled this run before the cluster had room to take it";
+        run.record_ended(root, line, CANCELLED)?;
+        return Ok(());
+    }
     if run.target != targets::LOCAL && run.remote_dir.is_none() {
         run.record_not_launched(root, "it was cancelled before it reached the machine")?;
         return Ok(());
@@ -275,6 +297,20 @@ mod tests {
             run.local_state(dir.path()),
             RunState::Finished(record::NOT_LAUNCHED)
         );
+    }
+
+    #[test]
+    fn a_run_waiting_to_submit_is_cancelled_without_the_cluster() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut run = remote_run(dir.path(), record::now_ms());
+        run.remote_dir = Some("/x/research/experiments/e0001/runs/r2".to_string());
+        run.save(dir.path()).unwrap();
+        run.save_queue_state(dir.path(), record::WAITING_TO_SUBMIT)
+            .unwrap();
+        assert!(run.waiting_to_submit(dir.path()));
+        assert!(run.waiting_in_queue(dir.path()));
+        cancel(dir.path(), &run).unwrap();
+        assert_eq!(run.local_state(dir.path()), RunState::Finished(CANCELLED));
     }
 
     #[test]
