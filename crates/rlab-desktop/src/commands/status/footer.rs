@@ -116,7 +116,9 @@ pub fn status_bar_view(facts: &WorkspaceFacts, snapshot: &SettingsSnapshot) -> S
 }
 
 fn work_chip(facts: &WorkspaceFacts, snapshot: &SettingsSnapshot) -> WorkChip {
-    let selected = facts.selected.as_ref();
+    // The lead has its own chip; with it selected, this one is about all substeps, as the
+    // Work popover is.
+    let selected = facts.selected_substep();
     let badge = agent_badge(facts, snapshot, selected.map(|(id, _)| id.as_str()));
     let running_summary = selected.is_none().then(|| work_summary(facts)).flatten();
     let detail = snapshot
@@ -169,6 +171,7 @@ mod tests {
     use rlab_core::types::AgentBackend;
 
     use super::*;
+    use crate::commands::status::facts::AgentFacts;
 
     fn eta(waiting_on_you: usize, overdue: bool, unknown: usize) -> Eta {
         Eta {
@@ -233,7 +236,11 @@ mod tests {
             }),
             ..WorkspaceFacts::default()
         };
-        let view = status_bar_view(&facts, &SettingsSnapshot::default());
+        let snapshot = SettingsSnapshot {
+            agents: Some(rlab_core::project::settings::AgentSettings::default()),
+            ..SettingsSnapshot::default()
+        };
+        let view = status_bar_view(&facts, &snapshot);
         let fallback = view.fallback.unwrap();
         assert_eq!(fallback.back_to, "Claude");
         assert!(fallback.text.contains("Codex"), "{}", fallback.text);
@@ -249,5 +256,30 @@ mod tests {
         let view = status_bar_view(&facts, &SettingsSnapshot::default());
         assert_eq!(view.work.scope, "Smoke run");
         assert_eq!(view.work.running_summary, None);
+    }
+
+    #[test]
+    fn with_the_lead_selected_the_work_chip_is_about_all_substeps() {
+        let lead_on_codex = AgentFacts {
+            card_id: LEAD_ID.to_string(),
+            running: true,
+            backend: AgentBackend::Codex,
+            requested_model: None,
+            running_model: Some("gpt-6.1-sol".into()),
+            pending_switch: None,
+        };
+        let facts = WorkspaceFacts {
+            selected: Some((LEAD_ID.to_string(), "Project lead".into())),
+            agents: vec![lead_on_codex],
+            ..WorkspaceFacts::default()
+        };
+        let snapshot = SettingsSnapshot {
+            agents: Some(rlab_core::project::settings::AgentSettings::default()),
+            ..SettingsSnapshot::default()
+        };
+        let view = status_bar_view(&facts, &snapshot);
+        assert_eq!(view.work.scope, "all substeps");
+        assert_eq!(view.work.badge.backend_label, "Claude");
+        assert_eq!(view.lead.backend_label, "Codex");
     }
 }
