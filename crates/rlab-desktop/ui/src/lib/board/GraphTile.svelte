@@ -14,13 +14,16 @@
     color: string;
     dragging: boolean;
     onpointerdown: (event: PointerEvent) => void;
-    onclick: () => void;
+    onclick: (event: MouseEvent) => void;
+    oncontextmenu: (event: MouseEvent) => void;
     onhover: (hovered: boolean) => void;
+    /** One of several substeps selected together (Ctrl-click, Shift-drag). */
+    checked: boolean;
   };
-  let { tile, at, width, height, color, dragging, onpointerdown, onclick, onhover }: Props = $props();
+  let { tile, at, width, height, color, dragging, onpointerdown, onclick, oncontextmenu, onhover, checked }: Props = $props();
 
   const look = $derived(tile.status ? substepLook[tile.status] : undefined);
-  const border = $derived(tile.selected ? "border-accent" : look ? toneBorder[look.tone] : "border-line-strong");
+  const border = $derived(tile.selected || checked ? "border-accent" : look ? toneBorder[look.tone] : "border-line-strong");
   const motion = $derived(
     dragging
       ? "z-20 scale-[1.03] cursor-grabbing shadow-xl"
@@ -36,13 +39,15 @@
   title={tile.title}
   class="absolute flex overflow-hidden rounded-xl border bg-surface text-left shadow-panel {border} {motion} {tile.selected
     ? 'ring-[3px] ring-accent/25'
-    : ''} {look?.working ? 'working' : ''}"
+    : ''} {checked ? 'ring-2 ring-accent/60' : ''} {look?.working ? 'working' : ''}"
   style:left="{at.x}px"
   style:top="{at.y}px"
   style:width="{width}px"
   style:height="{height}px"
   {onpointerdown}
   {onclick}
+  {oncontextmenu}
+  aria-pressed={checked ? "true" : undefined}
   onpointerenter={() => onhover(true)}
   onpointerleave={() => onhover(false)}
 >

@@ -6,6 +6,7 @@ mod fixture;
 mod graph;
 mod list;
 mod playbook;
+pub mod selection;
 mod status;
 
 use std::path::PathBuf;

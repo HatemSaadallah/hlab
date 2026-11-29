@@ -57,7 +57,7 @@ from published findings on research agents, and from profiling the app.
 
 ## D. Interface
 
-1. **Select several steps and right-click** (designed in Figma): Start, Stop, Hold,
+1. ~~Select several steps and right-click~~ (done; Hold is the same as Stop, and model and effort stay in the Work menu because they are shared per backend) (designed in Figma): Start, Stop, Hold,
    Run on, Model, Effort, Check again, Reopen, Open runs, Copy names.
 2. ~~Model change while an agent works~~, ~~open files in an editor~~,
    ~~resizable graph~~ (done).

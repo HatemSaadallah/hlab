@@ -239,7 +239,32 @@ function answer<T>(build: () => T): T | Promise<T> {
   return build();
 }
 
+/** What the fake app was asked to do with selections, for browser tests. */
+const selectionActs: { ids: string[]; action: unknown }[] = [];
+(window as unknown as { selectionActs: typeof selectionActs }).selectionActs = selectionActs;
+
+function selectionOptions(ids: string[]) {
+  const steps = allSubsteps().filter((step) => ids.includes(step.card));
+  const where = (states: SubstepState[]) => steps.filter((step) => states.includes(step.status)).map((step) => step.card);
+  return {
+    canStart: where(["ready", "paused", "needs-you"]),
+    canStop: where(["working", "queued"]),
+    canCheck: [] as string[],
+    titles: steps.map((step) => step.title),
+  };
+}
+
 export const handlers: Record<string, Handler> = {
+  selection_options: ({ cardIds }) => selectionOptions(cardIds as string[]),
+  selection_act: ({ cardIds, action }) => {
+    const ids = cardIds as string[];
+    selectionActs.push({ ids, action });
+    const options = selectionOptions(ids);
+    const kind = (action as { kind: string }).kind;
+    const n = kind === "start" ? options.canStart.length : kind === "stop" ? options.canStop.length : ids.length;
+    const words: Record<string, string> = { start: "Started", stop: "Stopped", "run-on": "Moved", "check-again": "Started the check of" };
+    return `${words[kind] ?? "Did"} ${n === 1 ? "1 substep" : `${n} substeps`}.`;
+  },
   board: () => answer(board),
   playbook: () => answer(playbook),
   toggle_step: ({ stepId }) => {

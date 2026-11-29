@@ -191,6 +191,10 @@ export const commands = {
 	gitSignOut: (login: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("git_sign_out", { login }, options)),
 	/**  The list, the selected item's detail, and what has been read so far. */
 	computeOverview: (options?: InvokeOptions) => typedError<ComputeOverview, string>(__TAURI_INVOKE("compute_overview", undefined, options)),
+	/**  What the selected substeps allow. */
+	selectionOptions: (cardIds: string[], options?: InvokeOptions) => typedError<SelectionOptions, string>(__TAURI_INVOKE("selection_options", { cardIds }, options)),
+	/**  Carry out one action on the selected substeps. */
+	selectionAct: (cardIds: string[], action: SelectionAction, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("selection_act", { cardIds, action }, options)),
 	/**  Save the Hugging Face spending rules. */
 	hfSaveRules: (defaultFlavor: string, askAboveUsd: number | null, stopAtUsd: number | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("hf_save_rules", { defaultFlavor, askAboveUsd, stopAtUsd }, options)),
 	/**  Cancel one of the account's Hugging Face jobs, then read the account again. */
@@ -1938,6 +1942,17 @@ export type Scope =
 export type SelectedStep = {
 	level: StepLevel,
 	id: string,
+};
+
+export type SelectionAction = { kind: "start" } | { kind: "stop" } | { kind: "run-on"; backend: BackendChoice } | { kind: "check-again" };
+
+/**  Which of the selected substeps each action applies to. */
+export type SelectionOptions = {
+	canStart: string[],
+	canStop: string[],
+	/**  Waiting for its independent check, with none running. */
+	canCheck: string[],
+	titles: string[],
 };
 
 /**  One option of a choice: its value, what the button says, and a line explaining it. */

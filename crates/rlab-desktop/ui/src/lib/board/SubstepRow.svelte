@@ -5,22 +5,28 @@
   import Spinner from "$lib/ui/Spinner.svelte";
   import { toneText } from "$lib/ui/tone";
   import { etaSentence, etaShort } from "./eta";
+  import { clickSelects, isSelected, openMenu, selection } from "./selection.svelte";
   import { substepLook } from "./substep";
 
   type Props = { row: BoardSubstep; selected: boolean; onselect: (cardId: string) => void };
   let { row, selected, onselect }: Props = $props();
   const look = $derived(substepLook[row.status]);
   const eta = $derived(etaShort(row.eta));
+  const checked = $derived(isSelected(row.cardId));
 </script>
 
 <button
   type="button"
   data-card={row.cardId}
   aria-current={selected ? "true" : undefined}
-  class="group relative flex w-full items-start gap-2.5 rounded-lg py-2 pr-2.5 pl-3 text-left transition-colors duration-150 {selected
-    ? 'bg-surface-3'
-    : 'hover:bg-surface-2'}"
-  onclick={() => onselect(row.cardId)}
+  aria-pressed={checked ? "true" : undefined}
+  class="group relative flex w-full items-start gap-2.5 rounded-lg py-2 pr-2.5 pl-3 text-left transition-colors duration-150 {checked
+    ? 'bg-accent/12 ring-1 ring-accent/50'
+    : selected
+      ? 'bg-surface-3'
+      : 'hover:bg-surface-2'}"
+  onclick={(event) => clickSelects(event, row.cardId, selection.order) && onselect(row.cardId)}
+  oncontextmenu={(event) => openMenu(event, row.cardId)}
 >
   {#if selected}<span class="absolute inset-y-2 left-0 w-0.5 rounded-full bg-accent"></span>{/if}
   <span class="mt-[3px] grid size-3.5 shrink-0 place-items-center {toneText[look.tone]}">

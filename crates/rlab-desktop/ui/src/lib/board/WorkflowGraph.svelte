@@ -7,6 +7,7 @@
   import { theme } from "$lib/shell/theme.svelte";
   import { canvasSize, dragTo, edgePath, isDrag, onScrollbar, tilePositions, type Point } from "./graph";
   import GraphTile from "./GraphTile.svelte";
+  import { clickSelects, isSelected, openMenu, selection, setSelection } from "./selection.svelte";
   import { own } from "./own";
   import { majorColor } from "./substep";
 
@@ -86,9 +87,26 @@
     return () => element.removeEventListener("wheel", onwheel);
   });
 
+  /** A Shift-drag selection box, in graph coordinates. */
+  let box = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+
+  function graphPoint(event: PointerEvent): { x: number; y: number } {
+    const rect = viewport!.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left + viewport!.scrollLeft) / zoom,
+      y: (event.clientY - rect.top + viewport!.scrollTop) / zoom,
+    };
+  }
+
   function startPan(event: PointerEvent) {
     if (event.button !== 0 || !viewport) return;
     if (event.target === viewport && onScrollbar(event.offsetX, event.offsetY, viewport.clientWidth, viewport.clientHeight)) return;
+    if (event.shiftKey) {
+      const at = graphPoint(event);
+      box = { x0: at.x, y0: at.y, x1: at.x, y1: at.y };
+      viewport.setPointerCapture?.(event.pointerId);
+      return;
+    }
     suppressClick = false;
     pan = { startX: event.clientX, startY: event.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, moving: false };
     // Keep the release even when it happens outside the window.
@@ -105,6 +123,11 @@
   }
 
   function onpointermove(event: PointerEvent) {
+    if (box && viewport) {
+      const at = graphPoint(event);
+      box = { ...box, x1: at.x, y1: at.y };
+      return;
+    }
     const held = drag ?? pan;
     if (!held) return;
     const dx = event.clientX - held.startX;
@@ -120,6 +143,18 @@
   }
 
   function onpointerup() {
+    if (box) {
+      const [left, right] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)];
+      const [top, bottom] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
+      const covered = graph.tiles.filter((tile) => {
+        const at = positions[tile.substepId] ?? { x: tile.x, y: tile.y };
+        return at.x < right && at.x + graph.tileWidth > left && at.y < bottom && at.y + graph.tileHeight > top;
+      });
+      const ids = covered.flatMap((tile) => (tile.cardId ? [tile.cardId] : []));
+      if (right - left > 4 || bottom - top > 4) setSelection([...selection.ids, ...ids]);
+      box = null;
+      return;
+    }
     const dropped = drag?.moving ? own(moved, drag.id) : undefined;
     if (drag && dropped) {
       suppressClick = true;
@@ -129,11 +164,12 @@
     pan = null;
   }
 
-  function click(tile: Tile) {
+  function click(tile: Tile, event: MouseEvent) {
     if (suppressClick) {
       suppressClick = false;
       return;
     }
+    if (tile.cardId && !clickSelects(event, tile.cardId, selection.order)) return;
     onselect(tile);
   }
 
@@ -189,10 +225,21 @@
           color={majorColor(tile.major, theme.current)}
           dragging={drag?.moving === true && drag.id === tile.substepId}
           onpointerdown={(event) => startDrag(event, tile)}
-          onclick={() => click(tile)}
+          onclick={(event) => click(tile, event)}
+          oncontextmenu={(event) => tile.cardId && openMenu(event, tile.cardId)}
+          checked={tile.cardId !== null && isSelected(tile.cardId)}
           onhover={(on) => (hovered = on ? tile.substepId : hovered === tile.substepId ? null : hovered)}
         />
       {/each}
+      {#if box}
+        <div
+          class="pointer-events-none absolute rounded-md border border-dashed border-accent bg-accent/8"
+          style:left="{Math.min(box.x0, box.x1)}px"
+          style:top="{Math.min(box.y0, box.y1)}px"
+          style:width="{Math.abs(box.x1 - box.x0)}px"
+          style:height="{Math.abs(box.y1 - box.y0)}px"
+        ></div>
+      {/if}
     </div>
   </div>
 </div>
@@ -204,8 +251,9 @@
   }
 
   /* Dots travel along live arrows towards the work they lead to. */
+  /* Stepped like the other endless indicators: each frame is a repaint. */
   .flow {
-    animation: flow 1.1s linear infinite;
+    animation: flow 1.1s steps(7, end) infinite;
   }
 
   @keyframes flow {

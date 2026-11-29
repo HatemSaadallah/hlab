@@ -28,7 +28,8 @@ use tauri::State;
 
 use crate::engine::Engine;
 use cache::SettingsSnapshot;
-use choices::{BackendChoice, CheckerBackendChoice, EffortChoice, PermissionChoice};
+pub use choices::BackendChoice;
+use choices::{CheckerBackendChoice, EffortChoice, PermissionChoice};
 use eta::EtaDetails;
 use facts::WorkspaceFacts;
 use footer::StatusBarView;

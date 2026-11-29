@@ -221,3 +221,38 @@ test("the workflow graph can be made taller or shorter, and remembers it", async
   await expect.poll(async () => Math.round((await page.locator(".cursor-grab").first().boundingBox())!.height)).toBe(Math.round(shorter));
   await page.screenshot({ path: "e2e/screenshots/board-graph-resized.png", animations: "disabled" });
 });
+
+test("several steps can be selected and acted on from a right-click menu", async ({ page }) => {
+  await page.goto("/");
+  const steps = page.getByRole("navigation", { name: "Workflow steps" });
+  await steps.getByRole("button", { name: /Smoke run and VRAM/ }).click({ modifiers: ["ControlOrMeta"] });
+  await steps.getByRole("button", { name: /Layer-wise linear probe/ }).click({ modifiers: ["ControlOrMeta"] });
+  await expect(page.getByRole("toolbar", { name: "Selected substeps" })).toContainText("2 selected");
+  await steps.getByRole("button", { name: /Layer-wise linear probe/ }).click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: /Start.*1 can start/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Stop.*1 running/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Check again/ })).toHaveAttribute("data-disabled", "");
+  await page.screenshot({ path: "e2e/screenshots/board-selection-menu.png", animations: "disabled" });
+  await menu.getByRole("menuitem", { name: /Start/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Started 1 substep." })).toBeVisible();
+  const acts = await page.evaluate(() => (window as unknown as { selectionActs: { ids: string[]; action: { kind: string } }[] }).selectionActs);
+  expect(acts[0]!.ids.length).toBe(2);
+  expect(acts[0]!.action.kind).toBe("start");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("toolbar", { name: "Selected substeps" })).toHaveCount(0);
+});
+
+test("Shift-drag on the graph's background selects the tiles it covers", async ({ page }) => {
+  await page.goto("/");
+  const view = page.locator(".cursor-grab").first();
+  const box = (await view.boundingBox())!;
+  await page.keyboard.down("Shift");
+  await page.mouse.move(box.x + 4, box.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 6, box.y + 120, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect(page.getByRole("toolbar", { name: "Selected substeps" })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/board-graph-box-select.png", animations: "disabled" });
+});

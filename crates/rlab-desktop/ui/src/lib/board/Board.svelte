@@ -16,6 +16,9 @@
   import FilterChips from "./FilterChips.svelte";
   import { folds } from "./folds.svelte";
   import OtherCardRow from "./OtherCardRow.svelte";
+  import SelectionBar from "./SelectionBar.svelte";
+  import SelectionMenu from "./SelectionMenu.svelte";
+  import { clearSelection, selection } from "./selection.svelte";
   import WorkflowSummary from "./WorkflowSummary.svelte";
 
   const board = new Live(() => commands.board());
@@ -38,6 +41,23 @@
 
   async function select(cardId: string) {
     error = await act(() => commands.selectCard(cardId));
+  }
+
+  // Shift-click selects a range in the order the list shows.
+  $effect(() => {
+    selection.order = order;
+  });
+
+  let done = $state<{ text: string; error: boolean } | null>(null);
+  function report(text: string, failed: boolean) {
+    done = { text, error: failed };
+    setTimeout(() => {
+      if (done?.text === text) done = null;
+    }, 4000);
+  }
+
+  function onwindowkey(event: KeyboardEvent) {
+    if (event.key === "Escape" && selection.ids.length > 0 && !selection.menu) clearSelection();
   }
 
   function rowOf(cardId: string): HTMLElement | null | undefined {
@@ -171,5 +191,12 @@
         </EmptyState>
       {/if}
     </nav>
+    {#if done}
+      <p role="status" class="mx-2 mb-1.5 rounded-md px-2.5 py-1.5 text-[12px] {done.error ? 'bg-danger/10 text-danger' : 'bg-surface-2 text-muted'}">{done.text}</p>
+    {/if}
+    <SelectionBar onresult={report} />
   {/if}
 </div>
+
+<SelectionMenu onresult={report} />
+<svelte:window onkeydown={onwindowkey} />
