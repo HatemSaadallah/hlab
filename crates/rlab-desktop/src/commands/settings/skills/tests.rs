@@ -228,8 +228,18 @@ fn agy_and_the_codex_checker_say_what_they_cannot_honour() {
 }
 
 fn fake_claude(dir: &Path, script: &str) -> std::path::PathBuf {
+    let source = dir.join("claude.txt");
+    std::fs::write(&source, format!("#!/bin/sh\n{script}\n")).unwrap();
+    // `cp` writes the program in its own process: a write handle held by this process
+    // could leak into another test thread's fork and make running it fail with "Text
+    // file busy".
     let path = dir.join("claude");
-    std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+    let copied = std::process::Command::new("cp")
+        .arg(&source)
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(copied.success());
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     path
 }
