@@ -332,13 +332,6 @@ export type AccountView = {
 	notice: AccountNotice | null,
 };
 
-export type ActionView = {
-	action: UpdateAction,
-	label: string,
-	/**  Why the action cannot run right now (agents are working). */
-	blocked: string | null,
-};
-
 export type ActivityGpuView = {
 	name: string,
 	utilPercent: number | null,
@@ -1300,12 +1293,6 @@ export type LocalView = {
 
 export type LogAuthor = "you" | "lead" | "agent" | "rlab";
 
-export type ManualView = {
-	command: string,
-	file: string,
-	reason: string,
-};
-
 /**  The result of checking what the researcher typed. */
 export type McpCheck = {
 	problem: string | null,
@@ -1658,12 +1645,6 @@ export type RecentJob = {
 export type RecentProject = {
 	path: string,
 	name: string,
-};
-
-export type ReleaseView = {
-	version: string,
-	notes: string | null,
-	publishedAt: number | null,
 };
 
 export type RemoteView = {
@@ -2209,7 +2190,32 @@ export type UpdateAction =
 /**  Install through the system password prompt. */
 "install-with-password" | "open-page" | "restart";
 
+export type UpdateActionView = {
+	action: UpdateAction,
+	label: string,
+	/**  Why the action cannot run right now (agents are working). */
+	blocked: string | null,
+};
+
+export type UpdateBadgeView = {
+	label: string,
+	/**  The update already happened ("Updated to …"), rather than one waiting. */
+	done: boolean,
+};
+
+export type UpdateManualView = {
+	command: string,
+	file: string,
+	reason: string,
+};
+
 export type UpdatePhase = "idle" | "checking" | "up-to-date" | "available" | "downloading" | "ready" | "installing" | "installed" | "manual" | "failed";
+
+export type UpdateReleaseView = {
+	version: string,
+	notes: string | null,
+	publishedAt: number | null,
+};
 
 export type UpdateView = {
 	currentVersion: string,
@@ -2223,15 +2229,20 @@ export type UpdateView = {
 	prefsProblem: string | null,
 	phase: UpdatePhase,
 	checkedAt: number | null,
-	release: ReleaseView | null,
+	release: UpdateReleaseView | null,
 	/**  Download progress, 0 to 1; `None` when the size is unknown. */
 	progress: number | null,
-	/**  The top-bar badge text; `None` hides the badge. */
-	badge: string | null,
-	action: ActionView | null,
+	/**  The top-bar badge; `None` hides it. */
+	badge: UpdateBadgeView | null,
+	/**
+	 *  Whether "Check now" can run (no check, download or install under way, and no
+	 *  update already downloaded).
+	 */
+	canCheck: boolean,
+	action: UpdateActionView | null,
 	/**  Why an automatic install is waiting. */
 	waiting: string | null,
-	manual: ManualView | null,
+	manual: UpdateManualView | null,
 	error: string | null,
 	releasePage: string,
 	justUpdated: string | null,

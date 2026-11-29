@@ -4,6 +4,7 @@
   import { createUi } from "$lib/create/state.svelte";
   import type { Overview } from "$lib/ipc/bindings";
   import RlabLogo from "$lib/ui/RlabLogo.svelte";
+  import UpdateBadge from "$lib/updates/UpdateBadge.svelte";
   import { theme, toggleTheme } from "./theme.svelte";
   import { openSettings, ui } from "./ui.svelte";
 
@@ -28,6 +29,7 @@
     </button>
   {/if}
   <div class="flex-1" data-tauri-drag-region></div>
+  <UpdateBadge />
   <ActivityButton />
   <button
     type="button"

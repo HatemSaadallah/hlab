@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Settings dialog, and the window-wide appearance and text-size shortcuts. Each tab
   // keeps its edits until saved; closing with unsaved edits asks first.
-  import { Bot, FolderCog, Palette, Plug, Server, Settings, ShieldCheck, WandSparkles, X } from "@lucide/svelte";
+  import { Bot, FolderCog, Palette, Plug, RefreshCw, Server, Settings, ShieldCheck, WandSparkles, X } from "@lucide/svelte";
   import { Dialog, Tabs } from "bits-ui";
   import { untrack, type Component } from "svelte";
   import { openSettings, ui, type SettingsTab } from "$lib/shell/ui.svelte";
@@ -20,6 +20,7 @@
     { id: "project", icon: FolderCog, detail: "This project's name and its full config file." },
     { id: "targets", icon: Server, detail: "Where runs can go: clusters, servers and this computer." },
     { id: "appearance", icon: Palette, detail: "Colours, text size and spacing for every rlab window." },
+    { id: "updates", icon: RefreshCw, detail: "New versions of rlab: when to look for them and how they install." },
   ];
 
   let session = $state<SettingsSession>();

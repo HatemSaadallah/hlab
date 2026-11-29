@@ -70,15 +70,20 @@ impl State {
 
     /// Whether a check may start now. Not while one runs or an update is on its way, and
     /// not once an update is downloaded or installed: the next check comes after restart.
-    pub fn begin_check(&mut self) -> bool {
-        let settled = matches!(
+    pub fn can_check(&self) -> bool {
+        matches!(
             self.phase,
             Phase::Idle | Phase::UpToDate | Phase::Available | Phase::Failed { .. }
-        );
-        if settled {
+        )
+    }
+
+    /// Start a check if one may start; returns whether it did.
+    pub fn begin_check(&mut self) -> bool {
+        let starts = self.can_check();
+        if starts {
             self.phase = Phase::Checking;
         }
-        settled
+        starts
     }
 
     /// The answer of a check: the manifest text, or why it could not be fetched.

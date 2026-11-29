@@ -1,7 +1,7 @@
 // Window-level UI state shared between areas (which tab, which panel is open). Data from
 // the workspace never lives here; it comes from commands through `Live`.
 export type InspectorTab = "playbook" | "timeline" | "runs" | "review" | "git" | "compute" | "decisions";
-export type SettingsTab = "agent" | "checker" | "skills" | "mcp" | "project" | "targets" | "appearance";
+export type SettingsTab = "agent" | "checker" | "skills" | "mcp" | "project" | "targets" | "appearance" | "updates";
 
 export const ui = $state({
   tab: "playbook" as InspectorTab,

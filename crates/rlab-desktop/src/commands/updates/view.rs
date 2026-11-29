@@ -36,7 +36,7 @@ pub enum UpdateAction {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct ActionView {
+pub struct UpdateActionView {
     pub action: UpdateAction,
     pub label: String,
     /// Why the action cannot run right now (agents are working).
@@ -45,7 +45,7 @@ pub struct ActionView {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct ReleaseView {
+pub struct UpdateReleaseView {
     pub version: String,
     pub notes: Option<String>,
     pub published_at: Option<f64>,
@@ -53,7 +53,7 @@ pub struct ReleaseView {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct ManualView {
+pub struct UpdateManualView {
     pub command: String,
     pub file: String,
     pub reason: String,
@@ -73,18 +73,29 @@ pub struct UpdateView {
     pub prefs_problem: Option<String>,
     pub phase: UpdatePhase,
     pub checked_at: Option<f64>,
-    pub release: Option<ReleaseView>,
+    pub release: Option<UpdateReleaseView>,
     /// Download progress, 0 to 1; `None` when the size is unknown.
     pub progress: Option<f64>,
-    /// The top-bar badge text; `None` hides the badge.
-    pub badge: Option<String>,
-    pub action: Option<ActionView>,
+    /// The top-bar badge; `None` hides it.
+    pub badge: Option<UpdateBadgeView>,
+    /// Whether "Check now" can run (no check, download or install under way, and no
+    /// update already downloaded).
+    pub can_check: bool,
+    pub action: Option<UpdateActionView>,
     /// Why an automatic install is waiting.
     pub waiting: Option<String>,
-    pub manual: Option<ManualView>,
+    pub manual: Option<UpdateManualView>,
     pub error: Option<String>,
     pub release_page: String,
     pub just_updated: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateBadgeView {
+    pub label: String,
+    /// The update already happened ("Updated to …"), rather than one waiting.
+    pub done: bool,
 }
 
 /// Everything besides the state that the view depends on.
@@ -110,7 +121,7 @@ pub fn build(state: &State, context: &Context) -> UpdateView {
             file,
             command,
             reason,
-        } => Some(ManualView {
+        } => Some(UpdateManualView {
             command: command.clone(),
             file: file.display().to_string(),
             reason: reason.clone(),
@@ -126,13 +137,14 @@ pub fn build(state: &State, context: &Context) -> UpdateView {
         prefs_problem: context.prefs_problem.clone(),
         phase: phase(&state.phase),
         checked_at: state.checked_at,
-        release: state.release.as_ref().map(|release| ReleaseView {
+        release: state.release.as_ref().map(|release| UpdateReleaseView {
             version: release.version.clone(),
             notes: release.notes.clone(),
             published_at: release.published_at,
         }),
         progress: progress(&state.phase),
         badge: badge(state, version.as_deref()),
+        can_check: state.can_check(),
         action: action(state, context, delivery),
         waiting: waiting(state, context, delivery),
         manual,
@@ -168,25 +180,28 @@ fn progress(phase: &Phase) -> Option<f64> {
     Some((*received as f64 / total as f64).min(1.0))
 }
 
-fn badge(state: &State, version: Option<&str>) -> Option<String> {
+fn badge(state: &State, version: Option<&str>) -> Option<UpdateBadgeView> {
+    let waiting = |label: String| UpdateBadgeView { label, done: false };
     match (&state.phase, version) {
-        (Phase::Installing, Some(version)) => Some(format!("Installing {version}…")),
-        (Phase::Installed, Some(_)) => Some("Restart to update".to_string()),
-        (Phase::Checking | Phase::Idle | Phase::UpToDate, _) | (_, None) => state
-            .just_updated
-            .as_ref()
-            .map(|version| format!("Updated to {version}")),
-        (_, Some(version)) => Some(format!("Update to {version}")),
+        (Phase::Installing, Some(version)) => Some(waiting(format!("Installing {version}…"))),
+        (Phase::Installed, Some(_)) => Some(waiting("Restart to update".to_string())),
+        (Phase::Checking | Phase::Idle | Phase::UpToDate, _) | (_, None) => {
+            state.just_updated.as_ref().map(|version| UpdateBadgeView {
+                label: format!("Updated to {version}"),
+                done: true,
+            })
+        }
+        (_, Some(version)) => Some(waiting(format!("Update to {version}"))),
     }
 }
 
-fn action(state: &State, context: &Context, delivery: Delivery) -> Option<ActionView> {
+fn action(state: &State, context: &Context, delivery: Delivery) -> Option<UpdateActionView> {
     let installable = matches!(
         state.phase,
         Phase::Available | Phase::Ready { .. } | Phase::Failed { .. } | Phase::Manual { .. }
     );
     if state.phase == Phase::Installed {
-        return Some(ActionView {
+        return Some(UpdateActionView {
             action: UpdateAction::Restart,
             label: "Restart rlab".into(),
             blocked: plan::restart_allowed(context.working).err(),
@@ -214,7 +229,7 @@ fn action(state: &State, context: &Context, delivery: Delivery) -> Option<Action
         Decision::WaitForAgents { working } => Some(plan::waiting_words(working)),
         _ => None,
     };
-    Some(ActionView {
+    Some(UpdateActionView {
         action,
         label: label.into(),
         blocked,

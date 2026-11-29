@@ -55,8 +55,12 @@ pub async fn update_status(
 #[tauri::command]
 #[specta::specta]
 pub async fn update_check_now(updates: State<'_, Arc<Updates>>) -> Result<(), String> {
-    if updates.snapshot().is_busy() {
+    let state = updates.snapshot();
+    if state.is_busy() {
         return Err("rlab is already checking or updating.".into());
+    }
+    if !state.can_check() {
+        return Err("A new version is already downloaded; install it first.".into());
     }
     updates.request_check();
     Ok(())

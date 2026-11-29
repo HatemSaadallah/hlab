@@ -49,7 +49,10 @@ fn a_found_update_shows_the_badge_with_its_notes() {
         &found(InstallKind::AppImage),
         &context(InstallKind::AppImage, 0),
     );
-    assert_eq!(view.badge.as_deref(), Some("Update to 0.4.0"));
+    assert_eq!(
+        view.badge.as_ref().map(|badge| badge.label.as_str()),
+        Some("Update to 0.4.0")
+    );
     let release = view.release.unwrap();
     assert!(release.notes.unwrap().contains("Faster board"));
     let action = view.action.unwrap();
@@ -96,7 +99,10 @@ fn a_refused_password_prompt_shows_the_command_and_the_file() {
     let manual = view.manual.unwrap();
     assert_eq!(manual.file, "/c/rlab-0.4.0-1-x86_64.pkg.tar.zst");
     assert!(manual.command.starts_with("sudo pacman -U"));
-    assert_eq!(view.badge.as_deref(), Some("Update to 0.4.0"));
+    assert_eq!(
+        view.badge.as_ref().map(|badge| badge.label.as_str()),
+        Some("Update to 0.4.0")
+    );
 }
 
 #[test]
@@ -114,7 +120,10 @@ fn restarting_after_an_install_is_blocked_while_agents_work() {
     let mut state = found(InstallKind::MacApp);
     state.phase = Phase::Installed;
     let busy = build(&state, &context(InstallKind::MacApp, 1));
-    assert_eq!(busy.badge.as_deref(), Some("Restart to update"));
+    assert_eq!(
+        busy.badge.as_ref().map(|badge| badge.label.as_str()),
+        Some("Restart to update")
+    );
     let action = busy.action.unwrap();
     assert_eq!(action.action, UpdateAction::Restart);
     assert!(action.blocked.is_some());
@@ -150,8 +159,11 @@ fn download_progress_is_a_fraction_when_the_size_is_known() {
 fn after_an_update_the_badge_says_so_until_dismissed() {
     let state = State::new(Some("0.3.0".into()));
     let view = build(&state, &context(InstallKind::AppImage, 0));
-    assert_eq!(view.badge.as_deref(), Some("Updated to 0.3.0"));
+    let badge = view.badge.unwrap();
+    assert_eq!(badge.label, "Updated to 0.3.0");
+    assert!(badge.done);
     assert_eq!(view.just_updated.as_deref(), Some("0.3.0"));
+    assert!(view.can_check);
 }
 
 #[test]

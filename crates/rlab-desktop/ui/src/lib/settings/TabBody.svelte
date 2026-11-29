@@ -13,6 +13,7 @@
   import ProjectTab from "./tabs/ProjectTab.svelte";
   import SkillsTab from "./tabs/SkillsTab.svelte";
   import TargetsTab from "./tabs/TargetsTab.svelte";
+  import UpdatesTab from "$lib/updates/UpdatesTab.svelte";
 
   let { session, tab }: { session: SettingsSession | undefined; tab: SettingsTab } = $props();
   const view = $derived(session?.view);
@@ -24,6 +25,8 @@
 
 {#if tab === "appearance"}
   <AppearanceTab />
+{:else if tab === "updates"}
+  <UpdatesTab />
 {:else if session?.loadError}
   <div class="rounded-panel border border-line">
     <EmptyState icon={CircleAlert} title="Settings could not be read" detail={session.loadError}>
