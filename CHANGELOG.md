@@ -34,6 +34,16 @@ update notes are taken from the section for that version.
   drops, the workflow's and lead's records, and an approved revision's rule changes are
   committed too.
 
+### Faster
+- The window no longer keeps a CPU core busy: endless indicators (pulsing dots, spinners,
+  the glow on working graph tiles) move at a few frames per second instead of 60, the
+  glow no longer repaints the tile, and all motion pauses while the window is in the
+  background.
+- Runs on a cluster are looked at every 30 seconds instead of every 4, which also means
+  far fewer ssh and rsync calls to the cluster.
+- The app starts by loading about two thirds of its code; the other tabs, Settings and
+  the plan overlay load the first time they open.
+
 ### Fixed
 - **Starting a cluster run no longer overwrites the output of runs still going there.**
   Assay copied the project to the cluster including every run folder, so the laptop's

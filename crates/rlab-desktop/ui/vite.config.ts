@@ -7,6 +7,17 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [tailwindcss(), svelte()],
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries in their own chunk, the app's code in another. Tabs other than the
+        // playbook, Settings and the plan overlay load on first use (see Lazy.svelte);
+        // the chart library stays with the Runs tab, its only user.
+        manualChunks: (id: string) =>
+          id.includes("/node_modules/") && !id.includes("/node_modules/uplot/") ? "vendor" : undefined,
+      },
+    },
+  },
   server: { port: 5173, strictPort: true },
   resolve: { conditions: ["browser"], alias: { $lib: "/src/lib" } },
   test: {

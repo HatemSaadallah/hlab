@@ -1,17 +1,22 @@
 <script lang="ts">
   // The centre column's tabs. Each tab's content belongs to its area.
   import Playbook from "$lib/board/Playbook.svelte";
-  import ComputeTab from "$lib/compute/ComputeTab.svelte";
-  import GitTab from "$lib/git/GitTab.svelte";
-  import DecisionLog from "$lib/history/DecisionLog.svelte";
-  import Review from "$lib/history/Review.svelte";
-  import Runs from "$lib/history/Runs.svelte";
-  import Timeline from "$lib/history/Timeline.svelte";
   import { commands } from "$lib/ipc/bindings";
   import { Live } from "$lib/ipc/live.svelte";
   import RunCounts from "$lib/compute/RunCounts.svelte";
   import { runSummary } from "$lib/compute/format";
   import { ui, type InspectorTab } from "$lib/shell/ui.svelte";
+  import Lazy from "$lib/ui/Lazy.svelte";
+
+  // Tabs other than the playbook load the first time they open.
+  const loaders = {
+    timeline: () => import("$lib/history/Timeline.svelte"),
+    runs: () => import("$lib/history/Runs.svelte"),
+    review: () => import("$lib/history/Review.svelte"),
+    git: () => import("$lib/git/GitTab.svelte"),
+    compute: () => import("$lib/compute/ComputeTab.svelte"),
+    decisions: () => import("$lib/history/DecisionLog.svelte"),
+  };
 
   // How many runs Assay started are running or waiting anywhere, over the Compute tab's name.
   const running = new Live(() => commands.computeRunning());
@@ -49,11 +54,8 @@
   </div>
   <div role="tabpanel" class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
     {#if ui.tab === "playbook"}<Playbook />
-    {:else if ui.tab === "timeline"}<Timeline />
-    {:else if ui.tab === "runs"}<Runs />
-    {:else if ui.tab === "review"}<Review />
-    {:else if ui.tab === "git"}<GitTab />
-    {:else if ui.tab === "compute"}<ComputeTab />
-    {:else}<DecisionLog />{/if}
+    {:else}
+      {#key ui.tab}<Lazy load={loaders[ui.tab]} />{/key}
+    {/if}
   </div>
 </div>

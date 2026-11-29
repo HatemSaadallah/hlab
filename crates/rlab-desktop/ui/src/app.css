@@ -117,6 +117,28 @@ textarea {
   }
 }
 
+/*
+ * Endless indicators (pulsing dots, spinners, skeletons) move at a few frames per second:
+ * the web view paints every frame of an animation in software on Linux, so a smooth
+ * 60 fps ping on every working row kept a CPU core busy. Stepped motion reads the same.
+ */
+.animate-ping {
+  animation-timing-function: steps(8, end);
+}
+.animate-spin {
+  animation-timing-function: steps(12, end);
+}
+.animate-pulse {
+  animation-timing-function: steps(6, end);
+}
+
+/* While the window is in the background or minimized, nothing moves. */
+:root.paused *,
+:root.paused *::before,
+:root.paused *::after {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

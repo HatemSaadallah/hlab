@@ -61,14 +61,29 @@
 </button>
 
 <style>
-  /* A working tile breathes softly, so live work is easy to find in a large graph. */
+  /*
+   * A working tile breathes softly, so live work is easy to find in a large graph. The
+   * glow is a ring whose opacity changes in a few steps: animating the shadow itself
+   * repainted the tile on every frame.
+   */
   .working {
-    animation: breathe 2.4s ease-in-out infinite;
+    position: relative;
+  }
+
+  .working::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: inherit;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--rl-agent) 22%, transparent);
+    opacity: 0;
+    pointer-events: none;
+    animation: breathe 2.4s steps(6, jump-none) infinite;
   }
 
   @keyframes breathe {
     50% {
-      box-shadow: 0 0 0 4px color-mix(in srgb, var(--rl-agent) 22%, transparent);
+      opacity: 1;
     }
   }
 </style>

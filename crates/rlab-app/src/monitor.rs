@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rlab_core::project::Project;
 use rlab_core::runs::gpu::{self, GpuSample};
@@ -14,6 +14,9 @@ use crate::Waker;
 use rlab_core::types::RunState;
 
 const TICK: Duration = Duration::from_secs(4);
+/// How often a run on another machine is looked at: each look syncs its folder over ssh,
+/// and its jobs run for hours, so every tick would only load the cluster and the network.
+const REMOTE_EVERY: Duration = Duration::from_secs(30);
 const HISTORY: usize = 60;
 
 pub enum Report {
@@ -94,12 +97,13 @@ fn push_capped(history: &mut VecDeque<f32>, value: f32) {
 
 fn watch(root: &std::path::Path, sender: &Sender<Report>, waker: &Waker) {
     let mut known: HashMap<(String, String), RunState> = HashMap::new();
+    let mut looked: HashMap<(String, String), Instant> = HashMap::new();
     let mut baseline = true;
     loop {
         if sender.send(Report::Gpu(gpu::sample(None))).is_err() {
             return;
         }
-        let finished = newly_finished(root, &mut known, baseline);
+        let finished = newly_finished(root, &mut known, &mut looked, baseline);
         baseline = false;
         let mut running: Vec<(String, String)> = known
             .iter()
@@ -130,6 +134,7 @@ fn watch(root: &std::path::Path, sender: &Sender<Report>, waker: &Waker) {
 fn newly_finished(
     root: &std::path::Path,
     known: &mut HashMap<(String, String), RunState>,
+    looked: &mut HashMap<(String, String), Instant>,
     baseline: bool,
 ) -> Vec<(String, String, i32)> {
     // A project that cannot be read right now (e.g. mid-write) is looked at next tick.
@@ -147,6 +152,10 @@ fn newly_finished(
             if previous.is_some_and(|state| state != RunState::Running) {
                 continue;
             }
+            if !due(&run, looked.get(&key).copied(), Instant::now()) {
+                continue;
+            }
+            looked.insert(key.clone(), Instant::now());
             // A remote state that cannot be fetched now counts as still running.
             let state = runner::refresh(root, &run).unwrap_or(RunState::Running);
             if let RunState::Finished(code) = state
@@ -158,6 +167,15 @@ fn newly_finished(
         }
     }
     finished
+}
+
+/// Whether `run` should be looked at now: a local run every tick, a run elsewhere at most
+/// every [`REMOTE_EVERY`] (and at once when it has not been looked at yet).
+fn due(run: &record::RunRecord, last: Option<Instant>, now: Instant) -> bool {
+    if run.target == rlab_core::runs::targets::LOCAL {
+        return true;
+    }
+    last.is_none_or(|at| now.duration_since(at) >= REMOTE_EVERY)
 }
 
 #[cfg(test)]
@@ -195,11 +213,11 @@ mod tests {
     fn a_run_that_starts_and_ends_between_two_looks_is_reported() {
         let (dir, card) = project_with_card();
         let mut known = HashMap::new();
-        assert!(newly_finished(dir.path(), &mut known, true).is_empty());
+        assert!(newly_finished(dir.path(), &mut known, &mut HashMap::new(), true).is_empty());
         write_run(dir.path(), &card, "r1", Some(0));
-        let finished = newly_finished(dir.path(), &mut known, false);
+        let finished = newly_finished(dir.path(), &mut known, &mut HashMap::new(), false);
         assert_eq!(finished, [(card.clone(), "r1".to_string(), 0)]);
-        assert!(newly_finished(dir.path(), &mut known, false).is_empty());
+        assert!(newly_finished(dir.path(), &mut known, &mut HashMap::new(), false).is_empty());
     }
 
     #[test]
@@ -207,8 +225,8 @@ mod tests {
         let (dir, card) = project_with_card();
         write_run(dir.path(), &card, "r1", Some(1));
         let mut known = HashMap::new();
-        assert!(newly_finished(dir.path(), &mut known, true).is_empty());
-        assert!(newly_finished(dir.path(), &mut known, false).is_empty());
+        assert!(newly_finished(dir.path(), &mut known, &mut HashMap::new(), true).is_empty());
+        assert!(newly_finished(dir.path(), &mut known, &mut HashMap::new(), false).is_empty());
     }
 
     #[test]
@@ -216,11 +234,46 @@ mod tests {
         let (dir, card) = project_with_card();
         write_run(dir.path(), &card, "r1", None);
         let mut known = HashMap::new();
-        assert!(newly_finished(dir.path(), &mut known, true).is_empty());
+        assert!(newly_finished(dir.path(), &mut known, &mut HashMap::new(), true).is_empty());
         write_run(dir.path(), &card, "r1", Some(2));
         assert_eq!(
-            newly_finished(dir.path(), &mut known, false),
+            newly_finished(dir.path(), &mut known, &mut HashMap::new(), false),
             [(card, "r1".to_string(), 2)]
         );
+    }
+}
+
+#[cfg(test)]
+mod cadence_tests {
+    use super::*;
+
+    fn run_on(target: &str) -> record::RunRecord {
+        record::RunRecord {
+            run: "r1".to_string(),
+            card: "e0001".to_string(),
+            kind: rlab_core::types::RunKind::Full,
+            target: target.to_string(),
+            started_ms: 0,
+            job_id: None,
+            remote_dir: None,
+            environment: serde_json::Value::Null,
+            config_hash: None,
+            workflow_revision: 1,
+        }
+    }
+
+    #[test]
+    fn a_local_run_is_looked_at_every_tick() {
+        let now = Instant::now();
+        assert!(due(&run_on("local"), Some(now), now));
+    }
+
+    #[test]
+    fn a_remote_run_is_looked_at_once_then_every_half_minute() {
+        let now = Instant::now();
+        let remote = run_on("cluster");
+        assert!(due(&remote, None, now));
+        assert!(!due(&remote, Some(now), now + Duration::from_secs(10)));
+        assert!(due(&remote, Some(now), now + REMOTE_EVERY));
     }
 }

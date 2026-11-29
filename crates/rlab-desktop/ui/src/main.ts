@@ -1,6 +1,7 @@
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
+import { pauseMotionInBackground } from "$lib/shell/motion";
 import { applyTheme } from "$lib/shell/theme.svelte";
 
 async function start() {
@@ -10,6 +11,7 @@ async function start() {
     installMocks();
   }
   applyTheme();
+  pauseMotionInBackground();
   mount(App, { target: document.getElementById("app")! });
 }
 

@@ -4,17 +4,24 @@
   import { MessageSquare, PanelLeftOpen } from "@lucide/svelte";
   import Board from "$lib/board/Board.svelte";
   import ChatPanel from "$lib/chat/ChatPanel.svelte";
-  import CreateOverlay from "$lib/create/CreateOverlay.svelte";
   import ResumeBanner from "$lib/create/ResumeBanner.svelte";
   import QuestionPopup from "$lib/feed/QuestionPopup.svelte";
   import Inspector from "$lib/inspector/Inspector.svelte";
   import { commands } from "$lib/ipc/bindings";
   import { Live } from "$lib/ipc/live.svelte";
-  import SettingsDialog from "$lib/settings/SettingsDialog.svelte";
   import ErrorBar from "$lib/shell/ErrorBar.svelte";
   import TopBar from "$lib/shell/TopBar.svelte";
   import { ui } from "$lib/shell/ui.svelte";
   import StatusBar from "$lib/status/StatusBar.svelte";
+  import Lazy from "$lib/ui/Lazy.svelte";
+
+  // The settings dialog loads the first time it opens, then stays loaded.
+  let settingsWanted = $state(false);
+  $effect(() => {
+    if (ui.settingsOpen) settingsWanted = true;
+  });
+  const loadSettings = () => import("$lib/settings/SettingsDialog.svelte");
+  const loadCreate = () => import("$lib/create/CreateOverlay.svelte");
 
   const overview = new Live(() => commands.overview());
 </script>
@@ -27,7 +34,7 @@
   </div>
   <div class="relative flex min-h-0 min-w-0 overflow-hidden">
     {#if ui.create !== "closed"}
-      <CreateOverlay />
+      <Lazy load={loadCreate} quiet />
     {:else}
       {#if ui.boardOpen}
         <aside class="w-[296px] shrink-0 overflow-hidden border-r border-line bg-surface"><Board /></aside>
@@ -66,4 +73,4 @@
 </div>
 
 <QuestionPopup />
-<SettingsDialog />
+{#if settingsWanted}<Lazy load={loadSettings} quiet />{/if}
