@@ -38,6 +38,7 @@ export const tabNames: Record<SettingsTab, string> = {
   project: "Project",
   targets: "Compute targets",
   appearance: "Appearance",
+  updates: "Updates",
 };
 
 const savers: { [K in SectionId]: (value: Values[K]) => Promise<Result<string, string>> } = {

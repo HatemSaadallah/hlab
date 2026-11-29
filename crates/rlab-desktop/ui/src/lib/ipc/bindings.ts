@@ -272,6 +272,17 @@ export const commands = {
 	appearanceReset: (setting: AppearanceSetting, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_reset", { setting }, options)),
 	/**  The window's light/dark switch was used: pick a preset of that kind if needed. */
 	appearanceFollowTheme: (light: boolean, options?: InvokeOptions) => typedError<AppearanceView, string>(__TAURI_INVOKE("appearance_follow_theme", { light }, options)),
+	updateStatus: (options?: InvokeOptions) => typedError<UpdateView, string>(__TAURI_INVOKE("update_status", undefined, options)),
+	/**  Look for a new version now, even with automatic checks off. */
+	updateCheckNow: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("update_check_now", undefined, options)),
+	/**  Install the update now (downloading it first when needed). */
+	updateInstall: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("update_install", undefined, options)),
+	/**  Restart into the installed version; refused while agents work. */
+	updateRestart: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("update_restart", undefined, options)),
+	/**  Save the two switches in the researcher's personal settings. */
+	updateSavePrefs: (check: boolean, installAutomatically: boolean, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("update_save_prefs", { check, installAutomatically }, options)),
+	/**  Hide "Updated to …" after the researcher has seen it. */
+	updateDismiss: (options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("update_dismiss", undefined, options)),
 };
 
 /** Events */
@@ -2171,6 +2182,71 @@ export type Tone = "good" | "warn" | "bad" | "neutral" | "busy";
 export type ToolState = "running" | "done" | "failed" | 
 /**  Restored from the trace, which keeps no outcome. */
 "recorded";
+
+/**  The one thing the researcher can do about the update now. */
+export type UpdateAction = 
+/**  Install (downloading first when needed). */
+"install" | 
+/**  Install through the system password prompt. */
+"install-with-password" | "open-page" | "restart";
+
+export type UpdateActionView = {
+	action: UpdateAction,
+	label: string,
+	/**  Why the action cannot run right now (agents are working). */
+	blocked: string | null,
+};
+
+export type UpdateBadgeView = {
+	label: string,
+	/**  The update already happened ("Updated to …"), rather than one waiting. */
+	done: boolean,
+};
+
+export type UpdateManualView = {
+	command: string,
+	file: string,
+	reason: string,
+};
+
+export type UpdatePhase = "idle" | "checking" | "up-to-date" | "available" | "downloading" | "ready" | "installing" | "installed" | "manual" | "failed";
+
+export type UpdateReleaseView = {
+	version: string,
+	notes: string | null,
+	publishedAt: number | null,
+};
+
+export type UpdateView = {
+	currentVersion: string,
+	/**  This install, in plain words ("Linux AppImage"). */
+	installKind: string,
+	/**  How updates reach this install, one sentence. */
+	how: string,
+	check: boolean,
+	installAutomatically: boolean,
+	/**  Why the switches cannot be saved: the personal settings file is damaged. */
+	prefsProblem: string | null,
+	phase: UpdatePhase,
+	checkedAt: number | null,
+	release: UpdateReleaseView | null,
+	/**  Download progress, 0 to 1; `None` when the size is unknown. */
+	progress: number | null,
+	/**  The top-bar badge; `None` hides it. */
+	badge: UpdateBadgeView | null,
+	/**
+	 *  Whether "Check now" can run (no check, download or install under way, and no
+	 *  update already downloaded).
+	 */
+	canCheck: boolean,
+	action: UpdateActionView | null,
+	/**  Why an automatic install is waiting. */
+	waiting: string | null,
+	manual: UpdateManualView | null,
+	error: string | null,
+	releasePage: string,
+	justUpdated: string | null,
+};
 
 export type Usage = {
 	usedBytes: number | null,

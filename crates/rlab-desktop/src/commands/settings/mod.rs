@@ -13,7 +13,7 @@ pub mod checker;
 mod choices;
 pub mod files;
 pub mod mcp;
-mod prefs;
+pub mod prefs;
 pub mod skills;
 pub mod view;
 

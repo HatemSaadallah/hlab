@@ -26,6 +26,9 @@ pub struct AgentPrefs {
     /// Additional Claude Code MCP servers, merged with rlab's session-specific server.
     #[serde(default)]
     pub mcp_servers: BTreeMap<String, serde_json::Value>,
+    /// Whether the desktop app looks for and installs new versions.
+    #[serde(default)]
+    pub updates: UpdatePrefs,
 }
 
 impl Default for AgentPrefs {
@@ -37,8 +40,34 @@ impl Default for AgentPrefs {
             use_api_key: false,
             api_key_command: String::new(),
             mcp_servers: BTreeMap::new(),
+            updates: UpdatePrefs::default(),
         }
     }
+}
+
+/// The desktop app's update switches (Settings → Updates). Both are on unless the
+/// researcher turns them off; a file written before they existed reads as both on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, Deserialize)]
+pub struct UpdatePrefs {
+    /// Look for a new version at startup and every few hours.
+    #[serde(default = "switched_on")]
+    pub check: bool,
+    /// Download a new version and install it when no agent is working, or on quit.
+    #[serde(default = "switched_on")]
+    pub install_automatically: bool,
+}
+
+impl Default for UpdatePrefs {
+    fn default() -> Self {
+        UpdatePrefs {
+            check: true,
+            install_automatically: true,
+        }
+    }
+}
+
+fn switched_on() -> bool {
+    true
 }
 
 pub fn prefs_path() -> Option<std::path::PathBuf> {
@@ -91,6 +120,29 @@ mod tests {
         let encoded = serde_json::to_string(&prefs).unwrap();
         let decoded: AgentPrefs = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, prefs);
+    }
+
+    #[test]
+    fn update_switches_are_on_when_missing_and_keep_what_was_saved() {
+        let legacy: AgentPrefs = serde_json::from_str(r#"{"model":"opus"}"#).unwrap();
+        assert_eq!(legacy.updates, UpdatePrefs::default());
+        assert!(legacy.updates.check && legacy.updates.install_automatically);
+        let partial: AgentPrefs =
+            serde_json::from_str(r#"{"updates":{"install_automatically":false}}"#).unwrap();
+        assert!(partial.updates.check);
+        assert!(!partial.updates.install_automatically);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("agent.json");
+        let prefs = AgentPrefs {
+            updates: UpdatePrefs {
+                check: false,
+                install_automatically: false,
+            },
+            ..AgentPrefs::default()
+        };
+        save_prefs_to(&path, &prefs).unwrap();
+        assert_eq!(load_prefs_from(&path).updates, prefs.updates);
     }
 
     #[test]

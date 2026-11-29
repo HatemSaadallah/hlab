@@ -26,7 +26,7 @@ fn main() {
         eprintln!("rlab: could not write the TypeScript bindings: {err}");
     }
     let invoke_handler = builder.invoke_handler();
-    let result = tauri::Builder::default()
+    let built = tauri::Builder::default()
         // First, so a second launch hands over before anything else starts.
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             tray::second_launch(app, argv, cwd);
@@ -35,6 +35,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(invoke_handler)
         .on_window_event(tray::on_window_event)
         .setup(move |app| {
@@ -43,11 +44,21 @@ fn main() {
             tray::install(app);
             let handle = app.handle().clone();
             app.manage(engine::Engine::start(root, engine::emit_to(handle)));
+            app.manage(commands::updates::start(app.handle()));
             Ok(())
         })
-        .run(tauri::generate_context!());
-    if let Err(err) = result {
-        eprintln!("rlab: {err}");
-        std::process::exit(1);
-    }
+        .build(tauri::generate_context!());
+    let app = match built {
+        Ok(app) => app,
+        Err(err) => {
+            eprintln!("rlab: {err}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| {
+        // Every way of quitting (menu, tray, the window without a tray) ends here.
+        if let tauri::RunEvent::Exit = event {
+            commands::updates::on_exit(app);
+        }
+    });
 }

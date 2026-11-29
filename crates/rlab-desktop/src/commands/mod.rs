@@ -16,6 +16,7 @@ mod history;
 mod settings;
 mod shell;
 mod status;
+pub mod updates;
 
 #[cfg(any(debug_assertions, test))]
 use specta_typescript::Typescript;
@@ -173,6 +174,13 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::appearance::appearance_adjust,
             settings::appearance::appearance_reset,
             settings::appearance::appearance_follow_theme,
+            // updates: add this area's commands below this line.
+            updates::update_status,
+            updates::update_check_now,
+            updates::update_install,
+            updates::update_restart,
+            updates::update_save_prefs,
+            updates::update_dismiss,
         ])
         .events(collect_events![Changed])
         // Screens get `{ status: "ok", data } | { status: "error", error }`, and one

@@ -401,6 +401,37 @@ changes; distinguish confirmed requirements from assumptions.
     hidden per session; the tab says so); `codex exec` has no per-run skill folder, so a
     Codex checker runs without skills; Codex keeps its own built-in skills. rlab never
     edits `~/.claude`, `~/.codex` or `~/.gemini` for this.
+- **Automatic updates (2026-11-29; approved design).** The desktop app checks
+  `latest.json` (Tauri's updater format) at startup and every 6 hours, shows "Update to
+  X.Y.Z" in the top bar with the release notes, downloads in the background, and installs
+  only when no agent is working (`agents.summary()` working count 0) or when the
+  researcher quits; a click on Install waits for the agents too (an install replaces the
+  `rlab` CLI they call, and on Windows closes rlab), and the count is read again after
+  the download. Restarting into the new version is refused while agents work.
+  Settings → Updates has "Check for updates" and "Install updates automatically" (both on,
+  in `~/.config/rlab/agent.json` under `updates`) and Check now. How it installs depends
+  on how rlab was installed, detected at start (`commands/updates/kind.rs`): Tauri's
+  updater (`tauri-plugin-updater` 2.14, which still builds on Tauri 2.12) replaces the
+  macOS app and the AppImage and runs the Windows NSIS setup program (which replaced Inno
+  Setup so it can run silently; the portable zip and old Inno installs only get a link);
+  an install in `~/.local` gets the signed tarball, unpacked and installed by its own
+  `install.sh` as the researcher; `.deb`/`.rpm`/Arch packages are downloaded and installed
+  with pkexec only when the researcher clicks Install, falling back to the `sudo` command
+  and the file's path. Every download is checked with minisign against the public key in
+  `tauri.conf.json`, and its signature must name the version the manifest offers, so an
+  old signed release cannot be passed off as new. The release workflow builds the macOS
+  app/.dmg, the NSIS installer and the AppImage with Tauri's bundler, signs the tarball and
+  Linux packages with `tauri signer sign --app-version`, and publishes `latest.json`, the
+  `.sig` files, and notes from the tag's `CHANGELOG.md` section (no section, no release).
+  The tag must match the app's version. The macOS bundle id is now Tauri's
+  `io.github.hatemsaadallah.rlab` (it was `dev.rlab.studio`), so 0.3.0 users install the
+  next version by hand once on macOS and Windows.
+- **Update address (2026-11-29; open).** The manifest address is one constant,
+  `crates/rlab-desktop/src/commands/updates/endpoint.rs`:
+  `https://github.com/HatemSaadallah/rlab/releases/latest/download/latest.json`. The
+  repository is private, so the check fails ("Releases of a private repository cannot be
+  checked") until the researcher makes releases public or moves them; then only that
+  constant changes.
 
 ## Provisional assumptions
 

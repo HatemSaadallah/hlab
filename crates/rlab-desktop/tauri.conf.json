@@ -30,5 +30,12 @@
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "category": "DeveloperTool",
     "shortDescription": "Run coding agents through checked research workflows"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMzMEQ2Nzk1NTU5NTYyNjcKUldSbllwVlZsV2NOdytBTkJQUVJra1lDQzlzMVFkK1ZSMzRJL0d6a0x6aVVOMFZ2WjFvc3JFNUsK",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
   }
 }
