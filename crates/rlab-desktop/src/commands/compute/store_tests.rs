@@ -4,6 +4,7 @@ use rlab_core::runs::vpn::VpnClient;
 
 use super::*;
 use crate::commands::compute::catalog::{Catalog, Files};
+use crate::commands::compute::plan::missing;
 
 const TARGETS: &str = "[targets.hpc]\nkind = \"slurm\"\nhost = \"me@hpc.uni.edu\"\npartition = \"stud\"\n\n[targets.hpc.vpn]\nclient = \"globalprotect\"\nportal = \"vpn.uni.edu\"\n\n[targets.hpc-lab]\nkind = \"slurm\"\nhost = \"lab@hpc.uni.edu\"\n\n[targets.box]\nkind = \"ssh\"\nhost = \"me@box\"\n";
 

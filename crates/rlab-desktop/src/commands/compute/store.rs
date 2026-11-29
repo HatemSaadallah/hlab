@@ -15,7 +15,7 @@ use rlab_core::runs::vpn::{Vpn, VpnState};
 use super::catalog::Item;
 use super::words::{now, say};
 
-pub use super::plan::{due, missing, refresh};
+pub use super::plan::{due, refresh};
 
 /// One background read.
 #[derive(Debug, Clone)]
