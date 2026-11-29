@@ -4,7 +4,9 @@
 //! one runs at a time and the screen shows which.
 
 mod account;
+mod changes;
 mod diff;
+mod fresh;
 mod flight;
 mod names;
 mod plain;
@@ -80,7 +82,7 @@ async fn exclusive<T: Send + 'static>(
 #[specta::specta]
 pub async fn git_overview(engine: State<'_, Engine>) -> Result<GitOverview, String> {
     let root = project_root(&engine).await?;
-    off_engine(move || view::read(&root, flight::busy())).await?
+    off_engine(move || fresh::OVERVIEW.read(&root, flight::busy())).await?
 }
 
 /// One changed file's diff.

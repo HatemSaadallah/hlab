@@ -75,7 +75,7 @@ test("staging and unstaging changes what Commit takes", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Commit 2 staged" })).toBeVisible();
   await page.getByRole("button", { name: "Unstage src/train.py" }).click();
   await page.getByRole("button", { name: "Unstage src/model/lpl_layer.py" }).click();
-  await expect(page.getByRole("button", { name: "Commit all 8" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Commit all 5 + 3 rlab records" })).toBeVisible();
   await page.getByRole("button", { name: "Stage all" }).click();
   await expect(page.getByRole("button", { name: "Commit 5 staged" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Unstage all" })).toBeVisible();
@@ -92,7 +92,7 @@ test("Ctrl+Enter commits the message, and an empty message is caught first", asy
   await message.press("Control+Enter");
   await expect(page.getByRole("status").getByText("Committed e41c2a9.")).toBeVisible();
   await expect(message).toHaveValue("");
-  await expect(page.getByRole("button", { name: "Commit all 7" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Commit all 4 + 3 rlab records" })).toBeVisible();
   await expect(page.getByText("Train with the decorrelation term on")).toBeVisible();
 });
 
@@ -199,6 +199,55 @@ test("a folder that is not a repository can start one", async ({ page }) => {
   await page.getByRole("button", { name: "Start tracking it with git" }).click();
   await expect(page.getByText("Started a git repository.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Commit all 2" })).toBeVisible();
+});
+
+test("a repository with no commits yet asks for one before publishing", async ({ page }) => {
+  await openGit(page, "not-a-repo");
+  await page.getByRole("button", { name: "Start tracking it with git" }).click();
+  await page.getByRole("button", { name: "Publish to GitHub" }).click();
+  await expect(page.getByText("Commit your files first: publishing pushes the branch, and it has no commits yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeDisabled();
+  await shot(page, "publish-no-commits");
+});
+
+test("discarding a staged new file or a rename says what really happens", async ({ page }) => {
+  await openGit(page, "staged-new");
+  await row(page, "notes/plan.md").hover();
+  await page.getByRole("button", { name: "Discard changes to notes/plan.md" }).click();
+  let dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByText("Delete this new file?")).toBeVisible();
+  await expect(dialog.getByText("notes/plan.md is staged but has never been committed.", { exact: false })).toBeVisible();
+  await shot(page, "discard-staged-new");
+  await dialog.getByRole("button", { name: "Delete file" }).click();
+  await expect(page.getByText("Deleted notes/plan.md.")).toBeVisible();
+  await row(page, "src/probe.py").hover();
+  await page.getByRole("button", { name: "Discard changes to src/probe.py" }).click();
+  dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByText("Undo this rename?")).toBeVisible();
+  await expect(dialog.getByText("src/probe.py goes back to being src/eval_probe.py", { exact: false })).toBeVisible();
+  await dialog.getByRole("button", { name: "Undo rename" }).click();
+  await expect(page.getByText("Undid the rename: src/eval_probe.py is back.")).toBeVisible();
+});
+
+test("when only rlab's records changed there is nothing of yours to commit", async ({ page }) => {
+  await openGit(page, "records-only");
+  await expect(page.getByText("Nothing to commit. Your work is all in git.")).toBeVisible();
+  await expect(page.getByText("Only rlab's records changed; rlab commits them as substeps finish.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Commit", exact: true })).toBeDisabled();
+  await shot(page, "records-only");
+});
+
+test("a refresh that fails says so above what was last read", async ({ page }) => {
+  await openGit(page);
+  await expect(row(page, "src/model/lpl_layer.py")).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { __gitMock: { failOverview: boolean } }).__gitMock.failOverview = true;
+  });
+  await row(page, "src/model/lpl_layer.py").hover();
+  await page.getByRole("button", { name: "Stage src/model/lpl_layer.py" }).click();
+  await expect(page.getByRole("alert").getByText("Could not refresh, so this may be out of date", { exact: false })).toBeVisible();
+  await expect(row(page, "src/model/lpl_layer.py")).toBeVisible();
+  await shot(page, "refresh-failed");
 });
 
 test("signing in shows a code to copy, and can be cancelled", async ({ page }) => {

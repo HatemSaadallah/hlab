@@ -548,6 +548,9 @@ export type ChangeRow = {
 	staged: boolean,
 	/**  Some changes are staged and the file was changed again since. */
 	partlyStaged: boolean,
+	/**  For a rename, the name in the last commit. */
+	original: string | null,
+	discard: DiscardPrompt,
 };
 
 /**  Sent to the window whenever the workspace may have changed. */
@@ -706,11 +709,20 @@ export type CommitRow = {
 	time: number | null,
 };
 
+/**  What the Commit button commits. */
+export type CommitScope = { kind: "nothing" } | 
 /**
- *  What the Commit button commits: what is staged, or everything when nothing is (as VS
- *  Code does).
+ *  Only rlab's records changed (cards, traces, the decision log): not the
+ *  researcher's work, so the tab does not ask them to commit.
  */
-export type CommitScope = { kind: "nothing" } | { kind: "staged"; files: number } | { kind: "everything"; files: number };
+{ kind: "only-records"; records: number } | 
+/**  What is staged. */
+{ kind: "staged"; files: number } | 
+/**
+ *  Nothing is staged: all of the work and rlab's records, apart from files too large
+ *  for git.
+ */
+{ kind: "everything"; work: number; records: number; tooLarge: number };
 
 export type ComposerView = {
 	/**  "Send", or "Start planning" for a planner that is not running. */
@@ -825,6 +837,14 @@ export type DiffView = {
 	/**  Lines left out after the first few thousand. */
 	cut: number,
 	notice: DiffNotice | null,
+};
+
+/**  What the screen asks before discarding a change, in words that say what will happen. */
+export type DiscardPrompt = {
+	title: string,
+	detail: string,
+	/**  The confirm button. */
+	confirm: string,
 };
 
 export type EffortChoice = "default" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -1472,7 +1492,18 @@ export type RepoView = {
 	work: ChangeRow[],
 	records: ChangeRow[],
 	commit: CommitScope,
+	/**  What Commit leaves alone, in words: large files, or that only records changed. */
+	commitNote: string | null,
 	recent: CommitRow[],
+	/**  Whether the branch has a commit yet: publishing needs one to push. */
+	hasCommits: boolean,
+	/**  The enclosing repository's folder, when the project is a folder inside it. */
+	inside: string | null,
+	/**
+	 *  Changes whenever the status or a changed file does, so an open diff is read again
+	 *  only then.
+	 */
+	revision: string,
 	autoCommit: boolean,
 	autoPush: boolean,
 	/**  The name offered when publishing to GitHub. */

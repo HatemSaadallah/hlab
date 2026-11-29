@@ -7,6 +7,7 @@ use std::path::Path;
 use rlab_core::git::{self, FileChange, github};
 use rlab_core::project::{decisions, settings};
 
+use super::changes::everything;
 use super::names::repo_name_problem;
 use super::plain::from_error as plain;
 
@@ -43,15 +44,18 @@ pub fn unstage(root: &Path, paths: &[String]) -> Result<(), String> {
 pub fn discard(root: &Path, path: &str) -> Outcome {
     let change = find_change(root, path)?;
     git::discard(root, &change).map_err(plain)?;
-    if change.untracked() {
-        Ok(format!("Deleted {path}."))
-    } else {
-        Ok(format!("Threw away the changes to {path}."))
+    if change.untracked() || change.new_in_index() {
+        return Ok(format!("Deleted {path}."));
+    }
+    match &change.original {
+        Some(original) => Ok(format!("Undid the rename: {original} is back.")),
+        None => Ok(format!("Threw away the changes to {path}.")),
     }
 }
 
-/// Commit what is staged, or everything when nothing is (as VS Code does), and note the
-/// commit in the decision log. Returns the commit's short hash and the message to show.
+/// Commit what is staged, or everything when nothing is (as VS Code does) apart from
+/// files too large for git, and note the commit in the decision log. Returns the commit's
+/// short hash and the message to show.
 pub fn commit(root: &Path, message: &str) -> Result<(String, String), String> {
     let message = message.trim();
     if message.is_empty() {
@@ -61,18 +65,70 @@ pub fn commit(root: &Path, message: &str) -> Result<(String, String), String> {
     if status.changes.is_empty() {
         return Err("There is nothing to commit.".to_string());
     }
-    let hash = if status.changes.iter().any(FileChange::staged) {
-        git::commit(root, message)
+    let (hash, left_out) = if status.changes.iter().any(FileChange::staged) {
+        (git::commit(root, message).map_err(plain)?, Vec::new())
     } else {
-        git::commit_everything(root, message)
-    }
-    .map_err(plain)?;
+        commit_all(root, message, &status.changes)?
+    };
     let logged = decisions::by_researcher(root, None, &format!("Committed {hash}: {message}"));
-    let note = match logged {
+    let mut note = match logged {
         Ok(()) => format!("Committed {hash}."),
         Err(err) => format!("Committed {hash}, but the decision log could not be written: {err}"),
     };
+    if !left_out.is_empty() {
+        note.push(' ');
+        note.push_str(&left_out_note(&left_out));
+    }
     Ok((hash, note))
+}
+
+/// Commit all the work and rlab's records, leaving out files over the size limit.
+/// Returns the hash and the files left out.
+fn commit_all(
+    root: &Path,
+    message: &str,
+    changes: &[FileChange],
+) -> Result<(String, Vec<String>), String> {
+    let sorted = everything(root, changes);
+    let left_out: Vec<String> = sorted
+        .too_large
+        .iter()
+        .map(|change| change.path.clone())
+        .collect();
+    if sorted.work.is_empty() {
+        return Err(if left_out.is_empty() {
+            "Only rlab's records changed; rlab commits them as substeps finish.".to_string()
+        } else {
+            format!(
+                "{} Stage them to commit them anyway.",
+                left_out_note(&left_out)
+            )
+        });
+    }
+    let paths: Vec<String> = sorted
+        .work
+        .iter()
+        .chain(&sorted.records)
+        .map(|change| change.path.clone())
+        .collect();
+    let hash = git::commit_only(root, &paths, message)
+        .map_err(plain)?
+        .ok_or_else(|| "There is nothing to commit.".to_string())?;
+    Ok((hash, left_out))
+}
+
+/// "Left 1 file over 20 MB out (model.pt): add it to .gitignore, or stage it to commit it."
+fn left_out_note(paths: &[String]) -> String {
+    let limit_mb = git::LARGE_FILE_BYTES / (1024 * 1024);
+    let (files, it) = if paths.len() == 1 {
+        ("1 file".to_string(), "it")
+    } else {
+        (format!("{} files", paths.len()), "them")
+    };
+    format!(
+        "Left {files} over {limit_mb} MB out ({}): add {it} to .gitignore, or stage {it} to commit {it}.",
+        paths.join(", ")
+    )
 }
 
 /// Commit, then sync; a sync that fails still leaves the commit made.
@@ -99,10 +155,16 @@ pub fn sync(root: &Path) -> Outcome {
     }
 }
 
+/// Pull, and say how many commits came in: counted from what the branch was on before
+/// and after, since the pull fetches anything new first.
 pub fn pull(root: &Path) -> Outcome {
-    let behind = git::status(root).map_err(plain)?.behind;
+    let before = git::head(root);
     git::pull(root).map_err(plain)?;
-    Ok(match behind {
+    let came = match git::head(root) {
+        Some(after) => git::commits_between(root, before.as_deref(), &after).map_err(plain)?,
+        None => 0,
+    };
+    Ok(match came {
         0 => "Pulled; nothing was new on the remote.".to_string(),
         1 => "Pulled 1 commit.".to_string(),
         n => format!("Pulled {n} commits."),
@@ -155,6 +217,12 @@ pub fn publish(root: &Path, name: &str, public: bool) -> Outcome {
     if let Some(problem) = repo_name_problem(name) {
         return Err(problem);
     }
+    if git::head(root).is_none() {
+        return Err(
+            "Commit your files first: publishing pushes the branch, and it has no commits yet."
+                .to_string(),
+        );
+    }
     let url = git::create_github_repo(root, name.trim(), public).map_err(plain)?;
     Ok(format!("Published to {url}"))
 }
@@ -174,158 +242,5 @@ pub fn sign_out(login: &str) -> Outcome {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::commands::git::testing::{git_in, repo, repo_with_remote};
-
-    #[test]
-    fn commit_needs_a_message_and_something_to_commit() {
-        let dir = repo();
-        assert_eq!(
-            commit(dir.path(), "  ").unwrap_err(),
-            "Write a commit message first."
-        );
-        assert_eq!(
-            commit(dir.path(), "Tidy").unwrap_err(),
-            "There is nothing to commit."
-        );
-    }
-
-    #[test]
-    fn commit_takes_only_what_is_staged_and_logs_the_decision() {
-        let dir = repo();
-        let root = dir.path();
-        std::fs::write(root.join("a.py"), "a\n").unwrap();
-        std::fs::write(root.join("b.py"), "b\n").unwrap();
-        stage(root, &["a.py".to_string()]).unwrap();
-        let (hash, note) = commit(root, "Add a").unwrap();
-        assert_eq!(note, format!("Committed {hash}."));
-        let left: Vec<String> = git::status(root)
-            .unwrap()
-            .changes
-            .into_iter()
-            .map(|c| c.path)
-            .collect();
-        assert!(left.contains(&"b.py".to_string()) && !left.contains(&"a.py".to_string()));
-        let log = std::fs::read_to_string(decisions::path(root)).unwrap();
-        assert!(log.contains(&format!("Committed {hash}: Add a")), "{log}");
-    }
-
-    #[test]
-    fn commit_with_nothing_staged_takes_everything() {
-        let dir = repo();
-        let root = dir.path();
-        std::fs::write(root.join("a.py"), "a\n").unwrap();
-        commit(root, "Add a").unwrap();
-        let left = git::status(root).unwrap().changes;
-        assert!(left.iter().all(|change| change.path != "a.py"), "{left:?}");
-    }
-
-    #[test]
-    fn discarding_a_new_file_deletes_it_and_a_changed_one_restores_it() {
-        let dir = repo();
-        let root = dir.path();
-        std::fs::write(root.join("scratch.py"), "x\n").unwrap();
-        assert_eq!(discard(root, "scratch.py").unwrap(), "Deleted scratch.py.");
-        assert!(!root.join("scratch.py").exists());
-        std::fs::write(root.join("README.md"), "changed\n").unwrap();
-        discard(root, "README.md").unwrap();
-        assert_eq!(
-            std::fs::read_to_string(root.join("README.md")).unwrap(),
-            "# test\n"
-        );
-        assert!(
-            discard(root, "README.md")
-                .unwrap_err()
-                .contains("no changes")
-        );
-    }
-
-    #[test]
-    fn sync_publishes_the_branch_first_then_keeps_it_in_step() {
-        let (dir, _remote) = repo_with_remote();
-        let root = dir.path();
-        assert!(sync(root).unwrap().starts_with("Published the branch"));
-        std::fs::write(root.join("a.py"), "a\n").unwrap();
-        let (hash, _) = commit(root, "Add a").unwrap();
-        assert_eq!(git::status(root).unwrap().ahead, 1);
-        assert_eq!(sync(root).unwrap(), "Synced with the remote.");
-        assert_eq!(git::status(root).unwrap().ahead, 0);
-        std::fs::write(root.join("b.py"), "b\n").unwrap();
-        let synced = commit_and_sync(root, "Add b").unwrap();
-        assert!(synced.contains("synced"), "{synced}");
-        assert!(!hash.is_empty());
-    }
-
-    #[test]
-    fn fetch_and_pull_count_what_came_from_the_remote() {
-        let (dir, remote) = repo_with_remote();
-        let root = dir.path();
-        sync(root).unwrap();
-        let other = tempfile::tempdir().unwrap();
-        git_in(
-            other.path(),
-            &["clone", "-q", &remote.path().display().to_string(), "."],
-        );
-        git_in(other.path(), &["config", "user.email", "other@example.com"]);
-        git_in(other.path(), &["config", "user.name", "Other"]);
-        std::fs::write(other.path().join("c.py"), "c\n").unwrap();
-        git_in(other.path(), &["add", "c.py"]);
-        git_in(other.path(), &["commit", "-q", "-m", "Add c"]);
-        git_in(other.path(), &["push", "-q"]);
-        assert_eq!(fetch(root).unwrap(), fetched_note(1));
-        assert_eq!(pull(root).unwrap(), "Pulled 1 commit.");
-        assert!(root.join("c.py").exists());
-    }
-
-    #[test]
-    fn a_remote_can_be_connected_changed_and_removed() {
-        let dir = repo();
-        let root = dir.path();
-        assert!(
-            connect(root, " git@github.com:me/lpl.git ")
-                .unwrap()
-                .starts_with("Connected to git@github.com:me/lpl.git.")
-        );
-        change_remote(root, "git@github.com:me/other.git").unwrap();
-        assert_eq!(
-            git::remote_url(root).unwrap().as_deref(),
-            Some("git@github.com:me/other.git")
-        );
-        remove_remote(root).unwrap();
-        assert_eq!(git::remote_url(root).unwrap(), None);
-        assert!(
-            connect(root, "not a url")
-                .unwrap_err()
-                .starts_with("Enter a repository URL")
-        );
-    }
-
-    #[test]
-    fn a_listed_repository_connects_with_its_git_url() {
-        let repo = github::RemoteRepo {
-            name_with_owner: "me/lpl".into(),
-            is_private: true,
-            url: "https://github.com/me/lpl".into(),
-        };
-        assert_eq!(clone_url(&repo), "https://github.com/me/lpl.git");
-    }
-
-    #[test]
-    fn publishing_checks_the_name_before_asking_github() {
-        let dir = repo();
-        assert!(
-            publish(dir.path(), "my project", false)
-                .unwrap_err()
-                .contains("spaces")
-        );
-    }
-
-    #[test]
-    fn automation_settings_are_saved_to_the_project() {
-        let dir = repo();
-        save_automation(dir.path(), false, true).unwrap();
-        let saved = settings::load_git(dir.path()).unwrap();
-        assert!(!saved.auto_commit && saved.auto_push);
-    }
-}
+#[path = "work_tests.rs"]
+mod tests;

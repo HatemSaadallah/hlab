@@ -38,7 +38,7 @@
   </div>
   {#if open === "publish"}
     <div transition:slide={{ duration: 160 }} class="border-t border-line bg-surface-2/50 px-4 py-3.5">
-      <PublishForm suggestedName={repo.suggestedName} {login} {working} {onchanged} {onsignin} />
+      <PublishForm suggestedName={repo.suggestedName} hasCommits={repo.hasCommits} {login} {working} {onchanged} {onsignin} />
     </div>
   {:else if open === "connect"}
     <div transition:slide={{ duration: 160 }} class="border-t border-line bg-surface-2/50 px-4 py-3.5">

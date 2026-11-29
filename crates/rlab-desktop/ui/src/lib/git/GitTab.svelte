@@ -70,6 +70,18 @@
       <MessageLine />
       <NotARepo onchanged={refresh} />
     {:else if repo}
+      {#if overview.error}
+        <p role="alert" class="flex items-start gap-2 rounded-panel border border-danger/30 bg-danger/8 px-3 py-2 text-[12.5px] text-danger">
+          <TriangleAlert size={14} class="mt-0.5 shrink-0" />
+          <span class="min-w-0 break-words">Could not refresh, so this may be out of date: {overview.error}</span>
+        </p>
+      {/if}
+      {#if repo.inside}
+        <p class="rounded-panel border border-line bg-surface px-3 py-2 text-[12.5px] text-muted">
+          This project is a folder inside the repository at <span class="font-mono text-[12px] text-text">{repo.inside}</span>. Changes and commits here
+          cover this folder only, but syncing pushes and pulls that whole repository.
+        </p>
+      {/if}
       {#if repo.remote}
         <RepositoryCard {repo} remote={repo.remote} {busy} {working} onchanged={refresh} />
       {:else}

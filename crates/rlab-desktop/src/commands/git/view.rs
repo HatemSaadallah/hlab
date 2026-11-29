@@ -2,12 +2,14 @@
 //! the changes (the researcher's work apart from rlab's own records), the automation
 //! settings and the recent commits.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 
 use rlab_core::git::{self, Commit, FileChange, Status, github};
 use rlab_core::project::settings;
 use serde::Serialize;
 
+use super::changes::{ChangeRow, CommitScope, change_row, commit_note, commit_scope, is_record};
 use super::flight::Busy;
 
 /// Commits listed under "Recent commits".
@@ -37,7 +39,16 @@ pub struct RepoView {
     pub work: Vec<ChangeRow>,
     pub records: Vec<ChangeRow>,
     pub commit: CommitScope,
+    /// What Commit leaves alone, in words: large files, or that only records changed.
+    pub commit_note: Option<String>,
     pub recent: Vec<CommitRow>,
+    /// Whether the branch has a commit yet: publishing needs one to push.
+    pub has_commits: bool,
+    /// The enclosing repository's folder, when the project is a folder inside it.
+    pub inside: Option<String>,
+    /// Changes whenever the status or a changed file does, so an open diff is read again
+    /// only then.
+    pub revision: String,
     pub auto_commit: bool,
     pub auto_push: bool,
     /// The name offered when publishing to GitHub.
@@ -52,42 +63,6 @@ pub struct RemoteView {
     pub slug: Option<String>,
     /// The repository's page on GitHub.
     pub web_url: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "kebab-case")]
-pub enum ChangeKind {
-    Untracked,
-    Added,
-    Deleted,
-    Renamed,
-    Modified,
-}
-
-#[derive(Debug, Clone, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChangeRow {
-    pub path: String,
-    pub file: String,
-    pub folder: String,
-    pub kind: ChangeKind,
-    pub staged: bool,
-    /// Some changes are staged and the file was changed again since.
-    pub partly_staged: bool,
-}
-
-/// What the Commit button commits: what is staged, or everything when nothing is (as VS
-/// Code does).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(
-    rename_all = "kebab-case",
-    rename_all_fields = "camelCase",
-    tag = "kind"
-)]
-pub enum CommitScope {
-    Nothing,
-    Staged { files: u32 },
-    Everything { files: u32 },
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -118,6 +93,11 @@ pub fn read(root: &Path, busy: Option<Busy>) -> Result<GitOverview, String> {
 
 fn read_repo(root: &Path) -> rlab_core::Result<RepoView> {
     let status = git::status(root)?;
+    let inside = if git::prefix(root)?.is_empty() {
+        None
+    } else {
+        Some(git::top_level(root)?)
+    };
     let remote = git::remote_url(root)?;
     let log = git::log(root, RECENT_COMMITS)?;
     let automation = settings::load_git(root)?;
@@ -127,7 +107,11 @@ fn read_repo(root: &Path) -> rlab_core::Result<RepoView> {
         .partition(|change| is_record(&change.path));
     Ok(RepoView {
         sync_note: sync_note(&status),
-        commit: commit_scope(&status.changes),
+        commit: commit_scope(root, &status.changes),
+        commit_note: commit_note(root, &status.changes, automation.auto_commit),
+        revision: revision(root, &status),
+        has_commits: !log.is_empty(),
+        inside,
         remote: remote.map(remote_view),
         work: work.into_iter().map(change_row).collect(),
         records: records.into_iter().map(change_row).collect(),
@@ -142,20 +126,6 @@ fn read_repo(root: &Path) -> rlab_core::Result<RepoView> {
     })
 }
 
-/// rlab's own records: listed apart so they do not bury the researcher's work.
-pub fn is_record(path: &str) -> bool {
-    path.starts_with(".rlab/") || path == "research/decision-log.md"
-}
-
-pub fn commit_scope(changes: &[FileChange]) -> CommitScope {
-    let staged = changes.iter().filter(|change| change.staged()).count() as u32;
-    match (staged, changes.len() as u32) {
-        (_, 0) => CommitScope::Nothing,
-        (0, files) => CommitScope::Everything { files },
-        (files, _) => CommitScope::Staged { files },
-    }
-}
-
 fn remote_view(url: String) -> RemoteView {
     let web = github::web_repo(&url);
     RemoteView {
@@ -165,27 +135,16 @@ fn remote_view(url: String) -> RemoteView {
     }
 }
 
-fn change_kind(change: &FileChange) -> ChangeKind {
-    match change.describe() {
-        "untracked" => ChangeKind::Untracked,
-        "added" => ChangeKind::Added,
-        "deleted" => ChangeKind::Deleted,
-        "renamed" => ChangeKind::Renamed,
-        _ => ChangeKind::Modified,
+/// A fingerprint of the status and of every changed file's size and time.
+fn revision(root: &Path, status: &Status) -> String {
+    let mut hasher = DefaultHasher::new();
+    status.hash(&mut hasher);
+    for change in &status.changes {
+        let meta = std::fs::metadata(root.join(&change.path)).ok();
+        meta.as_ref().map(std::fs::Metadata::len).hash(&mut hasher);
+        meta.and_then(|meta| meta.modified().ok()).hash(&mut hasher);
     }
-}
-
-fn change_row(change: &FileChange) -> ChangeRow {
-    let (folder, file) = change.path.rsplit_once('/').unwrap_or(("", &change.path));
-    let worktree = change.code.chars().nth(1).unwrap_or(' ');
-    ChangeRow {
-        file: file.to_string(),
-        folder: folder.to_string(),
-        kind: change_kind(change),
-        staged: change.staged(),
-        partly_staged: change.staged() && worktree != ' ',
-        path: change.path.clone(),
-    }
+    format!("{:016x}", hasher.finish())
 }
 
 fn commit_row(commit: Commit) -> CommitRow {
@@ -250,21 +209,6 @@ mod tests {
         }
     }
 
-    fn change(path: &str, code: &str) -> FileChange {
-        FileChange {
-            path: path.into(),
-            code: code.into(),
-        }
-    }
-
-    #[test]
-    fn rlab_records_are_told_apart_from_the_researchers_work() {
-        assert!(is_record(".rlab/cards/r0001.md"));
-        assert!(is_record("research/decision-log.md"));
-        assert!(!is_record("research/notes.md"));
-        assert!(!is_record("src/train.py"));
-    }
-
     #[test]
     fn the_sync_note_says_what_is_out_of_step_in_words() {
         assert_eq!(sync_note(&status(Some("origin/main"), 0, 0)), None);
@@ -289,32 +233,6 @@ mod tests {
     }
 
     #[test]
-    fn commit_takes_what_is_staged_or_else_everything() {
-        assert_eq!(commit_scope(&[]), CommitScope::Nothing);
-        let unstaged = [change("a.py", " M"), change("b.py", "??")];
-        assert_eq!(
-            commit_scope(&unstaged),
-            CommitScope::Everything { files: 2 }
-        );
-        let mixed = [change("a.py", "M "), change("b.py", "??")];
-        assert_eq!(commit_scope(&mixed), CommitScope::Staged { files: 1 });
-    }
-
-    #[test]
-    fn a_change_row_splits_the_path_and_notices_partial_staging() {
-        let row = change_row(&change("src/model/net.py", "MM"));
-        assert_eq!(
-            (row.folder.as_str(), row.file.as_str()),
-            ("src/model", "net.py")
-        );
-        assert!(row.staged && row.partly_staged);
-        let top = change_row(&change("README.md", "??"));
-        assert_eq!(top.folder, "");
-        assert_eq!(top.kind, ChangeKind::Untracked);
-        assert!(!top.staged && !top.partly_staged);
-    }
-
-    #[test]
     fn a_plain_folder_is_not_a_repository() {
         let dir = tempfile::tempdir().unwrap();
         let overview = read(dir.path(), None).unwrap();
@@ -334,10 +252,47 @@ mod tests {
         assert_eq!(repo.work.len(), 1);
         assert_eq!(repo.work[0].path, "train.py");
         assert_eq!(repo.records.len(), 1);
-        assert_eq!(repo.commit, CommitScope::Everything { files: 2 });
+        assert_eq!(
+            repo.commit,
+            CommitScope::Everything {
+                work: 1,
+                records: 1,
+                too_large: 0
+            }
+        );
         assert_eq!(repo.recent.len(), 1);
         assert!(repo.recent[0].time > 0.0);
         assert!(repo.auto_commit);
+        assert!(repo.has_commits);
+        assert_eq!(repo.inside, None);
+    }
+
+    #[test]
+    fn a_project_inside_a_larger_repository_lists_only_its_own_changes() {
+        let dir = repo();
+        let outer = dir.path();
+        let project = outer.join("lpl");
+        std::fs::create_dir_all(project.join(".rlab")).unwrap();
+        std::fs::write(outer.join("dotfile"), "x\n").unwrap();
+        std::fs::write(project.join("train.py"), "x\n").unwrap();
+        std::fs::write(project.join(".rlab/trace.json"), "{}\n").unwrap();
+        let repo = read(&project, None).unwrap().repo.unwrap();
+        let work: Vec<&str> = repo.work.iter().map(|row| row.path.as_str()).collect();
+        assert_eq!(work, ["train.py"]);
+        assert_eq!(repo.records[0].path, ".rlab/trace.json");
+        let top = std::fs::canonicalize(outer).unwrap();
+        assert_eq!(repo.inside.as_deref(), top.to_str());
+    }
+
+    #[test]
+    fn the_revision_changes_when_a_changed_file_is_written_again() {
+        let dir = repo();
+        let root = dir.path();
+        std::fs::write(root.join("README.md"), "one\n").unwrap();
+        let before = read(root, None).unwrap().repo.unwrap().revision;
+        assert_eq!(read(root, None).unwrap().repo.unwrap().revision, before);
+        std::fs::write(root.join("README.md"), "two, longer\n").unwrap();
+        assert_ne!(read(root, None).unwrap().repo.unwrap().revision, before);
     }
 
     #[test]

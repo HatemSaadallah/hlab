@@ -257,6 +257,7 @@ index 3b18e51..a9c1c2f 100644
         let change = FileChange {
             path: "train.py".into(),
             code: "MM".into(),
+            original: None,
         };
         let mut lines = parse(&format!("{MODIFIED}{MODIFIED}"));
         label_sections(&mut lines, &change);
@@ -278,6 +279,7 @@ index 3b18e51..a9c1c2f 100644
         let change = FileChange {
             path: "notes.md".into(),
             code: "??".into(),
+            original: None,
         };
         let view = read(dir.path(), &change).unwrap();
         assert_eq!((view.added, view.removed), (2, 0));
@@ -293,6 +295,7 @@ index 3b18e51..a9c1c2f 100644
         let untracked = |path: &str| FileChange {
             path: path.into(),
             code: "??".into(),
+            original: None,
         };
         let binary = read(dir.path(), &untracked("weights.bin")).unwrap();
         assert!(matches!(binary.notice, Some(DiffNotice::Binary)));

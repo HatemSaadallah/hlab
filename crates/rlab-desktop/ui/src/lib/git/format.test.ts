@@ -41,7 +41,10 @@ describe("splitMessage", () => {
 describe("commitLabel", () => {
   it("names what the button commits", () => {
     expect(commitLabel({ kind: "staged", files: 2 })).toBe("Commit 2 staged");
-    expect(commitLabel({ kind: "everything", files: 5 })).toBe("Commit all 5");
+    expect(commitLabel({ kind: "everything", work: 5, records: 0, tooLarge: 0 })).toBe("Commit all 5");
+    expect(commitLabel({ kind: "everything", work: 5, records: 3, tooLarge: 1 })).toBe("Commit all 5 + 3 rlab records");
+    expect(commitLabel({ kind: "everything", work: 2, records: 1, tooLarge: 0 })).toBe("Commit all 2 + 1 rlab record");
+    expect(commitLabel({ kind: "only-records", records: 2 })).toBe("Commit");
     expect(commitLabel({ kind: "nothing" })).toBe("Commit");
   });
 });
@@ -54,7 +57,8 @@ describe("plural", () => {
 });
 
 describe("neighbour", () => {
-  const row = (path: string): ChangeRow => ({ path, file: path, folder: "", kind: "modified", staged: false, partlyStaged: false });
+  const discard = { title: "Throw away these changes?", detail: "", confirm: "Discard changes" };
+  const row = (path: string): ChangeRow => ({ path, file: path, folder: "", kind: "modified", staged: false, partlyStaged: false, original: null, discard });
   const rows = [row("a"), row("b"), row("c")];
 
   it("moves through the rows and stops at the ends", () => {
