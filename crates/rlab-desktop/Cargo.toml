@@ -1,6 +1,6 @@
 [package]
 name = "rlab-desktop"
-version = "0.3.0"
+version = "0.4.0"
 description = "rlab's desktop app: a Tauri window over the rlab workspace"
 edition.workspace = true
 license.workspace = true

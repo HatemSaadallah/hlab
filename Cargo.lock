@@ -3665,7 +3665,7 @@ dependencies = [
 
 [[package]]
 name = "rlab-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "rlab-core",
@@ -3676,7 +3676,7 @@ dependencies = [
 
 [[package]]
 name = "rlab-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "rlab-core",
@@ -3687,7 +3687,7 @@ dependencies = [
 
 [[package]]
 name = "rlab-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "csv",
@@ -3705,7 +3705,7 @@ dependencies = [
 
 [[package]]
 name = "rlab-desktop"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",

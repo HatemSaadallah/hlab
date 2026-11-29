@@ -3,7 +3,19 @@
 What changed in each Assay release, in plain words. The release page and the in-app
 update notes are taken from the section for that version.
 
-## Unreleased
+## 0.4.0
+
+### Fixes from running a real study
+
+- Agents and planners on Codex can use Assay's own tools again. Newer Codex asked to
+  approve each call and Assay's answer turned into "user rejected MCP tool call", so a
+  workflow change could not be saved.
+- "Reply in the chat" (was "Open the chat") puts the cursor in the message box, also when
+  the chat is already open.
+- A checker finding without a severity counts as major instead of making the whole answer
+  unreadable; an answer Assay cannot read is kept beside the review.
+- `rlab accept-run <card> <run> --reason "…"` accepts a run's changed files from the
+  terminal (researcher only), the same as Accept in the Runs tab.
 
 ### Findings: from hypothesis to evidence
 
