@@ -156,6 +156,7 @@ impl ClaudeSession {
         if config.backend == Billing::Subscription {
             command.env_remove("ANTHROPIC_API_KEY");
         }
+        crate::util::ssh::share_connections(&mut command);
         end_with_parent(&mut command);
         let mut child = command.spawn()?;
         let stdin = child.stdin.take().expect("stdin is piped");

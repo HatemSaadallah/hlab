@@ -24,7 +24,7 @@ from published findings on research agents, and from profiling the app.
    queue) and tells the agent when it starts.
    *Done:* agents no longer report "blocked" over a full queue; the Compute tab counts
    these runs as waiting.
-2. **One login per host for agents too.** Agents' own `ssh`/`scp`/`rsync` calls get the
+2. ~~One login per host for agents too~~ (done). Agents' own `ssh`/`scp`/`rsync` calls get the
    same shared connection as Assay's, through an `ssh` shim on the agent's `PATH`.
    *Done:* repeated agent logins to a cluster reuse one connection.
 3. **Stall warnings.** A substep queued for a slot, or working with no new event, for too

@@ -107,6 +107,7 @@ fn app_server_command(config: &SessionConfig) -> Command {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    crate::util::ssh::share_connections(&mut command);
     end_with_parent(&mut command);
     command
 }

@@ -65,6 +65,81 @@ fn options_for(dir: &Path) -> Vec<String> {
     ]
 }
 
+/// Programs an agent's shell may use to reach other machines, which Assay wraps so they
+/// share connections too (`rsync` and `git` reach hosts through `ssh`).
+const WRAPPED: [&str; 2] = ["ssh", "scp"];
+
+/// The first `name` on `path_list` outside `skip`: the real program a wrapper calls.
+fn real_program(path_list: &std::ffi::OsStr, name: &str, skip: &Path) -> Option<PathBuf> {
+    std::env::split_paths(path_list)
+        .filter(|dir| dir != skip)
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+/// A POSIX shell script that runs `program` with the shared-connection options first
+/// (ssh keeps the first value it gets for an option).
+fn wrapper_script(program: &Path, options: &[String]) -> String {
+    let quote = |text: &str| format!("'{}'", text.replace('\'', "'\\''"));
+    let options: Vec<String> = options.iter().map(|option| quote(option)).collect();
+    format!(
+        "#!/bin/sh\n# Written by Assay: one shared connection per host, as clusters limit logins.\nexec {} {} \"$@\"\n",
+        quote(&program.to_string_lossy()),
+        options.join(" ")
+    )
+}
+
+/// Write the `ssh` and `scp` wrappers into `bin` for the programs on `path_list`.
+fn write_wrappers(bin: &Path, path_list: &std::ffi::OsStr, options: &[String]) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    if std::fs::create_dir_all(bin).is_err() {
+        return false;
+    }
+    let mut wrote = false;
+    for name in WRAPPED {
+        let Some(program) = real_program(path_list, name, bin) else {
+            continue;
+        };
+        let path = bin.join(name);
+        let script = wrapper_script(&program, options);
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(script.as_str())
+            && crate::util::fs::write_atomic(&path, &script).is_err()
+        {
+            return false;
+        }
+        if std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).is_err() {
+            return false;
+        }
+        wrote = true;
+    }
+    wrote
+}
+
+/// Put the connection-sharing `ssh` and `scp` wrappers first on `command`'s PATH, so an
+/// agent's own shell commands to a cluster reuse one login. Nothing changes where
+/// sharing is not possible.
+pub fn share_connections(command: &mut std::process::Command) {
+    #[cfg(unix)]
+    {
+        let options = shared_connection_options();
+        if options.is_empty() {
+            return;
+        }
+        let bin = socket_dir().join("bin");
+        let path_list = std::env::var_os("PATH").unwrap_or_default();
+        if !write_wrappers(&bin, &path_list, &options) {
+            return;
+        }
+        let mut dirs = vec![bin];
+        dirs.extend(std::env::split_paths(&path_list));
+        if let Ok(joined) = std::env::join_paths(dirs) {
+            command.env("PATH", joined);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = command;
+}
+
 /// The `rsync -e` command: ssh with the shared connection and no prompts. rsync splits
 /// this on spaces, so a socket folder with a space in its path shares nothing.
 pub fn rsync_shell() -> String {
@@ -106,6 +181,26 @@ mod tests {
             .permissions()
             .mode();
         assert_eq!(mode & 0o077, 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_agents_ssh_runs_the_real_ssh_with_shared_connections() {
+        let tools = tempfile::tempdir().unwrap();
+        let bin = tempfile::tempdir().unwrap();
+        std::fs::write(tools.path().join("ssh"), "").unwrap();
+        let path_list = std::env::join_paths([bin.path(), tools.path()]).unwrap();
+        let options = options_for(Path::new("/run/user/1000/rlab-ssh-1000"));
+        assert!(write_wrappers(bin.path(), &path_list, &options));
+        let script = std::fs::read_to_string(bin.path().join("ssh")).unwrap();
+        let real = tools.path().join("ssh");
+        assert!(
+            script.contains(&format!("exec '{}'", real.display())),
+            "{script}"
+        );
+        assert!(script.contains("'ControlMaster=auto'"), "{script}");
+        assert!(script.trim_end().ends_with("\"$@\""), "{script}");
+        assert!(!bin.path().join("scp").exists(), "no scp to wrap");
     }
 
     #[test]

@@ -168,6 +168,7 @@ fn spawn_agy(config: &SessionConfig) -> std::io::Result<Child> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    crate::util::ssh::share_connections(&mut command);
     end_with_parent(&mut command);
     command.spawn()
 }

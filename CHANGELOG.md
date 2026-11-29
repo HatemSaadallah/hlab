@@ -71,6 +71,8 @@ update notes are taken from the section for that version.
   "Waiting for you", and no longer offers a Continue that did nothing.
 - Why an independent check could not run (usage limit, timeout, unreadable answer) is
   written to the decision log, so it is still there after a restart.
+- Agents' own `ssh`, `scp`, `rsync` and `git` commands share one connection per host too,
+  through small wrappers Assay puts first on their PATH.
 - Assay opens one SSH connection per host and reuses it for every read, sync and poll,
   instead of logging in for each command (clusters rate-limit repeated logins).
 
