@@ -13,6 +13,7 @@ mod check_actions;
 pub mod checks;
 pub mod decision_log;
 pub mod eta;
+pub mod git_slot;
 pub mod graph;
 pub mod interrupted;
 pub mod monitor;

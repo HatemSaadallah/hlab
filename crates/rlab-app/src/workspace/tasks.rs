@@ -32,10 +32,8 @@ impl Workspace {
         changed |= !records.is_empty();
         for (card, record) in records {
             self.tell_agent(&card, &record);
-            if record.passed
-                && let Err(err) = crate::autocommit::after_check_passed(&self.root, &card)
-            {
-                self.commit_failed(&card, &err.to_string());
+            if record.passed {
+                self.commits.check_passed(&card);
             }
         }
         if changed {
@@ -57,7 +55,7 @@ impl Workspace {
             self.error = Some(format!("Cannot record what is working: {err}"));
         }
         self.refresh_eta(changed);
-        self.catch_up_commits();
+        changed |= self.run_commits();
         changed
     }
 

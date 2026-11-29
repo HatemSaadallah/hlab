@@ -972,7 +972,9 @@ export type GateRow = {
 
 export type GateStatus = "pending" | "passed" | "failed" | "skipped";
 
-export type GitAction = "init" | "stage" | "unstage" | "discard" | "commit" | "commit-and-sync" | "sync" | "pull" | "push" | "fetch" | "set-remote" | "remove-remote" | "publish" | "save-automation" | "sign-out";
+export type GitAction = "init" | "stage" | "unstage" | "discard" | "commit" | "commit-and-sync" | "sync" | "pull" | "push" | "fetch" | "set-remote" | "remove-remote" | "publish" | "save-automation" | "sign-out" | 
+/**  rlab committing substeps that passed their check. */
+"auto-commit";
 
 export type GitOverview = {
 	isRepo: boolean,

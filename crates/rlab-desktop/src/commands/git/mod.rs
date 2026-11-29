@@ -22,7 +22,7 @@ use tauri::{AppHandle, Manager, State};
 
 use self::account::{AccountView, GITHUB, SignInCode};
 use self::diff::DiffView;
-use self::flight::{GIT, GitAction};
+use self::flight::GitAction;
 use self::view::GitOverview;
 use crate::engine::Engine;
 
@@ -61,14 +61,14 @@ async fn exclusive<T: Send + 'static>(
     network: bool,
     work: impl FnOnce(&Path) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    let flight = GIT.begin(action)?;
+    let held = flight::begin(action)?;
     let root = project_root(engine).await?;
     if network {
         announce(engine).await;
     }
     let outcome = off_engine(move || {
         let outcome = work(&root);
-        drop(flight);
+        drop(held);
         outcome
     })
     .await?;
@@ -80,7 +80,7 @@ async fn exclusive<T: Send + 'static>(
 #[specta::specta]
 pub async fn git_overview(engine: State<'_, Engine>) -> Result<GitOverview, String> {
     let root = project_root(&engine).await?;
-    off_engine(move || view::read(&root, GIT.busy())).await?
+    off_engine(move || view::read(&root, flight::busy())).await?
 }
 
 /// One changed file's diff.

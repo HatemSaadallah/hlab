@@ -9,40 +9,93 @@ use rlab_core::git;
 use rlab_core::project::{Project, decisions, settings};
 use rlab_core::types::Status;
 
-/// With `auto_commit`, commit `task`'s own files (after rlab's own records, if those
-/// changed); with `auto_push`, push them too. Each is recorded in the decision log.
-pub fn after_check_passed(root: &Path, task: &str) -> rlab_core::Result<()> {
-    let settings = settings::load_git(root)?;
-    if !settings.auto_commit || !git::is_repo(root) {
-        return Ok(());
-    }
-    commit_done(root, task)?;
-    if settings.auto_push {
-        git::push(root)?;
-        decisions::event(root, Some(task), "Pushed the substep's commit")?;
-    }
-    Ok(())
+/// What an automatic-commit pass will do, worked out without changing the repository.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CommitPlan {
+    /// Substeps to commit, each on its own.
+    pub tasks: Vec<String>,
+    /// Substeps that just passed their check, whose commits `auto_push` sends.
+    pub push_for: Vec<String>,
 }
 
-/// Commit every done substep whose card git has not seen in its final state. Returns
-/// the substeps committed.
-pub fn catch_up(root: &Path) -> rlab_core::Result<Vec<String>> {
+impl CommitPlan {
+    pub fn is_empty(&self) -> bool {
+        self.tasks.is_empty()
+    }
+}
+
+/// A commit or push that failed: what it was for, and why.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Failure {
+    pub what: String,
+    pub error: String,
+}
+
+/// With `auto_commit`, the substeps in `passed` (they just passed their check) and, on a
+/// catch-up pass, every done substep whose card git has not seen in its final state.
+pub fn plan(root: &Path, passed: &[String], catch_up: bool) -> rlab_core::Result<CommitPlan> {
     let settings = settings::load_git(root)?;
     if !settings.auto_commit || !git::is_repo(root) {
-        return Ok(Vec::new());
+        return Ok(CommitPlan::default());
     }
-    let project = Project::load(root)?;
-    let mut committed = Vec::new();
-    for task in git::uncommitted_cards(root)? {
-        let done = project
-            .card(&task)
-            .is_some_and(|card| card.meta.status == Status::Done);
-        if done {
-            commit_done(root, &task)?;
-            committed.push(task);
+    let mut tasks = passed.to_vec();
+    if catch_up {
+        let project = Project::load(root)?;
+        for task in git::uncommitted_cards(root)? {
+            let done = project
+                .card(&task)
+                .is_some_and(|card| card.meta.status == Status::Done);
+            if done && !tasks.contains(&task) {
+                tasks.push(task);
+            }
         }
     }
-    Ok(committed)
+    let push_for = if settings.auto_push {
+        passed.to_vec()
+    } else {
+        Vec::new()
+    };
+    Ok(CommitPlan { tasks, push_for })
+}
+
+/// Commit each planned substep's own files (after rlab's own records, if those changed),
+/// then push when asked. Each step is recorded in the decision log; what failed is
+/// returned, and a failed substep does not stop the others.
+pub fn carry_out(root: &Path, plan: &CommitPlan) -> Vec<Failure> {
+    let mut failures = Vec::new();
+    for task in &plan.tasks {
+        if let Err(err) = commit_done(root, task) {
+            failures.push(Failure {
+                what: task.clone(),
+                error: err.to_string(),
+            });
+        }
+    }
+    if plan.push_for.is_empty() {
+        return failures;
+    }
+    let pushed = git::push(root).and_then(|_| {
+        plan.push_for
+            .iter()
+            .try_for_each(|task| decisions::event(root, Some(task), "Pushed the substep's commit"))
+    });
+    if let Err(err) = pushed {
+        failures.push(Failure {
+            what: plan.push_for.join(", "),
+            error: err.to_string(),
+        });
+    }
+    failures
+}
+
+/// Commit every done substep whose card git has not seen in its final state, here and
+/// now. Returns the substeps committed.
+pub fn catch_up(root: &Path) -> rlab_core::Result<Vec<String>> {
+    let plan = plan(root, &[], true)?;
+    match carry_out(root, &plan).into_iter().next() {
+        Some(failure) => Err(rlab_core::Error::Config(failure.error)),
+        None => Ok(plan.tasks),
+    }
 }
 
 fn commit_done(root: &Path, task: &str) -> rlab_core::Result<()> {
