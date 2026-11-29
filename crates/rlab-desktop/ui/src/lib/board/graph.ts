@@ -15,6 +15,14 @@ export function isDrag(dx: number, dy: number): boolean {
 }
 
 /**
+ * Whether a press at (`x`, `y`) inside a scrolling box lands on its scrollbars: past the
+ * content area (`clientWidth` × `clientHeight`). Dragging a scrollbar must not also pan.
+ */
+export function onScrollbar(x: number, y: number, clientWidth: number, clientHeight: number): boolean {
+  return x >= clientWidth || y >= clientHeight;
+}
+
+/**
  * A curve from the middle of the source tile's right edge to the middle of the target's
  * left edge, leaving room at the end for the arrowhead. The bend grows with distance so
  * long arrows stay smooth and short ones stay readable.

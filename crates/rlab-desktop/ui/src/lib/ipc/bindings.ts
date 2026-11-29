@@ -1327,6 +1327,8 @@ export type PlaybookKind =
 "nothing" | 
 /**  A planner drafting a workflow: the plan review. */
 "planner" | 
+/**  A plan the researcher discarded: nothing to review any more. */
+"discarded-plan" | 
 /**  One substep of the approved workflow. */
 "workflow-task" | 
 /**  A task outside the workflow. */

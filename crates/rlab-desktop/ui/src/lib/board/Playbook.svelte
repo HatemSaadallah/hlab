@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Playbook tab. A workflow task shows the workflow graph, its substep and the
   // substep's feed; a planner shows its plan review; every task shows its playbook steps.
-  import { FolderOpen, MousePointerClick, PanelLeftOpen } from "@lucide/svelte";
+  import { FolderOpen, MousePointerClick, PanelLeftOpen, Trash2 } from "@lucide/svelte";
   import PlanReview from "$lib/create/PlanReview.svelte";
   import SubstepFeed from "$lib/feed/SubstepFeed.svelte";
   import { commands } from "$lib/ipc/bindings";
@@ -47,6 +47,10 @@
   </EmptyState>
 {:else if view.kind === "planner"}
   <PlanReview plannerId={view.cardId} />
+{:else if view.kind === "discarded-plan"}
+  <EmptyState icon={Trash2} title="This plan was discarded" detail="Nothing from it runs. Its conversation stays in the history. Plan again from a new prompt when you are ready.">
+    <Button variant="primary" size="sm" class="mt-2" onclick={() => (ui.create = "prompt")}>Plan from a prompt</Button>
+  </EmptyState>
 {:else}
   <article class="mx-auto max-w-[1080px] space-y-6 px-6 pt-5 pb-10">
     <div class="flex items-start gap-3">

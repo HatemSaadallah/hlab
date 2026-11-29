@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use rlab_app::graph::{CustomPositions, SubstepStatus, substep_statuses};
-use rlab_app::workspace::{Selection, Workspace};
+use rlab_app::workspace::{Selection, Workspace, is_discarded_plan};
 use rlab_core::project::Project;
 use rlab_core::project::plan::{Proposal, WorkflowManifest, is_planner};
 use serde::Serialize;
@@ -21,6 +21,8 @@ pub enum PlaybookKind {
     Nothing,
     /// A planner drafting a workflow: the plan review.
     Planner,
+    /// A plan the researcher discarded: nothing to review any more.
+    DiscardedPlan,
     /// One substep of the approved workflow.
     WorkflowTask,
     /// A task outside the workflow.
@@ -137,7 +139,11 @@ pub fn playbook_of(workspace: &Workspace) -> PlaybookParts {
     view.card_id = Some(card_id.clone());
     view.card_title = card.meta.title.clone();
     if is_planner(card) {
-        view.kind = PlaybookKind::Planner;
+        view.kind = if is_discarded_plan(card) {
+            PlaybookKind::DiscardedPlan
+        } else {
+            PlaybookKind::Planner
+        };
         return PlaybookParts::without_workflow(view);
     }
     view.steps = steps_of(card_view);
@@ -294,6 +300,18 @@ mod tests {
         assert_eq!(view.kind, PlaybookKind::Planner);
         assert_eq!(view.card_id.as_deref(), Some(planner.meta.id.as_str()));
         assert!(view.steps.is_empty());
+    }
+
+    #[test]
+    fn a_discarded_plan_shows_no_review() {
+        let dir = tempfile::tempdir().unwrap();
+        scaffold::init(dir.path(), None).unwrap();
+        let planner = rlab_core::project::plan::start_planning(dir.path(), "Try LPL").unwrap();
+        rlab_core::project::plan::discard_planner(dir.path(), &planner.meta.id).unwrap();
+        let mut workspace = open(dir.path());
+        workspace.select_card(&planner.meta.id);
+        let view = playbook_of(&workspace).finish(&CustomPositions::new());
+        assert_eq!(view.kind, PlaybookKind::DiscardedPlan);
     }
 
     #[test]

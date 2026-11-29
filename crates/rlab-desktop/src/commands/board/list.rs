@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use rlab_app::graph::{SubstepStatus, substep_statuses};
-use rlab_app::workspace::Workspace;
+use rlab_app::workspace::{Workspace, is_discarded_plan};
 use rlab_core::project::Project;
 use rlab_core::project::card::Card;
 use rlab_core::project::plan::{MajorStep, WorkflowManifest, is_planner};
@@ -225,10 +225,11 @@ fn others_of(workspace: &Workspace, project: &Project) -> Vec<BoardCard> {
         .collect()
 }
 
-/// Planners, and cards with no parent that are not the workflow itself.
+/// Planners still drafting, and cards with no parent that are not the workflow itself.
+/// A discarded plan stays in the history, not on the board.
 fn role_of(card: &Card, workflow_id: Option<&String>) -> Option<CardRole> {
     if is_planner(card) {
-        return Some(CardRole::Planning);
+        return (!is_discarded_plan(card)).then_some(CardRole::Planning);
     }
     let prior = card.meta.parent.is_none() && workflow_id != Some(&card.meta.id);
     prior.then_some(CardRole::PriorTask)
@@ -327,6 +328,16 @@ mod tests {
         assert!(board.workflow.is_none());
         assert_eq!(board.others[0].card_id, planner.meta.id);
         assert!(matches!(board.others[0].role, CardRole::Planning));
+    }
+
+    #[test]
+    fn a_discarded_plan_leaves_the_board() {
+        let dir = tempfile::tempdir().unwrap();
+        scaffold::init(dir.path(), None).unwrap();
+        let planner = rlab_core::project::plan::start_planning(dir.path(), "Try LPL").unwrap();
+        rlab_core::project::plan::discard_planner(dir.path(), &planner.meta.id).unwrap();
+        let board = board_of(&open(dir.path()), &AgentSettings::default());
+        assert!(board.others.is_empty(), "{:?}", board.others);
     }
 
     #[test]
