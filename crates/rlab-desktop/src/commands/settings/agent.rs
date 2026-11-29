@@ -9,7 +9,7 @@ use rlab_core::types::Model;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::{EffortLevel, PermissionLevel, Places, RunsOn, SettingsChoice, choices};
+use super::{EffortLevel, PermissionLevel, Places, RunsOn, SettingsChoice, choices, prefs};
 use crate::engine::Engine;
 
 /// The most agent sessions the stepper allows at once.
@@ -48,6 +48,16 @@ impl AgentForm {
         }
     }
 
+    /// The stepper's limit applies to a value the researcher set with it; a larger one
+    /// written in the file stays as it is when the form leaves it alone.
+    fn max_sessions_for(&self, saved: usize) -> usize {
+        let shown = u32::try_from(saved).unwrap_or(MAX_SESSIONS_LIMIT);
+        if self.max_sessions == shown {
+            return saved;
+        }
+        self.max_sessions.clamp(1, MAX_SESSIONS_LIMIT) as usize
+    }
+
     /// `shared` with this form's values, keeping what the form does not edit (per-substep
     /// overrides, the lead's models).
     fn apply_to(&self, shared: &AgentSettings) -> AgentSettings {
@@ -62,7 +72,7 @@ impl AgentForm {
         updated.agy_model = optional(&self.agy_model);
         updated.effort = self.effort.into();
         updated.permission_mode = self.permission_mode.into();
-        updated.max_sessions = self.max_sessions.clamp(1, MAX_SESSIONS_LIMIT) as usize;
+        updated.max_sessions = self.max_sessions_for(shared.max_sessions);
         updated.use_api_key = self.use_api_key;
         updated
     }
@@ -128,6 +138,9 @@ pub fn save(places: &Places, form: &AgentForm) -> Result<String, String> {
     if let Some(problem) = check(form).first() {
         return Err(problem.clone());
     }
+    // Checked before anything is written, so a damaged personal file never leaves the
+    // save half done.
+    prefs::read(places).map_err(|err| format!("Not saved. {err}"))?;
     settings::save_agents(root, &form.apply_to(&shared)).map_err(|err| err.to_string())?;
     save_personal(places.prefs.as_deref(), form)
         .map_err(|err| format!("Project settings saved, but personal settings failed: {err}"))?;
@@ -136,7 +149,7 @@ pub fn save(places: &Places, form: &AgentForm) -> Result<String, String> {
 
 fn save_personal(prefs: Option<&Path>, form: &AgentForm) -> Result<(), String> {
     let path = prefs.ok_or("HOME is not set, so there is no personal settings folder.")?;
-    let mut personal = settings::load_prefs_from(path);
+    let mut personal = prefs::read_from(path)?;
     personal.use_api_key = form.use_api_key;
     personal.api_key_command = form.api_key_command.trim().to_string();
     settings::save_prefs_to(path, &personal).map_err(|err| err.to_string())
@@ -205,6 +218,20 @@ mod tests {
     }
 
     #[test]
+    fn a_session_limit_above_the_stepper_is_kept_unless_changed() {
+        let fixture = Fixture::new("[agents]\nmax_sessions = 12\n");
+        let shared = settings::load(fixture.root()).unwrap();
+        let mut form = AgentForm::from_settings(&shared, &AgentPrefs::default());
+        assert_eq!(form.max_sessions, 12);
+        form.model = "sonnet".into();
+        save(&fixture.places, &form).unwrap();
+        assert_eq!(settings::load(fixture.root()).unwrap().max_sessions, 12);
+        form.max_sessions = 13;
+        save(&fixture.places, &form).unwrap();
+        assert_eq!(settings::load(fixture.root()).unwrap().max_sessions, 8);
+    }
+
+    #[test]
     fn the_helper_command_is_saved_personally_not_in_the_project() {
         let fixture = Fixture::new("");
         let mut form = form();
@@ -223,6 +250,20 @@ mod tests {
         let error = save(&fixture.places, &form()).unwrap_err();
         assert!(error.starts_with("Not saved, so the file is not overwritten"));
         assert_eq!(fixture.config(), "[agents\nbroken");
+    }
+
+    #[test]
+    fn a_damaged_personal_file_stops_the_save_before_anything_is_written() {
+        let fixture = Fixture::new("[agents]\nmodel = \"opus\"\n");
+        let path = fixture.places.prefs.clone().unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{\"mcp_servers\": {").unwrap();
+        let mut form = form();
+        form.model = "sonnet".into();
+        let error = save(&fixture.places, &form).unwrap_err();
+        assert!(error.starts_with("Not saved."), "{error}");
+        assert_eq!(fixture.config(), "[agents]\nmodel = \"opus\"\n");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"mcp_servers\": {");
     }
 
     #[test]
@@ -245,13 +286,17 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn a_personal_failure_says_the_project_part_was_saved() {
-        let mut fixture = Fixture::new("");
-        let blocker = fixture.dir.path().join("file");
-        std::fs::write(&blocker, "").unwrap();
-        fixture.places.prefs = Some(blocker.join("agent.json"));
+        use std::os::unix::fs::PermissionsExt;
+        let fixture = Fixture::new("");
+        // The personal folder can be read but not written.
+        let folder = fixture.places.prefs.as_deref().unwrap().parent().unwrap();
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o555)).unwrap();
         let error = save(&fixture.places, &form()).unwrap_err();
-        assert!(error.starts_with("Project settings saved, but personal settings failed"));
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(error.starts_with("Project settings saved, but personal settings failed"), "{error}");
         assert!(fixture.config().contains("[agents]"));
     }
 }

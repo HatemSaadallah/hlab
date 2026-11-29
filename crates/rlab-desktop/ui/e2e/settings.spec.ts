@@ -215,6 +215,26 @@ test("locked config warns and blocks saving; no-project mode keeps personal tabs
 
   await dialog.getByRole("button", { name: "Fix it in Project" }).click();
   await expect(dialog.getByRole("tab", { name: "Project" })).toHaveAttribute("aria-selected", "true");
+
+  await dialog.getByRole("tab", { name: "Core checker" }).click();
+  const toggle = dialog.getByRole("switch", { name: "Independent checks" });
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).not.toBeChecked();
+});
+
+test("a damaged personal settings file is reported and the tabs that write it do not save", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as { __settingsScenario?: Record<string, boolean> }).__settingsScenario = { brokenPersonal: true };
+  });
+  const dialog = await openSettings(page);
+  await expect(dialog.getByRole("alert").first()).toContainText("Saving is off, so your personal settings are not replaced with defaults.");
+  await dialog.getByRole("textbox", { name: "Claude Code" }).fill("sonnet");
+  await expect(dialog.getByRole("button", { name: "Save agent settings" })).toBeDisabled();
+
+  await dialog.getByRole("tab", { name: "Claude MCP" }).click();
+  await expect(dialog.getByRole("alert").first()).toContainText("agent.json");
+  await dialog.getByRole("textbox", { name: "MCP servers as JSON" }).fill('{"docs": {"url": "https://docs.example.org/mcp"}}');
+  await expect(dialog.getByRole("button", { name: "Save MCP servers" })).toBeDisabled();
 });
 
 test("without a project, personal tabs stay available and project tabs explain why", async ({ page }) => {

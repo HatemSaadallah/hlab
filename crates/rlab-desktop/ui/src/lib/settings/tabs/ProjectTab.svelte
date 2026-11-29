@@ -18,7 +18,7 @@
   );
   const tomlProblem = new Check(
     () => session.drafts?.projectConfig.value,
-    () => commands.settingsCheckToml(session.drafts!.projectConfig.value),
+    () => commands.settingsCheckProjectConfig(session.drafts!.projectConfig.value),
   );
   const toml = $derived(tomlProblem.result);
 

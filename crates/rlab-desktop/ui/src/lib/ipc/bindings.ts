@@ -216,7 +216,7 @@ export const commands = {
 	settingsSaveChecker: (form: CheckerForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_checker", { form }, options)),
 	settingsCheckMcp: (text: string, options?: InvokeOptions) => typedError<McpCheck, string>(__TAURI_INVOKE("settings_check_mcp", { text }, options)),
 	settingsSaveMcp: (text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_mcp", { text }, options)),
-	settingsCheckToml: (text: string, options?: InvokeOptions) => typedError<TomlProblem | null, string>(__TAURI_INVOKE("settings_check_toml", { text }, options)),
+	settingsCheckProjectConfig: (text: string, options?: InvokeOptions) => typedError<TomlProblem | null, string>(__TAURI_INVOKE("settings_check_project_config", { text }, options)),
 	settingsCheckProjectName: (name: string, options?: InvokeOptions) => typedError<string | null, string>(__TAURI_INVOKE("settings_check_project_name", { name }, options)),
 	settingsSaveProjectName: (name: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_project_name", { name }, options)),
 	settingsSaveProjectConfig: (text: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_project_config", { text }, options)),
@@ -385,6 +385,8 @@ export type AgentView = {
 	locked: string | null,
 	choices: AgentChoices,
 	prefsPath: string | null,
+	/**  Why saving is refused: the personal settings file could not be read. */
+	personalProblem: string | null,
 };
 
 export type AppearanceSetting = "text-size" | "scale" | "spacing" | "radius";
@@ -1169,6 +1171,8 @@ export type McpView = {
 	preview: string,
 	/**  The card the preview is for, if one is selected. */
 	card: string | null,
+	/**  Why saving is refused: the personal settings file could not be read. */
+	locked: string | null,
 };
 
 export type Meter = {

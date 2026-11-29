@@ -24,7 +24,7 @@
     () => commands.settingsCheckAgent(session.drafts!.agent.value),
   );
   const invalid = $derived(Boolean(problems.result?.model || problems.result?.apiKeyCommand));
-  const blocked = $derived(invalid || Boolean(view.agent.locked) || !view.project);
+  const blocked = $derived(invalid || Boolean(view.agent.locked) || Boolean(view.agent.personalProblem) || !view.project);
   let accounts = $state<ReturnType<typeof AccountRows>>();
   let refreshing = $state(false);
 
@@ -55,6 +55,14 @@
       <button type="button" class="shrink-0 font-medium text-danger underline-offset-2 hover:underline" onclick={() => (ui.settingsTab = "project")}>
         Fix it in Project
       </button>
+    </div>
+  {:else if view.agent.personalProblem}
+    <div class="flex items-start gap-3 rounded-panel border border-danger/30 bg-danger/10 px-4 py-3 text-[12.5px]" role="alert">
+      <TriangleAlert size={16} class="mt-0.5 shrink-0 text-danger" />
+      <div class="min-w-0 flex-1 space-y-1">
+        <p class="font-medium text-danger">Saving is off, so your personal settings are not replaced with defaults.</p>
+        <p class="selectable text-muted">{view.agent.personalProblem}</p>
+      </div>
     </div>
   {:else if !view.project}
     <p class="rounded-panel border border-line bg-surface-2 px-4 py-3 text-[12.5px] text-muted">
