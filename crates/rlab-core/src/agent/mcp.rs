@@ -81,7 +81,11 @@ mod tests {
     fn reserved_and_empty_names_are_refused() {
         for name in ["rlab", " "] {
             let text = format!(r#"{{"{name}": {{"command": "x"}}}}"#);
-            assert!(parse_servers(&text).unwrap_err().contains("empty or reserved"));
+            assert!(
+                parse_servers(&text)
+                    .unwrap_err()
+                    .contains("empty or reserved")
+            );
         }
     }
 
@@ -96,7 +100,15 @@ mod tests {
 
     #[test]
     fn invalid_json_says_so() {
-        assert!(parse_servers("{").unwrap_err().starts_with("Invalid MCP JSON"));
-        assert!(parse_servers("[]").unwrap_err().starts_with("Invalid MCP JSON"));
+        assert!(
+            parse_servers("{")
+                .unwrap_err()
+                .starts_with("Invalid MCP JSON")
+        );
+        assert!(
+            parse_servers("[]")
+                .unwrap_err()
+                .starts_with("Invalid MCP JSON")
+        );
     }
 }

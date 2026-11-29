@@ -10,7 +10,11 @@ use crate::types::AgentBackend;
 use super::{AgentSettings, GitSettings, LeadModels};
 
 /// Change one table of `.rlab/rlab.toml`, keeping every other line and comment.
-fn edit_table(root: &Path, name: &str, edit: impl FnOnce(&mut toml_edit::Item)) -> Result<()> {
+pub(crate) fn edit_table(
+    root: &Path,
+    name: &str,
+    edit: impl FnOnce(&mut toml_edit::Item),
+) -> Result<()> {
     let path = crate::project::layout::config_path(root);
     let text = crate::util::fs::read_optional(&path)?.unwrap_or_default();
     let mut document: toml_edit::DocumentMut = text
