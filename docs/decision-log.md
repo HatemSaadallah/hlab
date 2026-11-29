@@ -332,13 +332,14 @@ changes; distinguish confirmed requirements from assumptions.
   card or trace changed on its own ("Drop substep: …"), with only its records and its
   experiment folder: files it produced elsewhere may be what its replacement is working
   on. rlab's records now also hold the workflow's and the lead's traces, the decision
-  log, the rule files approved revisions wrote (read from their change records in
-  `.rlab/workflow-history/`), cards and traces git tracks that were removed (a planner's
+  log, cards and traces git tracks that were removed (a planner's
   after approval), and the card and trace of each substep still waiting to start. A
   substep counts as started once its trace shows any activity (its card stays `plan`
   while its agent works), and then nothing of it is committed until it is done.
   Approving a revision starts a commit pass at once: the records as "Approve workflow
-  revision N", then the substeps it dropped. Records are committed once per pass,
+  revision N", with the rule files that revision wrote (named in its change record in
+  `.rlab/workflow-history/`; only in this commit, since an agent at work may later edit
+  a nested `AGENTS.md`), then the substeps it dropped. Records are committed once per pass,
   before the substeps. The Git tab's Commit all still leaves out only files over 20 MB.
 - **An approved workflow changes through revisions (2026-11-29; approved design).** On
   2026-11-28 the researcher of a real project decided to rewrite every finished code

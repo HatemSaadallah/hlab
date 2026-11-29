@@ -1,7 +1,7 @@
 //! What approving a revision leaves behind: the old manifest and the change in
 //! `.rlab/workflow-history/`, rule file additions, and decision-log entries.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -47,11 +47,7 @@ pub(super) fn archive(
 ) -> Result<()> {
     let dir = layout::workflow_history_dir(root);
     let old = dir.join(format!("{}-r{}.json", before.id, before.revision));
-    let change = dir.join(format!(
-        "{}-r{}-change.json",
-        before.id,
-        before.revision + 1
-    ));
+    let change = change_path(root, &before.id, before.revision + 1);
     transaction.create(&old, &pretty(before, &old)?)?;
     let record = ChangeFile {
         request: planner.body.trim(),
@@ -85,31 +81,24 @@ struct StoredChange {
     change: draft::RevisionProposal,
 }
 
-/// The rule files approved revisions added to, as their change records in the history
-/// name them, sorted and without repeats.
-pub fn rule_files(root: &Path) -> Result<Vec<String>> {
-    let dir = layout::workflow_history_dir(root);
-    let entries = match std::fs::read_dir(&dir) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(err) => return Err(Error::io(&dir)(err)),
+/// The rule files revision `revision` of workflow `workflow_id` added to, as its change
+/// record in the history names them. Empty when there is no such record.
+pub fn rule_files(root: &Path, workflow_id: &str, revision: u32) -> Result<Vec<String>> {
+    let path = change_path(root, workflow_id, revision);
+    let Some(stored) = crate::util::fs::read_json::<StoredChange>(&path)? else {
+        return Ok(Vec::new());
     };
-    let mut files = Vec::new();
-    for entry in entries {
-        let path = entry.map_err(Error::io(&dir))?.path();
-        let is_change = path
-            .file_name()
-            .is_some_and(|name| name.to_string_lossy().ends_with("-change.json"));
-        if !is_change {
-            continue;
-        }
-        if let Some(stored) = crate::util::fs::read_json::<StoredChange>(&path)? {
-            files.extend(stored.change.rules.into_iter().map(|rule| rule.file));
-        }
-    }
-    files.sort();
-    files.dedup();
-    Ok(files)
+    Ok(stored
+        .change
+        .rules
+        .into_iter()
+        .map(|rule| rule.file)
+        .collect())
+}
+
+/// Where the change that made revision `revision` is kept.
+fn change_path(root: &Path, workflow_id: &str, revision: u32) -> PathBuf {
+    layout::workflow_history_dir(root).join(format!("{workflow_id}-r{revision}-change.json"))
 }
 
 fn pretty(value: &impl Serialize, path: &Path) -> Result<String> {

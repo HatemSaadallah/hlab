@@ -176,13 +176,27 @@ fn an_approved_revision_is_committed_under_its_own_message() {
 }
 
 #[test]
-fn rule_files_an_approved_revision_wrote_are_committed_with_records() {
+fn rule_files_an_approved_revision_wrote_are_committed_with_its_approval() {
     let dir = repo();
     let root = dir.path();
     revised(root);
     commit_approved_revision(root, 2).unwrap();
     let committed = committed_files(root);
     assert!(committed.contains("AGENTS.md"), "{committed}");
+}
+
+#[test]
+fn a_rule_file_edited_after_its_revision_was_committed_stays_out_of_records() {
+    let dir = repo();
+    let root = dir.path();
+    revised(root);
+    commit_approved_revision(root, 2).unwrap();
+    // An agent at work may edit a rule file next to its code.
+    write(root, "AGENTS.md", "- An agent's edit in progress.\n");
+    write(root, ".rlab/traces/lead.jsonl", "{}\n");
+    assert!(commit_records(root).unwrap().is_some());
+    let committed = committed_files(root);
+    assert!(!committed.contains("AGENTS.md"), "{committed}");
 }
 
 #[test]

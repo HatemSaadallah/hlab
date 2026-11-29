@@ -1,6 +1,6 @@
 //! Committing rlab's own project records that belong to no single substep: the approved
 //! workflow and its history, the project settings and generated playbooks, the workflow's
-//! and the lead's traces, the decision log, the rule files approved revisions wrote,
+//! and the lead's traces, the decision log, the rule files a revision just approved wrote,
 //! substeps that have not started yet, and the move of rlab's files from `research/` to
 //! `.rlab/`. Session ids, locks and other state under `.rlab/state/` stay out (they are
 //! gitignored), and so does everything of a substep whose agent has started: other
@@ -27,8 +27,10 @@ const LEGACY: [&str; 8] = [
     "research/checkers",
 ];
 
-/// The record paths to commit: those that exist, and legacy ones git still tracks.
-fn record_paths(root: &Path) -> Result<Vec<String>> {
+/// The record paths to commit: those that exist, and legacy ones git still tracks. The
+/// rule files revision `approved` wrote are added only for its own commit: later, an
+/// agent at work may be editing one next to its code.
+fn record_paths(root: &Path, approved: Option<u32>) -> Result<Vec<String>> {
     let mut current = vec![
         layout::workflow_path(root),
         layout::workflow_history_dir(root),
@@ -40,8 +42,9 @@ fn record_paths(root: &Path) -> Result<Vec<String>> {
     ];
     current.extend(workflow_traces(root)?);
     current.extend(unstarted_substeps(root)?);
-    let rule_files = revision::rule_files(root)?;
-    current.extend(rule_files.iter().map(|file| root.join(file)));
+    if let Some(revision) = approved {
+        current.extend(approved_rule_files(root, revision)?);
+    }
     let mut paths: Vec<String> = current
         .iter()
         .filter(|path| path.exists())
@@ -56,6 +59,14 @@ fn record_paths(root: &Path) -> Result<Vec<String>> {
         }
     }
     Ok(paths)
+}
+
+fn approved_rule_files(root: &Path, revision: u32) -> Result<Vec<PathBuf>> {
+    let Some(manifest) = store::load_manifest(root)? else {
+        return Ok(Vec::new());
+    };
+    let files = revision::rule_files(root, &manifest.id, revision)?;
+    Ok(files.iter().map(|file| root.join(file)).collect())
 }
 
 /// The workflow's own traces (its planning history) and the lead's trace.
@@ -121,14 +132,14 @@ fn removed_records(root: &Path) -> Result<Vec<String>> {
 
 /// Commit rlab's own records if any changed. Returns the new commit's hash, if any.
 pub fn commit_records(root: &Path) -> Result<Option<String>> {
-    let paths = record_paths(root)?;
+    let paths = record_paths(root, None)?;
     commit_paths(root, &paths, "Update rlab's workflow and project records")
 }
 
 /// Commit rlab's records right after revision `revision` of the workflow was approved,
 /// so the change is in the history before any agent works on it.
 pub fn commit_approved_revision(root: &Path, revision: u32) -> Result<Option<String>> {
-    let paths = record_paths(root)?;
+    let paths = record_paths(root, Some(revision))?;
     let message = format!("Approve workflow revision {revision}");
     commit_paths(root, &paths, &message)
 }
