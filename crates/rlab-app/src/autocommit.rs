@@ -62,8 +62,25 @@ pub fn plan(root: &Path, passed: &[String], catch_up: bool) -> rlab_core::Result
 /// then push when asked. Each step is recorded in the decision log; what failed is
 /// returned, and a failed substep does not stop the others.
 pub fn carry_out(root: &Path, plan: &CommitPlan) -> Vec<Failure> {
+    // Read the cards again now, with the git slot held: a substep reopened since the plan
+    // was made is no longer done, and committing it would present unchecked work as
+    // having passed its independent check.
+    let project = match Project::load(root) {
+        Ok(project) => project,
+        Err(err) => {
+            return vec![Failure {
+                what: "finished substeps".to_string(),
+                error: err.to_string(),
+            }];
+        }
+    };
+    let still_done = |task: &String| {
+        project
+            .card(task)
+            .is_some_and(|card| card.meta.status == Status::Done)
+    };
     let mut failures = Vec::new();
-    for task in &plan.tasks {
+    for task in plan.tasks.iter().filter(|task| still_done(task)) {
         if let Err(err) = commit_done(root, task) {
             failures.push(Failure {
                 what: task.clone(),
@@ -71,17 +88,23 @@ pub fn carry_out(root: &Path, plan: &CommitPlan) -> Vec<Failure> {
             });
         }
     }
-    if plan.push_for.is_empty() {
+    let push_for: Vec<&String> = plan
+        .push_for
+        .iter()
+        .filter(|task| still_done(task))
+        .collect();
+    if push_for.is_empty() {
         return failures;
     }
     let pushed = git::push(root).and_then(|_| {
-        plan.push_for
+        push_for
             .iter()
             .try_for_each(|task| decisions::event(root, Some(task), "Pushed the substep's commit"))
     });
     if let Err(err) = pushed {
+        let names: Vec<&str> = push_for.iter().map(|task| task.as_str()).collect();
         failures.push(Failure {
-            what: plan.push_for.join(", "),
+            what: names.join(", "),
             error: err.to_string(),
         });
     }
@@ -189,6 +212,20 @@ mod tests {
         let files = git(dir.path(), &["log", "--name-only", "--format="]);
         assert!(files.contains("notes.md"), "{files}");
         assert!(catch_up(dir.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_substep_reopened_while_its_commit_waited_is_not_committed() {
+        let (dir, id) = project("done", true);
+        let root = dir.path();
+        let plan = plan(root, std::slice::from_ref(&id), false).unwrap();
+        // Reopened (and its notes edited) while the commit waited for the git slot.
+        let path = rlab_core::project::layout::cards_dir(root).join(format!("{id}.md"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, text.replace("status: done", "status: implement")).unwrap();
+        assert!(carry_out(root, &plan).is_empty());
+        let tracked = git(root, &["ls-files"]);
+        assert!(!tracked.contains("notes.md"), "{tracked}");
     }
 
     #[test]
