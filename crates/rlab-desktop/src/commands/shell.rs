@@ -88,7 +88,7 @@ pub struct CardRow {
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
     pub root: String,
-    /// The project folder's name.
+    /// The project's display name (`[project] name` in .rlab/rlab.toml), else its folder's.
     pub name: String,
     pub has_project: bool,
     pub error: Option<String>,
@@ -127,10 +127,9 @@ fn overview_of(workspace: &Workspace) -> Overview {
     });
     Overview {
         root: workspace.root.display().to_string(),
-        name: workspace.root.file_name().map_or_else(
-            || workspace.root.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        ),
+        // An unreadable config shows the folder's name; the settings dialog reports why.
+        name: rlab_app::projects::display_name(&workspace.root)
+            .unwrap_or_else(|_| rlab_app::projects::folder_name(&workspace.root)),
         has_project: workspace.has_project(),
         error: workspace.error.clone(),
         cards,
@@ -176,6 +175,21 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+
+    #[test]
+    fn the_top_bar_shows_the_configured_project_name() {
+        let dir = tempfile::tempdir().unwrap();
+        rlab_core::project::scaffold::init(dir.path(), None).unwrap();
+        let config = rlab_core::project::layout::config_path(dir.path());
+        let text = std::fs::read_to_string(&config).unwrap();
+        std::fs::write(
+            &config,
+            format!("{text}\n[project]\nname = \"LPL reproduction\"\n"),
+        )
+        .unwrap();
+        let workspace = Workspace::open(dir.path(), Arc::new(|| {}));
+        assert_eq!(overview_of(&workspace).name, "LPL reproduction");
+    }
 
     #[test]
     fn a_folder_without_a_project_has_no_cards() {

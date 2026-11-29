@@ -1261,7 +1261,7 @@ export type NodeView = {
 
 export type Overview = {
 	root: string,
-	/**  The project folder's name. */
+	/**  The project's display name (`[project] name` in .rlab/rlab.toml), else its folder's. */
 	name: string,
 	hasProject: boolean,
 	error: string | null,
