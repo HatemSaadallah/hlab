@@ -161,7 +161,12 @@ pub fn playbook_of(workspace: &Workspace) -> PlaybookParts {
         return PlaybookParts::without_workflow(view);
     };
     view.kind = PlaybookKind::WorkflowTask;
-    let statuses = substep_statuses(workflow, project, &workspace.agents);
+    let statuses = substep_statuses(
+        workflow,
+        project,
+        &workspace.agents,
+        &workspace.cards_with_runs_going(),
+    );
     let etas = super::eta::step_etas(workspace);
     let parts = WorkflowParts {
         title: workflow.proposal.title.clone(),

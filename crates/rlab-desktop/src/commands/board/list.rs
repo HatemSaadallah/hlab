@@ -135,7 +135,12 @@ fn workflow_of(
         workspace,
         project,
         workflow,
-        statuses: substep_statuses(workflow, project, &workspace.agents),
+        statuses: substep_statuses(
+            workflow,
+            project,
+            &workspace.agents,
+            &workspace.cards_with_runs_going(),
+        ),
         settings,
         etas: super::eta::step_etas(workspace),
     };

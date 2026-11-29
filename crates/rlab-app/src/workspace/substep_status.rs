@@ -91,6 +91,15 @@ impl Workspace {
         self.project.as_ref()?.card(task)
     }
 
+    /// Cards with a run still going, as the run monitor last saw.
+    pub fn cards_with_runs_going(&self) -> std::collections::HashSet<String> {
+        self.monitor
+            .iter()
+            .flat_map(|monitor| &monitor.running)
+            .map(|(card, _)| card.clone())
+            .collect()
+    }
+
     pub fn substep_status(&self, task: &str) -> SubstepStatus {
         let state = self.agents.state(task);
         let Some(card) = self.card_of(task) else {

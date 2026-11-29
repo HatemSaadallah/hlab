@@ -42,7 +42,12 @@ impl Workspace {
         let slots = rlab_core::project::settings::load(&self.root)
             .map_err(|err| format!("Cannot read the session limit: {err}"))?
             .max_sessions;
-        let statuses = crate::graph::substep_statuses(manifest, project, &self.agents);
+        let statuses = crate::graph::substep_statuses(
+            manifest,
+            project,
+            &self.agents,
+            &self.cards_with_runs_going(),
+        );
         let now_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|err| format!("The system clock is before 1970: {err}"))?

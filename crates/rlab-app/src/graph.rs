@@ -2,7 +2,7 @@
 //! dependency depth so every arrow points right, ordered within columns to minimise
 //! edge crossings, and supporting optional user-dragged tile positions on disk.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use rlab_core::project::Project;
@@ -51,6 +51,9 @@ pub enum SubstepStatus {
     NeedsYou,
     /// Started, and waiting for the researcher's next message.
     Paused,
+    /// Its agent is idle while a run it started is still going; rlab wakes it when the
+    /// run ends.
+    RunGoing,
     /// The independent checker is reviewing it.
     Checking,
     Done,
@@ -70,6 +73,7 @@ impl SubstepStatus {
             SubstepStatus::Working => "Working",
             SubstepStatus::NeedsYou => "Needs you",
             SubstepStatus::Paused => "Waiting for you",
+            SubstepStatus::RunGoing => "Run in progress",
             SubstepStatus::Checking => "Being checked",
             SubstepStatus::Done => "Done",
             SubstepStatus::OutOfDate => "Out of date",
@@ -79,51 +83,66 @@ impl SubstepStatus {
     }
 }
 
-/// The status of every substep of `manifest`, by substep id.
+/// The status of every substep of `manifest`, by substep id. `runs_going` holds the cards
+/// with a run still going.
 pub fn substep_statuses(
     manifest: &WorkflowManifest,
     project: &Project,
     agents: &Agents,
+    runs_going: &HashSet<String>,
 ) -> HashMap<String, SubstepStatus> {
     manifest
         .tasks
         .iter()
         .map(|(substep, task)| {
-            let card_status = project.card(task).map(|card| card.meta.status);
-            let state = agents.state(task);
-            // A live agent says what is happening now, whatever the card last recorded:
-            // a substep restarted after it was blocked is working, not blocked.
-            let active = match state {
-                AgentState::Working { .. } => Some(SubstepStatus::Working),
-                AgentState::Queued => Some(SubstepStatus::Queued),
-                _ => None,
+            let facts = StatusFacts {
+                card: project.card(task).map(|card| card.meta.status),
+                agent: agents.state(task),
+                prerequisites_pending: !manifest.waiting_on(project, substep).is_empty(),
+                run_going: runs_going.contains(task),
             };
-            let status = match card_status {
-                _ if active.is_some() && card_status != Some(Status::Done) => {
-                    active.expect("checked above")
-                }
-                Some(Status::Done) => SubstepStatus::Done,
-                Some(Status::Check) => SubstepStatus::Checking,
-                Some(Status::Blocked) => SubstepStatus::Blocked,
-                Some(Status::Abandoned) => SubstepStatus::Abandoned,
-                Some(Status::Stale) => SubstepStatus::OutOfDate,
-                Some(Status::NeedsYou) => SubstepStatus::NeedsYou,
-                _ => match agents.state(task) {
-                    AgentState::Working { .. } => SubstepStatus::Working,
-                    AgentState::Queued => SubstepStatus::Queued,
-                    AgentState::NeedsYou | AgentState::LimitReached => SubstepStatus::NeedsYou,
-                    AgentState::Idle | AgentState::Snoozed { .. } => SubstepStatus::Paused,
-                    AgentState::NotStarted | AgentState::Stopped
-                        if !manifest.waiting_on(project, substep).is_empty() =>
-                    {
-                        SubstepStatus::Waiting
-                    }
-                    AgentState::NotStarted | AgentState::Stopped => SubstepStatus::Ready,
-                },
-            };
-            (substep.clone(), status)
+            (substep.clone(), status_of(&facts))
         })
         .collect()
+}
+
+/// What decides one substep's status.
+pub struct StatusFacts {
+    pub card: Option<Status>,
+    pub agent: AgentState,
+    pub prerequisites_pending: bool,
+    pub run_going: bool,
+}
+
+pub fn status_of(facts: &StatusFacts) -> SubstepStatus {
+    // A live agent says what is happening now, whatever the card last recorded: a
+    // substep restarted after it was blocked is working, not blocked.
+    let active = match facts.agent {
+        AgentState::Working { .. } => Some(SubstepStatus::Working),
+        AgentState::Queued => Some(SubstepStatus::Queued),
+        _ => None,
+    };
+    match facts.card {
+        Some(Status::Done) => SubstepStatus::Done,
+        _ if active.is_some() => active.expect("checked above"),
+        Some(Status::Check) => SubstepStatus::Checking,
+        Some(Status::Blocked) => SubstepStatus::Blocked,
+        Some(Status::Abandoned) => SubstepStatus::Abandoned,
+        Some(Status::Stale) => SubstepStatus::OutOfDate,
+        Some(Status::NeedsYou) => SubstepStatus::NeedsYou,
+        _ => match facts.agent {
+            AgentState::Working { .. } => SubstepStatus::Working,
+            AgentState::Queued => SubstepStatus::Queued,
+            AgentState::NeedsYou | AgentState::LimitReached => SubstepStatus::NeedsYou,
+            // rlab wakes the agent when its run ends: nothing waits on the researcher.
+            AgentState::Idle if facts.run_going => SubstepStatus::RunGoing,
+            AgentState::Idle | AgentState::Snoozed { .. } => SubstepStatus::Paused,
+            AgentState::NotStarted | AgentState::Stopped if facts.prerequisites_pending => {
+                SubstepStatus::Waiting
+            }
+            AgentState::NotStarted | AgentState::Stopped => SubstepStatus::Ready,
+        },
+    }
 }
 
 /// Where one substep sits.
@@ -541,5 +560,36 @@ mod tests {
         assert_eq!(load_positions(dir.path()), positions);
         clear_positions(dir.path()).unwrap();
         assert!(load_positions(dir.path()).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::*;
+
+    fn facts(agent: AgentState, run_going: bool) -> StatusFacts {
+        StatusFacts {
+            card: Some(Status::Implement),
+            agent,
+            prerequisites_pending: false,
+            run_going,
+        }
+    }
+
+    #[test]
+    fn an_idle_agent_whose_run_is_going_is_not_waiting_for_the_researcher() {
+        assert_eq!(
+            status_of(&facts(AgentState::Idle, true)),
+            SubstepStatus::RunGoing
+        );
+        assert_eq!(SubstepStatus::RunGoing.label(), "Run in progress");
+    }
+
+    #[test]
+    fn an_idle_agent_with_no_run_going_waits_for_the_researcher() {
+        assert_eq!(
+            status_of(&facts(AgentState::Idle, false)),
+            SubstepStatus::Paused
+        );
     }
 }

@@ -9,7 +9,7 @@ use rlab_app::agents::backends::Fallback;
 use rlab_app::agents::live::LiveSession;
 use rlab_app::agents::state::AgentState;
 use rlab_app::workspace::Workspace;
-use rlab_app::workspace::substep_status::Toggle;
+use rlab_app::workspace::substep_status::{SubstepStatus, Toggle};
 use rlab_core::types::{AgentBackend, Status};
 use serde::Serialize;
 
@@ -149,12 +149,15 @@ pub fn substep_feed(workspace: &Workspace, task: &str, all: bool) -> Result<Feed
     });
     let (runs_on, configured) = runs_on(workspace, task);
     let (pending, more_pending) = pending_request(live);
+    let substep_status = workspace.substep_status(task);
     let feed = SubstepFeed {
         card_id: task.to_string(),
         title: card.meta.title.clone(),
         runs_on,
-        status: substep_card(&workspace.substep_status(task)),
-        can_continue: state == AgentState::Idle,
+        status: substep_card(&substep_status),
+        // Waking an agent that waits on its runs only makes it look and go idle again.
+        can_continue: state == AgentState::Idle
+            && !matches!(substep_status, SubstepStatus::WaitingForRuns(_)),
         can_interrupt: running && live.is_some_and(|live| live.busy_since.is_some()),
         toggle: workspace.substep_toggle(task).map(ToggleView::from),
         can_reopen: workspace.can_reopen(task),

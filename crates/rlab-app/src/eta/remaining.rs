@@ -116,6 +116,7 @@ fn holds_slot(status: SubstepStatus) -> bool {
     matches!(
         status,
         SubstepStatus::Working
+            | SubstepStatus::RunGoing
             | SubstepStatus::NeedsYou
             | SubstepStatus::Paused
             | SubstepStatus::Checking

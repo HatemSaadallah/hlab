@@ -147,7 +147,12 @@ pub fn snapshot(workspace: &Workspace, planner_id: &str) -> Option<Snapshot> {
         .count() as u32;
     Some(Snapshot {
         root: workspace.root.clone(),
-        statuses: substep_statuses(&manifest, project, &workspace.agents),
+        statuses: substep_statuses(
+            &manifest,
+            project,
+            &workspace.agents,
+            &workspace.cards_with_runs_going(),
+        ),
         project: project.clone(),
         manifest,
         running,

@@ -159,6 +159,7 @@ impl From<SubstepStatus> for SubstepStanding {
             SubstepStatus::Working => SubstepStanding::Working,
             SubstepStatus::NeedsYou => SubstepStanding::NeedsYou,
             SubstepStatus::Paused => SubstepStanding::Paused,
+            SubstepStatus::RunGoing => SubstepStanding::Working,
             SubstepStatus::Checking => SubstepStanding::Checking,
             SubstepStatus::Done => SubstepStanding::Done,
             SubstepStatus::OutOfDate => SubstepStanding::OutOfDate,
