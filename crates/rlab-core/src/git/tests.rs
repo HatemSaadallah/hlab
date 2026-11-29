@@ -185,3 +185,30 @@ fn commit_hook_strips_ai_coauthor_from_any_commit() {
     let body = git(root, &["log", "-1", "--format=%B"]).unwrap();
     assert!(!body.contains("Claude"), "hook left: {body}");
 }
+
+#[test]
+fn a_file_with_an_accented_name_is_committed_by_name() {
+    let dir = committed_repo();
+    let root = dir.path();
+    std::fs::write(root.join("café.py"), "x = 1\n").unwrap();
+    let hash = commit_only(root, &["café.py".to_string()], "Add café").unwrap();
+    assert!(hash.is_some());
+    let tracked = git(root, &["ls-files", "-z"]).unwrap();
+    assert!(
+        tracked.split('\0').any(|path| path == "café.py"),
+        "{tracked:?}"
+    );
+}
+
+#[test]
+fn files_staged_outside_a_nested_project_are_found() {
+    let dir = committed_repo();
+    let outer = dir.path();
+    let project = outer.join("projects/lpl");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(outer.join("sibling.txt"), "not mine\n").unwrap();
+    std::fs::write(project.join("train.py"), "x = 1\n").unwrap();
+    git(outer, &["add", "sibling.txt", "projects/lpl/train.py"]).unwrap();
+    assert_eq!(staged_outside(&project).unwrap(), ["sibling.txt"]);
+    assert!(staged_outside(outer).unwrap().is_empty());
+}

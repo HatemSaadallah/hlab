@@ -63,6 +63,21 @@ pub fn prefix(root: &Path) -> Result<String> {
         .to_string())
 }
 
+/// Files staged in an enclosing repository outside the project folder (paths from the
+/// repository's top). Empty when the project is the repository itself.
+pub fn staged_outside(root: &Path) -> Result<Vec<String>> {
+    let prefix = prefix(root)?;
+    if prefix.is_empty() {
+        return Ok(Vec::new());
+    }
+    let staged = git(root, &["diff", "--cached", "--name-only", "-z"])?;
+    Ok(staged
+        .split('\0')
+        .filter(|path| !path.is_empty() && !path.starts_with(&prefix))
+        .map(str::to_string)
+        .collect())
+}
+
 /// The repository's top folder, which is the project folder unless the project sits
 /// inside a larger repository.
 pub fn top_level(root: &Path) -> Result<String> {

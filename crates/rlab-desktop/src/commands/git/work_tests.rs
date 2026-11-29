@@ -247,3 +247,23 @@ fn automation_settings_are_saved_to_the_project() {
     let saved = settings::load_git(dir.path()).unwrap();
     assert!(!saved.auto_commit && saved.auto_push);
 }
+
+#[test]
+fn a_nested_project_refuses_to_commit_files_staged_outside_it() {
+    let dir = repo();
+    let outer = dir.path();
+    let project = outer.join("projects/lpl");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(outer.join("sibling.txt"), "not this project's\n").unwrap();
+    std::fs::write(project.join("train.py"), "x = 1\n").unwrap();
+    git_in(outer, &["add", "sibling.txt", "projects/lpl/train.py"]);
+    let refused = commit(&project, "Add train").unwrap_err();
+    assert!(refused.contains("sibling.txt"), "{refused}");
+    // Nothing was committed: the sibling is still only staged.
+    let log = std::process::Command::new("git")
+        .args(["log", "--oneline"])
+        .current_dir(outer)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&log.stdout).lines().count(), 1);
+}

@@ -63,10 +63,12 @@ pub(super) fn commit_paths(root: &Path, paths: &[String], message: &str) -> Resu
     let mut add = vec!["add", "-A", "--"];
     add.extend(paths.iter().map(String::as_str));
     git(root, &add)?;
-    let mut staged = vec!["diff", "--cached", "--name-only", "--relative", "--"];
+    // `-z`: without it git quotes names with non-ASCII letters ("caf\303\251.py"), and
+    // the quoted name is not a path `git commit` can find.
+    let mut staged = vec!["diff", "--cached", "--name-only", "--relative", "-z", "--"];
     staged.extend(paths.iter().map(String::as_str));
     let staged = git(root, &staged)?;
-    let files: Vec<&str> = staged.lines().filter(|line| !line.is_empty()).collect();
+    let files: Vec<&str> = staged.split('\0').filter(|path| !path.is_empty()).collect();
     if files.is_empty() {
         return Ok(None);
     }

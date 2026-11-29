@@ -66,6 +66,7 @@ pub fn commit(root: &Path, message: &str) -> Result<(String, String), String> {
         return Err("There is nothing to commit.".to_string());
     }
     let (hash, left_out) = if status.changes.iter().any(FileChange::staged) {
+        refuse_staged_outside(root)?;
         (git::commit(root, message).map_err(plain)?, Vec::new())
     } else {
         commit_all(root, message, &status.changes)?
@@ -80,6 +81,19 @@ pub fn commit(root: &Path, message: &str) -> Result<(String, String), String> {
         note.push_str(&left_out_note(&left_out));
     }
     Ok((hash, note))
+}
+
+/// `git commit` takes everything staged in the repository. In a project inside a larger
+/// repository, files staged outside the project would go into this project's commit.
+fn refuse_staged_outside(root: &Path) -> Result<(), String> {
+    let outside = git::staged_outside(root).map_err(plain)?;
+    if outside.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "Files outside this project are staged in the enclosing repository ({}). Commit or unstage them there first, so this commit holds only the project's files.",
+        outside.join(", ")
+    ))
 }
 
 /// Commit all the work and rlab's records, leaving out files over the size limit.
