@@ -173,6 +173,7 @@ fn rlab_tools_appear_as_what_they_did() {
         ),
         tool(3, "mcp__github__create_issue", "{\"title\":\"x\"}"),
         tool(4, "Skill", "{\"skill\":\"project-rules\"}"),
+        tool(5, "Skill", "{\"skill\":\"rlab:test-driven-development\"}"),
     ];
     assert_eq!(
         titles(&trace, &Fixture::new()),
@@ -181,6 +182,7 @@ fn rlab_tools_appear_as_what_they_did() {
             "Loaded the tools it needs",
             "Used create issue",
             "Used the project-rules skill",
+            "Used the test-driven-development skill",
         ]
     );
 }
