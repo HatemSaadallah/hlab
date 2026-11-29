@@ -128,6 +128,10 @@ impl Agents {
             LeadAction::Message { message, .. } => {
                 let running = self.live.get(&task).is_some_and(LiveSession::running);
                 if running {
+                    // The lead is putting a blocked substep back to work.
+                    if let Err(err) = rlab_core::workflow::unblock(ctx.root, &task, Author::Lead) {
+                        return format!("Could not mark “{title}” as worked on again: {err}");
+                    }
                     let shown = format!("From the lead: {message}");
                     if let Some(live) = self.live.get_mut(&task) {
                         live.send_automatic(
@@ -135,16 +139,19 @@ impl Agents {
                             &shown,
                         );
                     }
-                } else if let Some(error) = self.release_hold(ctx.root, &task).or_else(|| {
-                    self.apply(
-                        ctx,
-                        &task,
-                        AgentCommand::StartAutomatic {
-                            message: format!("Message from the project lead: {message}"),
-                            shown: format!("From the lead: {message}"),
-                        },
-                    )
-                }) {
+                } else if let Some(error) = self
+                    .release_hold(ctx.root, &task, Author::Lead)
+                    .or_else(|| {
+                        self.apply(
+                            ctx,
+                            &task,
+                            AgentCommand::StartAutomatic {
+                                message: format!("Message from the project lead: {message}"),
+                                shown: format!("From the lead: {message}"),
+                            },
+                        )
+                    })
+                {
                     return format!("Could not start “{title}”: {error}");
                 }
                 (
@@ -153,7 +160,7 @@ impl Agents {
                 )
             }
             LeadAction::Start { .. } => match self
-                .release_hold(ctx.root, &task)
+                .release_hold(ctx.root, &task, Author::Lead)
                 .or_else(|| self.request_start(ctx, &task))
             {
                 Some(error) => return format!("Could not start “{title}”: {error}"),

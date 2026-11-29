@@ -437,6 +437,31 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
     )
 }
 
+/// The researcher or the lead started a blocked card again: it is worked on, no longer
+/// blocked. Returns whether the card was blocked.
+pub fn unblock(root: &Path, card_id: &str, by: decisions::Author) -> Result<bool> {
+    let project = Project::load(root)?;
+    let Some(card) = project.card(card_id) else {
+        return Ok(false);
+    };
+    if card.meta.status != Status::Blocked {
+        return Ok(false);
+    }
+    let mut card = card.clone();
+    card.meta.status = Status::Implement;
+    save_card(&project, &card)?;
+    decisions::record(
+        root,
+        &decisions::Entry {
+            author: by,
+            task: Some(card_id),
+            what: "Started the blocked task again",
+            why: None,
+        },
+    )?;
+    Ok(true)
+}
+
 /// For a workflow task, the prerequisite substeps that have not passed yet (`None` when
 /// the card is not part of the workflow or nothing is outstanding).
 fn unfinished_prerequisites(

@@ -422,3 +422,56 @@ fn abandoning_holds_the_workflow_agents_until_the_cards_are_written() {
     );
     assert!(workspace.agents.queue.is_empty());
 }
+
+/// A stand-in agent program that stays alive and never answers.
+fn idle_agent(root: &Path) -> rlab_app::agents::live::AgentBinaries {
+    use std::os::unix::fs::PermissionsExt;
+    let agent = root.join("agent.sh");
+    fs::write(&agent, "#!/bin/sh\ncat > /dev/null\n").unwrap();
+    fs::set_permissions(&agent, fs::Permissions::from_mode(0o755)).unwrap();
+    rlab_app::agents::live::AgentBinaries {
+        claude: agent.clone(),
+        codex: agent.clone(),
+        agy: agent,
+    }
+}
+
+fn set_status(root: &Path, card: &str, status: &str) {
+    let path = root.join(format!(".rlab/cards/{card}.md"));
+    let text = fs::read_to_string(&path).unwrap();
+    let text = text.replace("status: plan", &format!("status: {status}"));
+    fs::write(&path, text).unwrap();
+}
+
+#[test]
+fn starting_a_blocked_substep_again_puts_it_back_to_work() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    two_ready_substeps(root);
+    set_status(root, "e0001-a", "blocked");
+    let mut workspace = Workspace::open(root, Arc::new(|| {}));
+    workspace.agents.binaries = idle_agent(root);
+    workspace.command("e0001-a", rlab_app::agents::AgentCommand::StartWith("Carry on.".into()));
+    workspace.reload();
+    let card = workspace.project.as_ref().unwrap().card("e0001-a").unwrap();
+    assert_eq!(card.meta.status, rlab_core::types::Status::Implement);
+}
+
+#[test]
+fn a_working_agent_on_a_blocked_card_shows_as_working() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path();
+    two_ready_substeps(root);
+    let mut workspace = Workspace::open(root, Arc::new(|| {}));
+    workspace.agents.binaries = idle_agent(root);
+    workspace.command("e0001-a", rlab_app::agents::AgentCommand::StartWith("Go.".into()));
+    // The card says blocked (as an agent reported) while its agent works.
+    set_status(root, "e0001-a", "blocked");
+    workspace.reload();
+    let statuses = rlab_app::graph::substep_statuses(
+        workspace.workflow.as_ref().unwrap(),
+        workspace.project.as_ref().unwrap(),
+        &workspace.agents,
+    );
+    assert_eq!(statuses["a"], rlab_app::graph::SubstepStatus::Working);
+}

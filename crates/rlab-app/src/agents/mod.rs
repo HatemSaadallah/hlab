@@ -16,6 +16,8 @@ pub mod summaries;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
+use rlab_core::project::decisions::Author;
+
 use rlab_core::project::Project;
 use rlab_core::project::card::Card;
 
@@ -170,7 +172,7 @@ impl Agents {
         let result = match command {
             AgentCommand::Stop => self.held.hold(root, card_id),
             AgentCommand::Start | AgentCommand::StartWith(_) | AgentCommand::Continue => {
-                self.held.release(root, card_id)
+                return self.release_hold(root, card_id, Author::Researcher);
             }
             _ => Ok(()),
         };
@@ -181,11 +183,15 @@ impl Agents {
 
     /// Release a hold for a start the researcher or the lead asked for by other means
     /// (resuming interrupted work, the lead messaging a stopped substep).
-    pub fn release_hold(&mut self, root: &Path, card_id: &str) -> Option<String> {
-        self.held
-            .release(root, card_id)
+    /// An explicit start, by `by`: release the hold, and a card its agent had reported
+    /// blocked is worked on again (otherwise it showed "Blocked" while its agent worked).
+    pub fn release_hold(&mut self, root: &Path, card_id: &str, by: Author) -> Option<String> {
+        if let Err(err) = self.held.release(root, card_id) {
+            return Some(format!("Cannot record whether {card_id} is on hold: {err}"));
+        }
+        rlab_core::workflow::unblock(root, card_id, by)
             .err()
-            .map(|err| format!("Cannot record whether {card_id} is on hold: {err}"))
+            .map(|err| format!("Cannot mark {card_id} as worked on again: {err}"))
     }
 
     pub fn is_queued(&self, card_id: &str) -> bool {

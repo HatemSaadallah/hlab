@@ -30,7 +30,11 @@ impl Workspace {
 
     /// The researcher asked for this substep to work again.
     fn release_hold(&mut self, card: &str) {
-        if let Some(error) = self.agents.release_hold(&self.root, card) {
+        if let Some(error) = self.agents.release_hold(
+            &self.root,
+            card,
+            rlab_core::project::decisions::Author::Researcher,
+        ) {
             self.error = Some(error);
         }
     }

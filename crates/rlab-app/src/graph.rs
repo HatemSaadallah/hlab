@@ -87,7 +87,18 @@ pub fn substep_statuses(
         .iter()
         .map(|(substep, task)| {
             let card_status = project.card(task).map(|card| card.meta.status);
+            let state = agents.state(task);
+            // A live agent says what is happening now, whatever the card last recorded:
+            // a substep restarted after it was blocked is working, not blocked.
+            let active = match state {
+                AgentState::Working { .. } => Some(SubstepStatus::Working),
+                AgentState::Queued => Some(SubstepStatus::Queued),
+                _ => None,
+            };
             let status = match card_status {
+                _ if active.is_some() && card_status != Some(Status::Done) => {
+                    active.expect("checked above")
+                }
                 Some(Status::Done) => SubstepStatus::Done,
                 Some(Status::Check) => SubstepStatus::Checking,
                 Some(Status::Blocked) => SubstepStatus::Blocked,
@@ -350,8 +361,7 @@ fn segments_cross(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) ->
     let d2 = cross(a, b, d);
     let d3 = cross(c, d, a);
     let d4 = cross(c, d, b);
-    ((d1 > 0. && d2 < 0.) || (d1 < 0. && d2 > 0.))
-        && ((d3 > 0. && d4 < 0.) || (d3 < 0. && d4 > 0.))
+    ((d1 > 0. && d2 < 0.) || (d1 < 0. && d2 > 0.)) && ((d3 > 0. && d4 < 0.) || (d3 < 0. && d4 > 0.))
 }
 
 /// The longest chain of prerequisites before each substep.
@@ -488,10 +498,7 @@ mod tests {
                 substep("bg", &[]),
                 substep("map", &["read"]),
             ],
-            vec![
-                substep("env", &[]),
-                substep("cifar", &["map", "env"]),
-            ],
+            vec![substep("env", &[]), substep("cifar", &["map", "env"])],
             vec![
                 substep("lpl", &["map", "env"]),
                 substep("single", &["lpl"]),
