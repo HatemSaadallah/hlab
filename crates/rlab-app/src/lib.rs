@@ -19,6 +19,7 @@ pub mod interrupted;
 pub mod monitor;
 pub mod projects;
 pub mod review;
+pub mod second_opinions;
 pub mod time;
 pub mod workspace;
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Core checker tab: whether substeps are checked independently, and by what.
-  import { CircleAlert, CircleCheck, ShieldCheck } from "@lucide/svelte";
+  import { CircleAlert, CircleCheck, ClipboardCheck, ShieldCheck } from "@lucide/svelte";
   import type { SettingsView } from "$lib/ipc/bindings";
   import Field from "../parts/Field.svelte";
   import SaveBar from "../parts/SaveBar.svelte";
@@ -14,6 +14,7 @@
   let { session, view }: { session: SettingsSession; view: SettingsView } = $props();
   const checker = $derived(view.checker);
   const notice = $derived(session.notices.checks);
+  const planNotice = $derived(session.notices["plan-review"]);
 
   function save() {
     void session.save("checker");
@@ -45,6 +46,31 @@
       {#if notice}
         <p class="flex items-center gap-1.5 text-[12.5px] {notice.tone === 'success' ? 'text-success' : 'text-danger'}" aria-live="polite">
           {#if notice.tone === "success"}<CircleCheck size={14} />{:else}<CircleAlert size={14} />{/if}{notice.text}
+        </p>
+      {/if}
+    </Section>
+
+    <Section title="Review plans before full runs" icon={ClipboardCheck} detail="The checker reads the config, run script, budget and the smoke run before compute is spent.">
+      {#snippet aside()}
+        <Toggle
+          label="Review plans before full runs"
+          checked={checker.planReview}
+          disabled={checker.checks !== "on" || session.busy === "plan-review"}
+          onchange={(on) => session.setPlanReview(on)}
+        />
+      {/snippet}
+      <p class="text-[12.5px] leading-relaxed text-muted">
+        {#if checker.checks !== "on"}
+          Needs independent checks to be on.
+        {:else if checker.planReview}
+          On. A failed review holds the full run until the plan is fixed. A checker at its usage limit never holds a run.
+        {:else}
+          Off. Full runs start as soon as an agent asks.
+        {/if}
+      </p>
+      {#if planNotice}
+        <p class="flex items-center gap-1.5 text-[12.5px] {planNotice.tone === 'success' ? 'text-success' : 'text-danger'}" aria-live="polite">
+          {#if planNotice.tone === "success"}<CircleCheck size={14} />{:else}<CircleAlert size={14} />{/if}{planNotice.text}
         </p>
       {/if}
     </Section>

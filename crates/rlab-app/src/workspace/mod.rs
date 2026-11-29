@@ -67,6 +67,8 @@ pub struct Workspace {
     pub error: Option<String>,
     pub agents: Agents,
     pub checks: Checks,
+    /// Second analyses of substeps' results, running or failed.
+    pub second_opinions: crate::second_opinions::SecondOpinions,
     pub monitor: Option<crate::monitor::Monitor>,
     /// Work cut off when Assay last closed, offered for resuming.
     pub interrupted: crate::interrupted::Interrupted,
@@ -98,6 +100,7 @@ impl Workspace {
             error: None,
             agents: Agents::default(),
             checks: Checks::default(),
+            second_opinions: Default::default(),
             monitor: None,
             interrupted: Default::default(),
             saved_sessions: Default::default(),
@@ -245,6 +248,16 @@ impl Workspace {
 
     pub fn start_check(&mut self, card_id: &str) {
         self.checks.start(&self.root, card_id, &self.waker);
+    }
+
+    /// Ask a second analyst for an independent analysis of the card's results.
+    pub fn start_second_opinion(
+        &mut self,
+        card_id: &str,
+        analyst: Option<String>,
+    ) -> Result<(), String> {
+        self.second_opinions
+            .start(&self.root, card_id, analyst, &self.waker)
     }
 
     pub fn select_card(&mut self, card_id: &str) {

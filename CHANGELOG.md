@@ -5,6 +5,24 @@ update notes are taken from the section for that version.
 
 ## Unreleased
 
+### Findings: from hypothesis to evidence
+
+- New **Findings** tab: each hypothesis from the plan's table with where it stands, the
+  experiments testing it (plan review, what was tried, the check, the second analyst) and
+  every claim with its checks and sign-off.
+- **Sign off claims** yourself after seeing what Assay checked; values you have not signed
+  off print marked in `claims.tex`. Agents cannot sign.
+- **Second analyst:** another model computes each claim from the raw runs without seeing
+  the first analysis, and gives its own verdict per hypothesis.
+- **Plan review before full runs** (Settings → Core checker): the checker reads the
+  config, run script, budget and smoke run before compute is spent.
+- Claims now say how many configurations and runs were tried (`\assaytried`).
+- Fixed: a workflow substep's claims were never recomputed before its check, so one could
+  pass with claims that did not hold. A `result.md` whose claims have no ids no longer
+  breaks the claims export.
+- Fixed: the checker was pointed at the old `research/cards` and `research/traces`
+  folders instead of `.rlab/`.
+
 ### New
 - **Automatic updates.** Assay checks for a new version at startup and every 6 hours and
   installs it when no agent is working (or when you quit): macOS app, Windows setup

@@ -54,16 +54,16 @@ miss flawed experiments, agents can search thousands of analyses (p-hacking at s
 results depend on which model did the analysis, and long studies need inspectable,
 branchable records. Assay's answers:
 
-1. **Review the plan before the first full run.** The checker reads an experiment's
+1. ~~Review the plan before the first full run~~ (done). The checker reads an experiment's
    config, run script, hypothesis, budget, target and hardware (and the smoke run's
    timing) before compute is spent; a full run needs a passing plan review for the
    current config.
-2. **Forking-paths ledger and sign-off.** Each claim says how many distinct
+2. ~~Forking-paths ledger and sign-off~~ (done). Each claim says how many distinct
    configurations and runs its card tried; a claim reaches the write-up only after the
    researcher signs it off.
-3. **Second analyst.** Another backend recomputes a card's claims from the same run
+3. ~~Second analyst~~ (done). Another backend recomputes a card's claims from the same run
    outputs; disagreements are shown, measuring how much a result depends on the model.
-4. **Hypothesis ledger.** One view from hypothesis to experiments, evidence, claims and
+4. ~~Hypothesis ledger~~ (done: the Findings tab; hypotheses are read from the plan's tables). One view from hypothesis to experiments, evidence, claims and
    verdict (design in Figma first).
 
 ## C. Compute

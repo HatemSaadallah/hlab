@@ -33,6 +33,8 @@ pub struct CheckerForm {
 #[serde(rename_all = "camelCase")]
 pub struct CheckerView {
     pub checks: ChecksState,
+    /// Whether a full run needs the checker's review of its plan first.
+    pub plan_review: bool,
     /// The checker that the form edits: the first one the project selects.
     pub name: String,
     pub form: CheckerForm,
@@ -44,6 +46,7 @@ pub struct CheckerView {
 pub fn checker_view(root: &Path) -> CheckerView {
     let mut view = CheckerView {
         checks: ChecksState::On,
+        plan_review: false,
         name: DEFAULT_CHECKER.into(),
         form: CheckerForm {
             program: CheckerBackend::default().into(),
@@ -60,6 +63,7 @@ pub fn checker_view(root: &Path) -> CheckerView {
             return view;
         }
     };
+    view.plan_review = checks.check.plan_review;
     view.checks = if checks.check.enabled {
         ChecksState::On
     } else {
@@ -85,6 +89,15 @@ pub fn set_checks_enabled(root: &Path, enabled: bool) -> Result<String, String> 
         "Independent checks are on. Each substep is checked before it counts as done.".into()
     } else {
         "Independent checks are off. Substeps count as done without a check.".into()
+    })
+}
+
+pub fn set_plan_review(root: &Path, on: bool) -> Result<String, String> {
+    rlab_core::project::settings::save_plan_review(root, on).map_err(|err| err.to_string())?;
+    Ok(if on {
+        "Plans are reviewed before full runs. A failed review holds the run until the plan is fixed.".into()
+    } else {
+        "Full runs start without a plan review.".into()
     })
 }
 
@@ -117,6 +130,18 @@ pub async fn settings_set_checks_enabled(
         set_checks_enabled(root, enabled)
     })
     .await?;
+    super::announce(&engine).await?;
+    Ok(message)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_set_plan_review(
+    engine: State<'_, Engine>,
+    on: bool,
+) -> Result<String, String> {
+    let places = super::places(&engine).await?;
+    let message = super::blocking(move || set_plan_review(places.require_project()?, on)).await?;
     super::announce(&engine).await?;
     Ok(message)
 }

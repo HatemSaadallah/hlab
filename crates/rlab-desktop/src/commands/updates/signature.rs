@@ -143,7 +143,10 @@ mod tests {
         let key = TestKey::new();
         let signature = key.sign(b"old rlab", "0.3.0");
         let error = verify(b"old rlab", &signature, &key.public_b64(), "0.4.0").unwrap_err();
-        assert!(error.contains("signed as Assay 0.3.0, not 0.4.0"), "{error}");
+        assert!(
+            error.contains("signed as Assay 0.3.0, not 0.4.0"),
+            "{error}"
+        );
     }
 
     #[test]

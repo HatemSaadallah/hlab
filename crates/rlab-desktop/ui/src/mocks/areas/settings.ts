@@ -20,6 +20,7 @@ const state = {
   } as AgentForm,
   checker: { program: "codex", model: "gpt-6.1-sol" } as CheckerForm,
   checksOn: true,
+  planReview: true,
   mcp: '{\n  "filesystem": {\n    "command": "npx",\n    "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]\n  }\n}',
   config: "",
   projectTargets: '[targets.cluster]\nkind = "slurm"\nhost = "login.hpc.uni.edu"\nworkdir = "/scratch/researcher/rlab"\ngres = "gpu:a100:1"\ntime = "04:00:00"\n',
@@ -46,6 +47,7 @@ function renderConfig() {
     "",
     "[check]",
     `enabled = ${state.checksOn}`,
+    `plan_review = ${state.planReview}`,
     'checkers = ["codex"]',
     "",
     "[checkers.codex]",
@@ -81,6 +83,7 @@ function view(): SettingsView {
     },
     checker: noProject ? null : {
       checks: locked ? "unreadable" : state.checksOn ? "on" : "off",
+      planReview: state.planReview,
       name: "codex",
       form: { ...state.checker },
       programs: [choice("codex" as const, "Codex CLI", "A second opinion from a different model family."), choice("claude" as const, "Claude Code", "Claude Code reviews the work in a fresh session."), choice("agy" as const, "AGY CLI", "Antigravity CLI reviews the work."), choice("command" as const, "Custom command", "Your own script, set up in .rlab/rlab.toml.")],
@@ -161,6 +164,11 @@ export const handlers: Record<string, Handler> = {
     state.checksOn = enabled as boolean;
     renderConfig();
     return saved(enabled ? "Independent checks are on. Each substep is checked before it counts as done." : "Independent checks are off. Substeps count as done without a check.");
+  },
+  settings_set_plan_review: ({ on }) => {
+    state.planReview = on as boolean;
+    renderConfig();
+    return saved(on ? "Plans are reviewed before full runs. A failed review holds the run until the plan is fixed." : "Full runs start without a plan review.");
   },
   settings_save_checker: ({ form }) => {
     const next = form as CheckerForm;

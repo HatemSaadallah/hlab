@@ -152,6 +152,18 @@ export const commands = {
 	openRunFolder: (cardId: string, run: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_run_folder", { cardId, run }, options)),
 	/**  The selected card's gates and its latest independent check. */
 	cardReview: (options?: InvokeOptions) => typedError<ReviewView, string>(__TAURI_INVOKE("card_review", undefined, options)),
+	/**  Every hypothesis, the experiments testing it and the evidence behind each claim. */
+	findings: (options?: InvokeOptions) => typedError<FindingsView, string>(__TAURI_INVOKE("findings", undefined, options)),
+	/**  Sign a claim off as the researcher, with what they checked. */
+	findingsSign: (cardId: string, claim: string, note: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("findings_sign", { cardId, claim, note }, options)),
+	/**  Take a sign-off back. */
+	findingsWithdraw: (cardId: string, claim: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("findings_withdraw", { cardId, claim }, options)),
+	/**  Start a second analysis of the card's results in the background. */
+	findingsSecondOpinion: (cardId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("findings_second_opinion", { cardId }, options)),
+	/**  Write the checked claims as `research/claims.tex` and `research/claims.json`. */
+	findingsExportClaims: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("findings_export_claims", undefined, options)),
+	/**  Bundle the study for others to check, into `artifacts/`. */
+	findingsPackage: (options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("findings_package", undefined, options)),
 	/**  Start the independent check of a card that is waiting for it. */
 	startReviewCheck: (cardId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("start_review_check", { cardId }, options)),
 	/**  The project's decision log under one filter, narrowed to entries mentioning `query`. */
@@ -260,6 +272,7 @@ export const commands = {
 	settingsCheckAgent: (form: AgentForm, options?: InvokeOptions) => typedError<AgentProblems, string>(__TAURI_INVOKE("settings_check_agent", { form }, options)),
 	settingsSaveAgent: (form: AgentForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_agent", { form }, options)),
 	settingsSetChecksEnabled: (enabled: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_set_checks_enabled", { enabled }, options)),
+	settingsSetPlanReview: (on: boolean, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_set_plan_review", { on }, options)),
 	/**  Saving announces a change, so the footer shows the new checker at once. */
 	settingsSaveChecker: (form: CheckerForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_checker", { form }, options)),
 	settingsSaveSkills: (form: SkillsForm, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("settings_save_skills", { form }, options)),
@@ -618,6 +631,13 @@ export type CardRow = {
 
 export type CardStatus = "plan" | "implement" | "check" | "done" | "stale" | "blocked" | "needs-you" | "abandoned";
 
+export type CardVerdict = {
+	cardId: string,
+	verdict: VerdictKind,
+	/**  The second analyst's reason; empty for the agent's own verdict. */
+	why: string,
+};
+
 export type ChangeCounts = {
 	unchanged: number,
 	redo: number,
@@ -698,6 +718,13 @@ export type CheckControls = {
 	running: boolean,
 };
 
+export type CheckSummary = {
+	number: number,
+	passed: boolean,
+	/**  "Codex · 1 minor note". */
+	detail: string,
+};
+
 export type CheckerBackendChoice = "codex" | "claude" | "agy" | "command";
 
 export type CheckerBackendOption = {
@@ -745,6 +772,8 @@ export type CheckerProgram = "codex" | "claude" | "agy" | "command";
 
 export type CheckerView = {
 	checks: ChecksState,
+	/**  Whether a full run needs the checker's review of its plan first. */
+	planReview: boolean,
 	/**  The checker that the form edits: the first one the project selects. */
 	name: string,
 	form: CheckerForm,
@@ -761,6 +790,24 @@ export type Choice<T> = {
 	id: T,
 	label: string,
 	selected: boolean,
+};
+
+export type ClaimView = {
+	cardId: string,
+	id: string,
+	/**  "probe_acc · last". */
+	measure: string,
+	value: string,
+	tolerance: string,
+	run: string | null,
+	tests: string | null,
+	holds: boolean,
+	problem: string | null,
+	files: RunFiles,
+	second: SecondValue | null,
+	signed: SignOffView | null,
+	/**  The LaTeX that prints it. */
+	macroText: string,
 };
 
 /**  Claude plan usage as the latest session reported it. Fractions are 0 to 1. */
@@ -1053,6 +1100,27 @@ export type EventLine = {
 
 export type EventTone = "neutral" | "accent" | "agent" | "success" | "warning" | "danger" | "info";
 
+export type ExperimentView = {
+	cardId: string,
+	title: string,
+	/**  "In progress", "Being checked", "Done". */
+	status: string,
+	plan: PlanReviewView | null,
+	/**  Whether full runs need a passing plan review in this project. */
+	planRequired: boolean,
+	tried: TriedView,
+	check: CheckSummary | null,
+	second: SecondSummary | null,
+	secondRunning: boolean,
+	/**  Why the last second analysis could not run. */
+	secondError: string | null,
+	/**  The hypotheses its claims or verdicts name. */
+	tests: string[],
+	claims: ClaimView[],
+	/**  Why its result.md could not be read. */
+	problem: string | null,
+};
+
 export type FallbackChip = {
 	/**  "Running on Codex until Claude resets at 14:05". */
 	text: string,
@@ -1096,6 +1164,29 @@ export type FindingView = {
 	line: number | null,
 	message: string,
 	fix: string | null,
+};
+
+export type FindingsSummary = {
+	hypotheses: number,
+	supported: number,
+	refuted: number,
+	open: number,
+	claims: number,
+	holding: number,
+	signed: number,
+	compared: number,
+	agreeing: number,
+	plansPassed: number,
+	plansFailed: number,
+};
+
+export type FindingsView = {
+	hasProject: boolean,
+	summary: FindingsSummary,
+	hypotheses: HypothesisView[],
+	experiments: ExperimentView[],
+	/**  Where the project's hypotheses were read from. */
+	sources: string[],
 };
 
 export type FormKind = "slurm" | "ssh";
@@ -1247,6 +1338,20 @@ export type HuggingFaceDetail = {
 	compute: HfComputeView | null,
 	/**  Why the compute part could not be read, while the account could. */
 	computeError: string | null,
+};
+
+export type HypothesisView = {
+	id: string,
+	statement: string,
+	supportedIf: string | null,
+	falsifiedIf: string | null,
+	note: string | null,
+	source: string,
+	standing: Standing,
+	verdicts: CardVerdict[],
+	secondVerdicts: CardVerdict[],
+	/**  The cards testing it, in the order of the workflow. */
+	cards: string[],
 };
 
 export type InterruptedAgent = {
@@ -1541,6 +1646,8 @@ export type PlanNode = {
 	row: number,
 };
 
+export type PlanOutcomeKind = "passed" | "failed" | "unavailable";
+
 export type PlanReview = {
 	/**  None while the planner is still reading the request. */
 	plan: ProposedPlan | null,
@@ -1552,6 +1659,17 @@ export type PlanReview = {
 	isRevision: boolean,
 	/**  Its proposed change, once it has submitted one (`plan` is then empty). */
 	revision: ProposedRevision | null,
+};
+
+export type PlanReviewView = {
+	number: number,
+	outcome: PlanOutcomeKind,
+	/**  The blocking findings of a failed review, as "Major · config.yaml: …". */
+	findings: string[],
+	/**  Whether it reviewed the config and run script as they are now. */
+	current: boolean,
+	/**  `.rlab/checks/<card>/plan/NNN.md`. */
+	path: string,
 };
 
 export type PlannedMajorStep = {
@@ -1899,6 +2017,12 @@ export type RunCharts = {
 	charts: MetricChart[],
 };
 
+export type RunFiles = "unchanged" | "changed" | 
+/**  The run has not been seen finished, so nothing is sealed yet. */
+"not-sealed" | 
+/**  No run backs the claim. */
+"no-run";
+
 export type RunStatus = "running" | "succeeded" | "failed";
 
 export type RunningRun = {
@@ -1949,6 +2073,21 @@ export type Scope =
 "everywhere" | 
 /**  The project's `research/targets.toml`, committed with it. */
 "project";
+
+export type SecondSummary = {
+	number: number,
+	analyst: string,
+	agreeing: number,
+	claims: number,
+	conclusion: string,
+};
+
+export type SecondValue = {
+	value: string | null,
+	agrees: boolean,
+	runs: string[],
+	how: string,
+};
 
 export type SelectedStep = {
 	level: StepLevel,
@@ -2018,6 +2157,12 @@ export type SignInCode = {
 	deviceUrl: string,
 };
 
+export type SignOffView = {
+	/**  Unix milliseconds, as a number the UI formats. */
+	signedMs: number | null,
+	note: string | null,
+};
+
 export type SkillPack = {
 	id: string,
 	title: string,
@@ -2060,6 +2205,15 @@ export type SkillsView = {
 	/**  Packs or skills that could not be read. */
 	problems: string[],
 };
+
+/**  Where a hypothesis stands overall. */
+export type Standing = "supported" | "refuted" | "inconclusive" | 
+/**  Cards that test it disagree. */
+"mixed" | 
+/**  An experiment tests it but has no verdict yet. */
+"in-progress" | 
+/**  No experiment names it yet. */
+"not-tested";
 
 export type StatusBarView = {
 	hasProject: boolean,
@@ -2301,6 +2455,14 @@ export type ToolState = "running" | "done" | "failed" |
 /**  Restored from the trace, which keeps no outcome. */
 "recorded";
 
+export type TriedView = {
+	configs: number,
+	runs: number,
+	failed: number,
+	/**  "3 configurations, 9 runs (2 failed)". */
+	text: string,
+};
+
 /**  The one thing the researcher can do about the update now. */
 export type UpdateAction = 
 /**  Install (downloading first when needed). */
@@ -2384,6 +2546,8 @@ export type UsageView = {
 	sevenDay: number | null,
 	resetsAt: number | null,
 };
+
+export type VerdictKind = "supported" | "refuted" | "inconclusive";
 
 export type VerdictView = {
 	number: number,

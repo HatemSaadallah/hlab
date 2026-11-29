@@ -91,8 +91,8 @@ export class SettingsSession {
   view = $state<SettingsView>();
   loadError = $state<string>();
   drafts = $state<Drafts>();
-  busy = $state<SectionId | "checks" | "install" | null>(null);
-  notices = $state<Partial<Record<SectionId | "checks" | "install", Notice>>>({});
+  busy = $state<SectionId | "checks" | "plan-review" | "install" | null>(null);
+  notices = $state<Partial<Record<SectionId | "checks" | "plan-review" | "install", Notice>>>({});
 
   async load(): Promise<void> {
     let result: Result<SettingsView, string>;
@@ -176,6 +176,21 @@ export class SettingsSession {
       await this.load();
     } catch (err) {
       this.notices.install = { text: message(err), tone: "danger" };
+    } finally {
+      this.busy = null;
+    }
+  }
+
+  /** Whether full runs need a reviewed plan first; saved at once. */
+  async setPlanReview(on: boolean): Promise<void> {
+    this.busy = "plan-review";
+    try {
+      const result = await commands.settingsSetPlanReview(on);
+      this.notices["plan-review"] =
+        result.status === "ok" ? { text: result.data, tone: "success" } : { text: result.error, tone: "danger" };
+      await this.load();
+    } catch (err) {
+      this.notices["plan-review"] = { text: message(err), tone: "danger" };
     } finally {
       this.busy = null;
     }

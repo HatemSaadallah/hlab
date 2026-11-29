@@ -11,6 +11,7 @@ mod agents;
 mod board;
 mod compute;
 mod create;
+mod findings;
 mod git;
 mod history;
 mod settings;
@@ -90,6 +91,12 @@ pub fn builder() -> Builder<tauri::Wry> {
             history::run_charts,
             history::open_run_folder,
             history::card_review,
+            findings::findings,
+            findings::findings_sign,
+            findings::findings_withdraw,
+            findings::findings_second_opinion,
+            findings::findings_export_claims,
+            findings::findings_package,
             history::start_review_check,
             history::decision_log,
             history::open_decision_log,
@@ -158,6 +165,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::agent::settings_check_agent,
             settings::agent::settings_save_agent,
             settings::checker::settings_set_checks_enabled,
+            settings::checker::settings_set_plan_review,
             settings::checker::settings_save_checker,
             settings::skills::settings_save_skills,
             settings::skills::settings_install_superpowers,

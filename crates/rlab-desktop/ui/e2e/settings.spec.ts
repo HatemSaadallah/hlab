@@ -99,10 +99,17 @@ test("core checker tab toggles independent checks and saves the primary checker"
 
   await snap(page, "settings-checker");
 
+  const plans = dialog.getByRole("switch", { name: "Review plans before full runs" });
+  await expect(plans).toBeChecked();
+  await plans.click();
+  await expect(dialog.getByText("Full runs start without a plan review.")).toBeVisible();
+  await expect(plans).not.toBeChecked();
+
   const toggle = dialog.getByRole("switch", { name: "Independent checks" });
   await expect(toggle).toBeChecked();
   await toggle.click();
   await expect(dialog.getByText("Independent checks are off. Substeps count as done without a check.")).toBeVisible();
+  await expect(dialog.getByRole("switch", { name: "Review plans before full runs" })).toBeDisabled();
 
   await dialog.getByRole("radio", { name: "Claude Code" }).click();
   await dialog.getByRole("textbox", { name: "Model" }).fill("sonnet");
