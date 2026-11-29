@@ -23,6 +23,8 @@ export const runR4: RunCard = {
   metricRows: 4,
   chartable: true,
   metricsError: null,
+  workflowRevision: 2,
+  superseded: null,
   metrics: [
     {
       id: "final",
@@ -111,6 +113,8 @@ export const runR3: RunCard = {
   metricRows: 1,
   chartable: false,
   metricsError: null,
+  workflowRevision: 2,
+  superseded: null,
   metrics: [
     {
       id: "",
@@ -143,6 +147,8 @@ export const runRunning: RunCard = {
   metricRows: 0,
   chartable: false,
   metricsError: null,
+  workflowRevision: 2,
+  superseded: null,
 };
 
 export const r4Charts: MetricChart[] = [

@@ -15,7 +15,11 @@ use crate::project::plan::store::WorkflowManifest;
 use crate::project::plan::transaction::Transaction;
 use crate::types::ChangeKind;
 
-pub(super) fn add_rule(root: &Path, rule: &RuleChange, transaction: &mut Transaction) -> Result<()> {
+pub(super) fn add_rule(
+    root: &Path,
+    rule: &RuleChange,
+    transaction: &mut Transaction,
+) -> Result<()> {
     let path = root.join(&rule.file);
     let starts_on_new_line = crate::util::fs::read_optional(&path)?
         .is_none_or(|text| text.is_empty() || text.ends_with('\n'));

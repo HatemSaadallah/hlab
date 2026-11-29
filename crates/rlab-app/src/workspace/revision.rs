@@ -50,7 +50,9 @@ impl Workspace {
         self.revisions_started.insert(planner_id.to_string());
         self.reload();
         if let Err(err) = self.hold_for_revision() {
-            self.error = Some(format!("Cannot hold the substeps the change may touch: {err}"));
+            self.error = Some(format!(
+                "Cannot hold the substeps the change may touch: {err}"
+            ));
         }
         self.select_card(planner_id);
         self.command(planner_id, AgentCommand::Start);
@@ -93,7 +95,13 @@ impl Workspace {
                     !matches!(card.meta.status, Status::Done | Status::Abandoned)
                 })
             })
-            .filter(|task| !self.agents.live.get(*task).is_some_and(LiveSession::running))
+            .filter(|task| {
+                !self
+                    .agents
+                    .live
+                    .get(*task)
+                    .is_some_and(LiveSession::running)
+            })
             .filter(|task| !self.agents.held.contains(task))
             .cloned()
             .collect();
@@ -120,7 +128,9 @@ impl Workspace {
             }
         }
         if let Err(err) = fs::remove_if_present(&holds_path(&self.root)) {
-            self.error = Some(format!("Cannot record that the change released its holds: {err}"));
+            self.error = Some(format!(
+                "Cannot record that the change released its holds: {err}"
+            ));
         }
     }
 
@@ -170,7 +180,10 @@ impl Workspace {
             }
         }
         self.reload();
-        let revision = self.workflow.as_ref().map_or(1, |workflow| workflow.revision);
+        let revision = self
+            .workflow
+            .as_ref()
+            .map_or(1, |workflow| workflow.revision);
         for (task, why) in rerun {
             let command = AgentCommand::StartAutomatic {
                 message: rerun_message(revision, &why),

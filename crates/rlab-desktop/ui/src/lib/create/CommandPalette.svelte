@@ -9,6 +9,7 @@
     CircleStop,
     FolderOpen,
     FolderPlus,
+    GitPullRequestArrow,
     Info,
     LogOut,
     Palette,
@@ -28,6 +29,7 @@
 
   const icons: Record<AppAction, Component> = {
     "new-plan": Sparkles,
+    "change-workflow": GitPullRequestArrow,
     "decision-log": BookOpen,
     "abandon-workflow": Ban,
     "resume-all": Play,

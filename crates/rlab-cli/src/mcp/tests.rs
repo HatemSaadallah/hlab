@@ -288,7 +288,9 @@ fn the_lead_starts_a_revision_and_its_planner_submits_the_change() {
     assert_eq!(started["isError"], false, "{started}");
     let project = rlab_core::project::Project::load(dir.path()).unwrap();
     let planner = plan::active_planner(&project).unwrap().meta.id.clone();
-    assert!(plan::revision::is_revision_planner(project.card(&planner).unwrap()));
+    assert!(plan::revision::is_revision_planner(
+        project.card(&planner).unwrap()
+    ));
 
     let change = json!({
         "summary": "Use a notebook for the data step.",
@@ -306,12 +308,21 @@ fn the_lead_starts_a_revision_and_its_planner_submits_the_change() {
     });
     let saved = tool_call(dir.path(), &planner, SUBMIT_REVISION_TOOL, change);
     assert_eq!(saved["isError"], false, "{saved}");
-    assert!(plan::revision::load_draft(dir.path(), &planner).unwrap().is_some());
+    assert!(
+        plan::revision::load_draft(dir.path(), &planner)
+            .unwrap()
+            .is_some()
+    );
 
     let incomplete = json!({ "summary": "x", "workflow": { "title": "Train", "kind": "experiment", "phases": [{ "id": "main", "title": "Main", "substeps": [{ "id": "data", "title": "Prepare data", "kind": "work", "depends_on": [] }]}]}, "verdicts": [] });
     let refused = tool_call(dir.path(), &planner, SUBMIT_REVISION_TOOL, incomplete);
     assert_eq!(refused["isError"], true);
-    assert!(refused["content"][0]["text"].as_str().unwrap().contains("verdict"));
+    assert!(
+        refused["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("verdict")
+    );
 }
 
 #[test]

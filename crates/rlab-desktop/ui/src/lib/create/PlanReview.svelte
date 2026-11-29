@@ -14,6 +14,7 @@
   import NoteComposer from "./NoteComposer.svelte";
   import PlanGraph from "./PlanGraph.svelte";
   import PlanningState from "./PlanningState.svelte";
+  import RevisionReview from "./RevisionReview.svelte";
   import { counted, stepKey, toggle, type StepKey } from "./review";
   import { confirmFirst, toast } from "./state.svelte";
 
@@ -98,6 +99,8 @@
     <EmptyState icon={CircleAlert} title="The plan could not be read" detail={review.error}>
       <Button size="sm" onclick={() => review.refresh()}>Try again</Button>
     </EmptyState>
+  {:else if review.data?.isRevision}
+    {#key plannerId}<RevisionReview {plannerId} review={review.data} />{/key}
   {:else if !plan}
     {#if review.data}<PlanningState planner={review.data.planner} {restarting} ondiscard={discard} onrestart={restart} />{/if}
   {:else}

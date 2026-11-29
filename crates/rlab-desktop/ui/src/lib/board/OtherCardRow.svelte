@@ -18,7 +18,8 @@
     idle: { tone: "success", label: "Waiting for your message" },
   };
   const marker = $derived(markers[card.agent]);
-  const planning = $derived(card.role === "planning");
+  const planning = $derived(card.role === "planning" || card.role === "revising");
+  const roleLabel = $derived({ planning: "Planning", revising: "Changing the workflow", "prior-task": "Prior task" }[card.role]);
 </script>
 
 <button
@@ -37,7 +38,7 @@
   <span class="min-w-0 flex-1">
     <span class="block truncate text-[13px] font-medium" title={card.title}>{card.title}</span>
     <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-muted">
-      <span class="shrink-0">{planning ? "Planning" : "Prior task"}</span>
+      <span class="shrink-0">{roleLabel}</span>
       {#if marker}
         <span class="text-faint">·</span>
         {#if card.agent === "working" || card.agent === "queued"}

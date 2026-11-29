@@ -11,6 +11,9 @@ pub mod planner;
 pub mod project;
 pub mod prompt;
 pub mod review;
+pub mod revision;
+pub mod revision_review;
+pub mod revision_work;
 
 use rlab_app::agents::LEAD_ID;
 use rlab_app::workspace::Workspace;
@@ -41,6 +44,12 @@ pub struct CreateStatus {
     pub workflow_running: bool,
     /// Why a new plan cannot start right now, in the researcher's words.
     pub plan_blocked: Option<String>,
+    /// Why the approved workflow cannot be changed right now, in the researcher's words.
+    pub revise_blocked: Option<String>,
+    /// The planner drafting a change to the workflow, so its review can be opened.
+    pub revising: Option<String>,
+    /// The approved workflow's revision: 1 until a change is approved.
+    pub workflow_revision: Option<u32>,
     /// Agents "Stop all agents" would stop: running, or waiting for a session slot.
     pub active_agents: u32,
     /// Agents that were working when rlab last closed.
@@ -70,6 +79,12 @@ fn status_of(workspace: &Workspace) -> CreateStatus {
             .map(|workflow| workflow.proposal.title.clone()),
         workflow_running: workspace.workflow_running(),
         plan_blocked: plan_blocked(workspace),
+        revise_blocked: revise_blocked(workspace),
+        revising: revising(workspace),
+        workflow_revision: workspace
+            .workflow
+            .as_ref()
+            .map(|workflow| workflow.revision),
         active_agents: workspace.active_agents() as u32,
         interrupted: workspace
             .interrupted
@@ -95,10 +110,39 @@ fn plan_blocked(workspace: &Workspace) -> Option<String> {
     let workflow = workspace.workflow.as_ref()?;
     (!workflow.is_finished(project)).then(|| {
         format!(
-            "The workflow “{}” is still running. Let it finish, or abandon it from the Workflow menu, before planning another.",
+            "The workflow “{}” is still running. Change it with Change the workflow, let it finish, or abandon it from the Workflow menu, before planning another.",
             workflow.proposal.title
         )
     })
+}
+
+/// The same refusals `revision::start_revision` makes, worded for the request dialog.
+fn revise_blocked(workspace: &Workspace) -> Option<String> {
+    let project = workspace.project.as_ref()?;
+    if workspace.workflow.is_none() {
+        return Some(
+            "There is no approved workflow to change yet. Plan one from a prompt first."
+                .to_string(),
+        );
+    }
+    let planner = plan::active_planner(project)?;
+    Some(if plan::revision::is_revision_planner(planner) {
+        format!(
+            "A change is already being drafted: “{}”. Approve or discard it before asking for another.",
+            planner.meta.title
+        )
+    } else {
+        format!(
+            "“{}” is still being planned. Approve or discard that plan first.",
+            planner.meta.title
+        )
+    })
+}
+
+/// The planner drafting a change to the workflow, if one is.
+fn revising(workspace: &Workspace) -> Option<String> {
+    let planner = plan::active_planner(workspace.project.as_ref()?)?;
+    plan::revision::is_revision_planner(planner).then(|| planner.meta.id.clone())
 }
 
 /// A readable name for the agent working on `card`.

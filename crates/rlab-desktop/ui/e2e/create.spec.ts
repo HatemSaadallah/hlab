@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const shot = (name: string) => `e2e/screenshots/create-${name}.png`;
+const shot = (name: string) => (name.startsWith("revision-") ? `e2e/screenshots/${name}.png` : `e2e/screenshots/create-${name}.png`);
 const REVIEW = "/e2e/harness/plan-review.html";
 
 /** Save a screenshot after CSS and Svelte transitions settle, so fades and slides are complete. */
@@ -169,7 +169,7 @@ test.describe("menus and the command palette", () => {
     await openProject(page);
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Command palette" });
-    await expect(palette.getByRole("option")).toHaveCount(14);
+    await expect(palette.getByRole("option")).toHaveCount(15);
     await snap(page, "palette");
     await page.keyboard.type("stop all");
     await expect(palette.getByRole("option").first()).toContainText("Stop all agents");
@@ -360,5 +360,139 @@ test.describe("plan review", () => {
     await snap(page, "confirm-approve-revising");
     await confirm.getByRole("button", { name: "Cancel" }).click();
     expect(await callsTo(page, "approve_plan")).toHaveLength(0);
+  });
+});
+
+test.describe("changing the workflow", () => {
+  const CHANGE = `${REVIEW}?plan=revision&board=revising`;
+
+  test("the board's Change the workflow asks what should change and starts the planner", async ({ page }) => {
+    await openProject(page);
+    await page.getByRole("button", { name: "Change the workflow" }).click();
+    const dialog = page.getByRole("dialog", { name: "Change the workflow" });
+    await expect(dialog).toContainText("stay on hold until you approve or discard the change");
+    await expect(dialog.getByRole("button", { name: "Draft the change" })).toBeDisabled();
+    const request = dialog.getByRole("textbox", { name: "What should change" });
+    await request.fill("Rewrite every finished code substep as Jupyter notebooks; keep the cluster runs as they are.");
+    await snap(page, "revision-request");
+    await request.press("Control+Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("The planner is drafting the change.")).toBeVisible();
+    expect((await callsTo(page, "start_revision")).at(-1)?.args).toEqual({ request: "Rewrite every finished code substep as Jupyter notebooks; keep the cluster runs as they are." });
+  });
+
+  test("Ctrl+K offers the change, and while one is drafted it opens its review instead", async ({ page }) => {
+    await openProject(page, "?create=revising&board=revising&plan=revision");
+    const banner = page.getByRole("region", { name: "Change being drafted" });
+    await expect(banner).toContainText("A change to this workflow is being drafted");
+    await expect(page.getByRole("button", { name: "Change the workflow" })).toHaveCount(0);
+    await snap(page, "revision-board");
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: "Command palette" });
+    await palette.getByRole("combobox").fill("change the workflow");
+    await expect(palette.getByRole("option").first()).toContainText("Change the workflow");
+    await palette.getByRole("combobox").press("Enter");
+    await expect(page.getByRole("dialog", { name: "Change the workflow" })).toHaveCount(0);
+    await expect(page.getByText("Proposed change · revision 1 → 2")).toBeVisible();
+  });
+
+  test("the review marks every substep with what the change does and why", async ({ page }) => {
+    await page.goto(CHANGE);
+    await expect(page.getByText("Proposed change · revision 1 → 2")).toBeVisible();
+    await expect(page.getByText("2 redone · 1 replaced · 1 new · 2 out of date · 1 unchanged")).toBeVisible();
+    const data = page.locator('[data-change="redo"]').filter({ hasText: "STL-10 data pipeline" });
+    await expect(data).toContainText("Move the pipeline into notebooks/01_data.ipynb");
+    await expect(data).toContainText("Now: Done");
+    await expect(page.locator('[data-change="out-of-date"]')).toHaveCount(2);
+    const taken = page.getByRole("region", { name: "Taken out of the workflow" });
+    await expect(taken).toContainText("Replaced by");
+    await expect(taken.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Rule changes" })).toContainText("AGENTS.md");
+    await expect(page.getByRole("region", { name: "Time left" })).toContainText("Adds about 3 h 25 min");
+    await expect(page.getByRole("region", { name: "Time left" })).toContainText("18.5 slice-hours");
+    await expect(page.getByRole("note").filter({ hasText: "on hold while you review" })).toBeVisible();
+    await snap(page, "revision-review");
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.evaluate(() => (document.documentElement.dataset.theme = "light"));
+    await snap(page, "revision-review-light");
+  });
+
+  test("approving asks first and names the reviewed draft", async ({ page }) => {
+    await page.goto(CHANGE);
+    await page.getByRole("button", { name: "Approve revision" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Approve revision 2 of the workflow?");
+    await expect(confirm).toContainText("2 substeps go back to work with the planner's note");
+    await expect(confirm).toContainText("Runs still going keep going unless you cancel them.");
+    await snap(page, "revision-confirm-approve");
+    await confirm.getByRole("button", { name: "Approve revision" }).click();
+    await expect(confirm).toHaveCount(0);
+    expect((await callsTo(page, "approve_revision")).at(-1)?.args).toEqual({ plannerId: "f0014-reproduce-lpl-on-stl-10", draft: "rev-r2-1" });
+  });
+
+  test("discarding asks first and keeps the workflow as it is", async ({ page }) => {
+    await page.goto(CHANGE);
+    await page.getByRole("button", { name: "Discard change" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("stays as it is at revision 1");
+    await snap(page, "revision-confirm-discard");
+    await confirm.getByRole("button", { name: "Discard change" }).click();
+    await expect(page.getByRole("button", { name: "Approve revision" })).toHaveCount(0);
+    expect(await callsTo(page, "discard_plan")).toHaveLength(1);
+  });
+
+  test("a note on substeps of the change goes to its planner", async ({ page }) => {
+    await page.goto(CHANGE);
+    await page.locator("main").getByRole("checkbox", { name: "Probe analysis notebook" }).click();
+    const note = page.getByRole("textbox", { name: "Your suggestion for the selected steps" });
+    await note.fill("Keep the per-layer CSV next to the notebook.");
+    await snap(page, "revision-note");
+    await note.press("Control+Enter");
+    await expect(page.getByRole("heading", { name: /note on/i })).toHaveCount(0);
+    expect((await callsTo(page, "send_plan_note")).at(-1)?.args).toEqual({
+      plannerId: "f0014-reproduce-lpl-on-stl-10",
+      steps: [{ level: "substep", id: "probe-notebook" }],
+      note: "Keep the per-layer CSV next to the notebook.",
+    });
+  });
+
+  test("a run the change makes obsolete can be cancelled, after asking", async ({ page }) => {
+    await page.goto(CHANGE);
+    const obsolete = page.getByRole("region", { name: "Running work this change makes obsolete" });
+    await expect(obsolete).toContainText("Full ConvNet reproduction");
+    await obsolete.getByRole("button", { name: "Cancel" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Cancel run r2 of “Full ConvNet reproduction”?");
+    await snap(page, "revision-cancel-run");
+    await confirm.getByRole("button", { name: "Cancel the run" }).click();
+    await expect(page.getByText("Cancelled run r2.")).toBeVisible();
+    expect((await callsTo(page, "cancel_obsolete_run")).at(-1)?.args).toEqual({ cardId: "r0011-full-convnet-reproduction", run: "r2" });
+    await expect(obsolete.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+  });
+
+  test("before the change is drafted the review says the planner is drafting it", async ({ page }) => {
+    await page.goto(`${REVIEW}?plan=revision-drafting&board=revising`);
+    await expect(page.getByRole("heading", { name: "Drafting the change" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Discard this change" })).toBeVisible();
+    await snap(page, "revision-drafting");
+  });
+
+  test("a change that no longer fits the workflow cannot be approved", async ({ page }) => {
+    await page.goto(`${REVIEW}?plan=revision-problem&board=revising`);
+    await expect(page.getByRole("alert").filter({ hasText: "no longer fits the workflow" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve revision" })).toBeDisabled();
+    await snap(page, "revision-problem");
+  });
+
+  test("runs from before a substep was redone are marked on the Runs tab", async ({ page }) => {
+    await page.goto("/?runs=revised");
+    await page.getByRole("tab", { name: "Runs" }).click();
+    const older = page.getByRole("article", { name: "Run r3" });
+    await expect(older).toContainText("Revision 1");
+    await expect(older.getByRole("note")).toContainText("redone in revision 2, so these results no longer count");
+    await expect(page.getByRole("article", { name: "Run r4" })).toContainText("Revision 2");
+    await page.getByRole("article", { name: "Run r4" }).getByRole("button", { expanded: true }).click();
+    await older.scrollIntoViewIfNeeded();
+    await snap(page, "revision-runs");
   });
 });

@@ -2,21 +2,31 @@
 // busy (default: a running workflow), empty, none (no project), interrupted, blocked.
 // `?plan=planning` shows a planner that has not proposed anything yet, `?plan=stopped` one
 // whose agent stopped before proposing, `?plan=revising` a plan the planner is revising.
-import type { Attachment, CreateStatus, PlannerStatus, PlanReview, ProposedPlan, ProjectChoices, SetupQuestion } from "$lib/ipc/bindings";
+// `?plan=revision` shows a proposed change to the running workflow instead,
+// `?plan=revision-drafting` one not drafted yet, `?plan=revision-problem` one that no
+// longer fits the workflow. `?create=revising` has a change being drafted.
+import type { Attachment, CreateStatus, PlannerStatus, PlanReview, ProposedPlan, ProposedRevision, ProjectChoices, SetupQuestion } from "$lib/ipc/bindings";
 import { changed } from "../changed";
 import type { Handler } from "../install";
 import { proposedPlan } from "./create/plan";
+import { proposedRevision } from "./create/revision";
 
 const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 const scenario = params.get("create") ?? "busy";
+
+const REVISION_PLANNER = "f0021-change-rewrite-finished-code";
+const REVISING_BLOCKED = "A change is already being drafted: “Change: rewrite finished code as notebooks”. Approve or discard it before asking for another.";
 
 const status: CreateStatus = {
   root: "/data/neuroscience-project",
   hasProject: scenario !== "none",
   emptyProject: scenario === "empty",
-  workflow: scenario === "busy" || scenario === "interrupted" ? "Reproduce LPL on STL-10" : null,
-  workflowRunning: scenario === "busy" || scenario === "interrupted",
+  workflow: scenario === "busy" || scenario === "interrupted" || scenario === "revising" ? "Reproduce LPL on STL-10" : null,
+  workflowRunning: scenario === "busy" || scenario === "interrupted" || scenario === "revising",
   planBlocked: scenario === "blocked" ? "“Reproduce LPL on STL-10” is still being planned. Approve or discard that plan before starting another." : null,
+  reviseBlocked: scenario === "busy" || scenario === "interrupted" ? null : scenario === "revising" ? REVISING_BLOCKED : "There is no approved workflow to change yet. Plan one from a prompt first.",
+  revising: scenario === "revising" ? REVISION_PLANNER : null,
+  workflowRevision: scenario === "busy" || scenario === "interrupted" || scenario === "revising" ? 1 : null,
   activeAgents: 3,
   interrupted:
     scenario === "interrupted"
@@ -38,7 +48,11 @@ const choices: ProjectChoices = {
 };
 
 const planScenario = params.get("plan");
-let plan: ProposedPlan | null = planScenario === "planning" || planScenario === "stopped" ? null : proposedPlan();
+const isRevision = planScenario?.startsWith("revision") ?? false;
+let plan: ProposedPlan | null = planScenario === "planning" || planScenario === "stopped" || isRevision ? null : proposedPlan();
+let revision: ProposedRevision | null = null;
+if (planScenario === "revision") revision = proposedRevision();
+if (planScenario === "revision-problem") revision = { ...proposedRevision(), problem: "Give every substep of the approved workflow a verdict; missing: ablate." };
 let plannerRunning = planScenario !== "stopped";
 
 const PLANNING: PlannerStatus = {
@@ -51,12 +65,18 @@ const IDLE: PlannerStatus = {
   headline: "The planner is waiting for you",
   detail: "It ended its turn without proposing a workflow. Reply in the chat to tell it what to change or to carry on.",
 };
+const DRAFTING: PlannerStatus = {
+  state: "working",
+  headline: "Drafting the change",
+  detail: "The planner is reading your request and the project. Its proposed change appears here as a diff of the workflow. Nothing changes until you approve it.",
+};
 const STOPPED: PlannerStatus = {
   state: "stopped",
   headline: "The planner stopped before proposing a plan",
   detail: "Start it again to have it draft the workflow, or discard this plan.",
 };
 let planner: PlannerStatus = planScenario === "stopped" ? STOPPED : planScenario === "planning" || planScenario === "revising" ? PLANNING : IDLE;
+if (planScenario === "revision-drafting") planner = DRAFTING;
 
 /** Folders the fake picker and recent list treat as holding files but no project. */
 const WITH_FILES = new Set(["/home/researcher/code/lpl-scripts", "/home/researcher/research/vit-probing"]);
@@ -121,7 +141,25 @@ export const handlers: Record<string, Handler> = {
     Object.assign(status, { emptyProject: false, planBlocked: "“New plan” is still being planned. Approve or discard that plan before starting another." });
     return done();
   },
-  plan_review: (): PlanReview => ({ plan, plannerRunning, planner }),
+  plan_review: (): PlanReview => ({ plan, plannerRunning, planner, isRevision, revision }),
+  start_revision: ({ request }) => {
+    record("start_revision", { request });
+    if (String(request).trim() === "") throw "Say what should change in the workflow.";
+    Object.assign(status, { revising: REVISION_PLANNER, reviseBlocked: REVISING_BLOCKED });
+    return done();
+  },
+  approve_revision: ({ plannerId, draft }) => {
+    record("approve_revision", { plannerId, draft });
+    revision = null;
+    Object.assign(status, { revising: null, reviseBlocked: null, workflowRevision: 2 });
+    return done();
+  },
+  cancel_obsolete_run: ({ cardId, run }) => {
+    record("cancel_obsolete_run", { cardId, run });
+    if (revision) revision = { ...revision, obsoleteRuns: revision.obsoleteRuns.filter((known) => known.run !== run) };
+    changed();
+    return `Cancelled run ${String(run)}.`;
+  },
   restart_planner: ({ plannerId }) => {
     record("restart_planner", { plannerId });
     plannerRunning = true;
@@ -137,6 +175,8 @@ export const handlers: Record<string, Handler> = {
   discard_plan: ({ plannerId }) => {
     record("discard_plan", { plannerId });
     plan = null;
+    revision = null;
+    Object.assign(status, { revising: null, reviseBlocked: status.workflow ? null : status.reviseBlocked });
     plannerRunning = false;
     planner = STOPPED;
     status.planBlocked = null;

@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::SystemTime;
 
+use rlab_core::project::plan::WorkflowManifest;
 use rlab_core::runs::metrics::{self, Row};
 use rlab_core::runs::record::{self, RunRecord};
 use rlab_core::runs::targets::{self, Target};
-use rlab_core::types::{RunKind, RunState};
+use rlab_core::types::{ChangeKind, RunKind, RunState, Verdict};
 use serde::Serialize;
 
 use super::metrics::{MetricChart, MetricGroup, chartable, charts, groups, last_epoch};
@@ -51,6 +52,11 @@ pub struct RunCard {
     /// Whether anything was logged more than once, so there is something to plot.
     pub chartable: bool,
     pub metrics_error: Option<String>,
+    /// The workflow revision the run was started under.
+    pub workflow_revision: u32,
+    /// Why its results no longer count, when the substep was redone, made out of date or
+    /// taken out in a later revision.
+    pub superseded: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -149,7 +155,12 @@ fn code_version(environment: &serde_json::Value) -> Option<String> {
     })
 }
 
-pub fn run_card(root: &Path, run: &RunRecord, targets: &BTreeMap<String, Target>) -> RunCard {
+pub fn run_card(
+    root: &Path,
+    run: &RunRecord,
+    targets: &BTreeMap<String, Target>,
+    manifest: Option<&WorkflowManifest>,
+) -> RunCard {
     let (status, status_label) = status_of(run.local_state(root));
     let target = targets.get(&run.target);
     let folder = run.dir(root);
@@ -181,11 +192,40 @@ pub fn run_card(root: &Path, run: &RunRecord, targets: &BTreeMap<String, Target>
         metric_rows: rows.len() as u32,
         chartable: chartable(rows),
         metrics_error,
+        workflow_revision: run.workflow_revision,
+        superseded: manifest.and_then(|manifest| superseded(manifest, run)),
     }
+}
+
+/// Why a run's results no longer count: its substep changed in a later revision than
+/// the one it was started under.
+fn superseded(manifest: &WorkflowManifest, run: &RunRecord) -> Option<String> {
+    let counts_from = manifest.results_count_from(&run.card);
+    if run.workflow_revision >= counts_from {
+        return None;
+    }
+    let what = match manifest.retired_task(&run.card) {
+        Some(retired) if retired.verdict == Verdict::Replace => "replaced",
+        Some(_) => "removed from the workflow",
+        None => match manifest
+            .substep_of_task(&run.card)
+            .and_then(|substep| manifest.changes.get(&substep.id))
+            .map(|change| change.change)
+        {
+            Some(ChangeKind::OutOfDate) => "made out of date",
+            _ => "redone",
+        },
+    };
+    Some(format!(
+        "From revision {}: this substep was {what} in revision {counts_from}, so these results no longer count.",
+        run.workflow_revision
+    ))
 }
 
 pub fn runs_of(root: &Path, card_id: &str, card_title: &str) -> Result<RunsView, String> {
     let records = record::list(root, card_id).map_err(|err| err.to_string())?;
+    // Without a readable manifest the runs still show, only without their revision notes.
+    let manifest = rlab_core::project::plan::load_manifest(root).ok().flatten();
     let (targets, targets_error) = match targets::load_for(root) {
         Ok(targets) => (targets, None),
         Err(err) => (BTreeMap::new(), Some(err.to_string())),
@@ -193,7 +233,7 @@ pub fn runs_of(root: &Path, card_id: &str, card_title: &str) -> Result<RunsView,
     let runs = records
         .iter()
         .rev()
-        .map(|run| run_card(root, run, &targets))
+        .map(|run| run_card(root, run, &targets, manifest.as_ref()))
         .collect();
     Ok(RunsView {
         card_id: Some(card_id.to_string()),

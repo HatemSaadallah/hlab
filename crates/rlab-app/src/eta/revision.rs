@@ -145,7 +145,10 @@ mod tests {
             root: dir.path().to_path_buf(),
             cards: Vec::new(),
         };
-        let workflow = proposal(vec![substep("data", &[], 30), substep("train", &["data"], 60)]);
+        let workflow = proposal(vec![
+            substep("data", &[], 30),
+            substep("train", &["data"], 60),
+        ]);
         let before = WorkflowManifest {
             id: "workflow-x".to_string(),
             prompt: String::new(),

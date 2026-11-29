@@ -23,6 +23,7 @@ export const standing: Record<SubstepStanding, { label: string; tone: Tone }> = 
   queued: { label: "Queued for a free session", tone: "neutral" },
   ready: { label: "Ready to start", tone: "neutral" },
   waiting: { label: "Waiting on prerequisites", tone: "neutral" },
+  "out-of-date": { label: "Out of date: reruns after the work it builds on", tone: "warning" },
   blocked: { label: "Blocked", tone: "danger" },
   done: { label: "Done", tone: "success" },
   abandoned: { label: "Abandoned", tone: "neutral" },

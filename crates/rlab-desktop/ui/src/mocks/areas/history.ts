@@ -272,7 +272,10 @@ export const handlers: Record<string, Handler> = {
     if (card.id === "r0013-ablate-decorrelation") {
       return { cardId: card.id, cardTitle: card.title, runs: [runRunning], targetsError: null };
     }
-    return { cardId: card.id, cardTitle: card.title, runs: [runR4, runR3], targetsError: null };
+    // `?runs=revised`: r3 was started before a change to the workflow redid its substep.
+    const revised = new URLSearchParams(location.search).get("runs") === "revised";
+    const older = revised ? { ...runR3, workflowRevision: 1, superseded: "From revision 1: this substep was redone in revision 2, so these results no longer count." } : runR3;
+    return { cardId: card.id, cardTitle: card.title, runs: [runR4, older], targetsError: null };
   },
   run_charts: ({ run }): RunCharts => ({
     run: String(run ?? "r4"),

@@ -8,6 +8,7 @@ import {
   CirclePlay,
   Clock,
   Hammer,
+  History,
   LoaderCircle,
   MessageCircleQuestionMark,
   OctagonX,
@@ -30,6 +31,7 @@ export const substepLook: Record<SubstepState, Look> = {
   ready: { tone: "accent", icon: CirclePlay },
   queued: { tone: "neutral", icon: Clock },
   waiting: { tone: "neutral", icon: CircleDashed },
+  "out-of-date": { tone: "warning", icon: History },
   done: { tone: "success", icon: CircleCheck },
   abandoned: { tone: "neutral", icon: Ban },
 };

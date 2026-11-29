@@ -7,8 +7,8 @@
   import { ui } from "$lib/shell/ui.svelte";
   import Button from "$lib/ui/Button.svelte";
 
-  type Props = { planner: PlannerStatus; restarting: boolean; ondiscard: () => void; onrestart: () => void };
-  let { planner, restarting, ondiscard, onrestart }: Props = $props();
+  type Props = { planner: PlannerStatus; restarting: boolean; ondiscard: () => void; onrestart: () => void; discardLabel?: string };
+  let { planner, restarting, ondiscard, onrestart, discardLabel = "Discard this plan" }: Props = $props();
 
   const working = $derived(planner.state === "working");
   const Icon = $derived(
@@ -49,5 +49,5 @@
       {/each}
     </div>
   {/if}
-  <Button class="mt-8" size="sm" variant="ghost" onclick={ondiscard}>Discard this plan</Button>
+  <Button class="mt-8" size="sm" variant="ghost" onclick={ondiscard}>{discardLabel}</Button>
 </div>

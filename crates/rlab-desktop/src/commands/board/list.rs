@@ -39,6 +39,8 @@ pub struct BoardWorkflow {
     pub done: u32,
     pub total: u32,
     pub groups: Vec<BoardGroup>,
+    /// 1 until a change to the workflow is approved.
+    pub revision: u32,
 }
 
 /// One major step and its substeps.
@@ -73,6 +75,8 @@ pub struct BoardSubstep {
 pub enum CardRole {
     /// A planner drafting a workflow.
     Planning,
+    /// A planner drafting a change to the approved workflow.
+    Revising,
     /// A task from before the workflow.
     PriorTask,
 }
@@ -146,6 +150,7 @@ fn workflow_of(
         done,
         total,
         groups,
+        revision: workflow.revision,
     }
 }
 
@@ -229,7 +234,12 @@ fn others_of(workspace: &Workspace, project: &Project) -> Vec<BoardCard> {
 /// A discarded plan stays in the history, not on the board.
 fn role_of(card: &Card, workflow_id: Option<&String>) -> Option<CardRole> {
     if is_planner(card) {
-        return (!is_discarded_plan(card)).then_some(CardRole::Planning);
+        let role = if rlab_core::project::plan::revision::is_revision_planner(card) {
+            CardRole::Revising
+        } else {
+            CardRole::Planning
+        };
+        return (!is_discarded_plan(card)).then_some(role);
     }
     let prior = card.meta.parent.is_none() && workflow_id != Some(&card.meta.id);
     prior.then_some(CardRole::PriorTask)

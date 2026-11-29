@@ -71,6 +71,12 @@ export const commands = {
 	sendPlanNote: (plannerId: string, steps: SelectedStep[], note: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("send_plan_note", { plannerId, steps, note }, options)),
 	/**  Start the planner again after it stopped before proposing a plan. */
 	restartPlanner: (plannerId: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("restart_planner", { plannerId }, options)),
+	/**  Ask a planner to draft a change to the approved workflow from `request`. */
+	startRevision: (request: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("start_revision", { request }, options)),
+	/**  Approve the reviewed change: the workflow gets its next revision and agents follow. */
+	approveRevision: (plannerId: string, draft: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("approve_revision", { plannerId, draft }, options)),
+	/**  Cancel a run of a substep the proposed change would redo, replace or remove. */
+	cancelObsoleteRun: (cardId: string, run: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("cancel_obsolete_run", { cardId, run }, options)),
 	/**  Resume these agents, which were working when rlab closed. */
 	resumeInterrupted: (cardIds: string[], options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("resume_interrupted", { cardIds }, options)),
 	/**  Forget what was working when rlab closed, without resuming it. */
@@ -502,6 +508,8 @@ export type BoardWorkflow = {
 	done: number,
 	total: number,
 	groups: BoardGroup[],
+	/**  1 until a change to the workflow is approved. */
+	revision: number,
 };
 
 /**  One file or command inside a folded burst. */
@@ -540,6 +548,8 @@ export type CardProgress = {
 export type CardRole = 
 /**  A planner drafting a workflow. */
 "planning" | 
+/**  A planner drafting a change to the approved workflow. */
+"revising" | 
 /**  A task from before the workflow. */
 "prior-task";
 
@@ -556,6 +566,15 @@ export type CardRow = {
 };
 
 export type CardStatus = "plan" | "implement" | "check" | "done" | "stale" | "blocked" | "needs-you" | "abandoned";
+
+export type ChangeCounts = {
+	unchanged: number,
+	redo: number,
+	replaced: number,
+	new: number,
+	removed: number,
+	outOfDate: number,
+};
 
 export type ChangeKind = "untracked" | "added" | "deleted" | "renamed" | "modified";
 
@@ -774,6 +793,12 @@ export type CreateStatus = {
 	workflowRunning: boolean,
 	/**  Why a new plan cannot start right now, in the researcher's words. */
 	planBlocked: string | null,
+	/**  Why the approved workflow cannot be changed right now, in the researcher's words. */
+	reviseBlocked: string | null,
+	/**  The planner drafting a change to the workflow, so its review can be opened. */
+	revising: string | null,
+	/**  The approved workflow's revision: 1 until a change is approved. */
+	workflowRevision: number | null,
 	/**  Agents "Stop all agents" would stop: running, or waiting for a session slot. */
 	activeAgents: number,
 	/**  Agents that were working when rlab last closed. */
@@ -879,6 +904,19 @@ export type EffortLevel = "default" | "low" | "medium" | "high" | "xhigh" | "max
 export type EffortOption = {
 	id: EffortChoice,
 	label: string,
+};
+
+export type EstimateChange = {
+	/**  "about 3 h 20 min" left now; none when nothing is left. */
+	now: string | null,
+	/**  Left after the change. */
+	after: string | null,
+	/**  "Adds about 1 h 30 min", "Saves about 20 min", "About the same". */
+	delta: string,
+	/**  Substeps with no estimate at all, left out of both. */
+	unknown: number,
+	/**  What earlier runs of the work that reruns used on the cluster. */
+	cluster: string | null,
 };
 
 export type EtaChip = {
@@ -1290,6 +1328,24 @@ export type NodeView = {
 	freeGpus: Free[],
 };
 
+/**  A running agent whose work the change would redo, replace, remove or make out of date. */
+export type ObsoleteAgent = {
+	cardId: string,
+	title: string,
+	/**  What the change does to its substep: "Replaced", "Out of date", … */
+	changeLabel: string,
+};
+
+/**  A run still going for such a substep. */
+export type ObsoleteRun = {
+	cardId: string,
+	run: string,
+	title: string,
+	target: string,
+	started: number | null,
+	changeLabel: string,
+};
+
 export type Overview = {
 	root: string,
 	/**  The project's display name (`[project] name` in .rlab/rlab.toml), else its folder's. */
@@ -1348,6 +1404,10 @@ export type PlanReview = {
 	plannerRunning: boolean,
 	/**  What the planner's agent is doing: still planning, waiting, or stopped. */
 	planner: PlannerStatus,
+	/**  The planner drafts a change to the approved workflow rather than a new one. */
+	isRevision: boolean,
+	/**  Its proposed change, once it has submitted one (`plan` is then empty). */
+	revision: ProposedRevision | null,
 };
 
 export type PlannedMajorStep = {
@@ -1481,6 +1541,27 @@ export type ProposedPlan = {
 	graph: PlanGraph,
 };
 
+export type ProposedRevision = {
+	summary: string,
+	/**  The draft being reviewed; approving names it so a newer one is never approved unseen. */
+	draft: string,
+	fromRevision: number,
+	toRevision: number,
+	/**  The workflow as the change leaves it: its graph, and the steps notes can name. */
+	plan: ProposedPlan,
+	/**  The diff by major step of the changed workflow; substeps taken out come last. */
+	majorSteps: RevisedMajorStep[],
+	counts: ChangeCounts,
+	rules: RuleEdit[],
+	obsoleteAgents: ObsoleteAgent[],
+	obsoleteRuns: ObsoleteRun[],
+	estimate: EstimateChange | null,
+	/**  Workflow substeps on hold while the change is open: rlab starts none of them. */
+	held: number,
+	/**  Why the change no longer fits the workflow (it finished or changed meanwhile). */
+	problem: string | null,
+};
+
 export type QuestionOptionView = {
 	/**  Sent back to the agent as the answer. */
 	label: string,
@@ -1584,6 +1665,32 @@ export type ReviewView = {
 	verdictError: string | null,
 };
 
+export type RevisedMajorStep = {
+	id: string,
+	title: string,
+	substeps: RevisedSubstep[],
+};
+
+export type RevisedSubstep = {
+	id: string,
+	title: string,
+	change: SubstepChange,
+	/**  "Redo", "Out of date", … */
+	changeLabel: string,
+	/**  The planner's reason, or what made it out of date. */
+	reason: string,
+	/**  Where it stands now, e.g. "Done"; none for a new substep. */
+	now: string | null,
+	/**  Titles of the new substeps that replace it. */
+	replacedBy: string[],
+};
+
+export type RuleEdit = {
+	file: string,
+	change: string,
+	text: string,
+};
+
 export type RunCard = {
 	run: string,
 	/**  "Full run", "Smoke run". */
@@ -1611,6 +1718,13 @@ export type RunCard = {
 	/**  Whether anything was logged more than once, so there is something to plot. */
 	chartable: boolean,
 	metricsError: string | null,
+	/**  The workflow revision the run was started under. */
+	workflowRevision: number,
+	/**
+	 *  Why its results no longer count, when the substep was redone, made out of date or
+	 *  taken out in a later revision.
+	 */
+	superseded: string | null,
 };
 
 export type RunCharts = {
@@ -1775,6 +1889,8 @@ export type SubstepBackend = {
 	pendingSwitch: string | null,
 };
 
+export type SubstepChange = "unchanged" | "redo" | "replaced" | "new" | "removed" | "out-of-date";
+
 export type SubstepFeed = {
 	cardId: string,
 	title: string,
@@ -1825,13 +1941,15 @@ export type SubstepRunsOn = {
 };
 
 /**  Where an unfinished substep of the workflow stands, for the ETA rows. */
-export type SubstepStanding = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | "blocked" | "abandoned";
+export type SubstepStanding = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | "out-of-date" | "blocked" | "abandoned";
 
 /**
  *  Where a workflow substep stands. A substep's card keeps the status `plan` while its
  *  agent works, so this, never the card status, is what the board shows.
  */
-export type SubstepState = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | "blocked" | "abandoned";
+export type SubstepState = "waiting" | "ready" | "queued" | "working" | "needs-you" | "paused" | "checking" | "done" | 
+/**  A workflow revision changed work it builds on; it reruns after that passes. */
+"out-of-date" | "blocked" | "abandoned";
 
 export type TargetDetail = {
 	key: string,

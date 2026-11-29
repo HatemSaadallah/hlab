@@ -116,3 +116,49 @@ fn only_the_cards_own_runs_can_be_opened() {
     let err = run_folder(dir.path(), CARD, "../../etc").unwrap_err();
     assert!(err.contains("is not one of"));
 }
+
+#[test]
+fn a_run_from_before_its_substep_was_redone_says_its_results_no_longer_count() {
+    use rlab_core::project::plan::{ChangeRecord, Proposal};
+    let dir = project();
+    let root = dir.path();
+    save_run(root, "r1", "hpc-nour", 1_000);
+    let mut newer = save_run(root, "r2", "hpc-nour", 2_000);
+    newer.workflow_revision = 2;
+    newer.save(root).unwrap();
+    let proposal: Proposal = serde_json::from_value(serde_json::json!({
+        "title": "T", "kind": "experiment",
+        "phases": [{ "id": "main", "title": "Main", "substeps": [
+            { "id": "smoke", "title": "Smoke", "kind": "run", "depends_on": [] }
+        ]}]
+    }))
+    .unwrap();
+    let manifest = WorkflowManifest {
+        id: "workflow-x".into(),
+        prompt: String::new(),
+        proposal,
+        tasks: [("smoke".to_string(), CARD.to_string())].into(),
+        revision: 2,
+        retired: Vec::new(),
+        changes: [(
+            "smoke".to_string(),
+            ChangeRecord {
+                revision: 2,
+                change: ChangeKind::Redo,
+                note: "notebooks".into(),
+            },
+        )]
+        .into(),
+    };
+    let path = rlab_core::project::layout::workflow_path(root);
+    rlab_core::util::fs::write_json(&path, &manifest).unwrap();
+    let view = runs_of(root, CARD, "Smoke run").unwrap();
+    assert_eq!(view.runs[0].workflow_revision, 2);
+    assert_eq!(view.runs[0].superseded, None);
+    assert_eq!(
+        view.runs[1].superseded.as_deref(),
+        Some(
+            "From revision 1: this substep was redone in revision 2, so these results no longer count."
+        )
+    );
+}

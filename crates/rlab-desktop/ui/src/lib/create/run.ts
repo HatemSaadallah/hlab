@@ -35,6 +35,8 @@ export async function runAction(action: AppAction, status: CreateStatus | undefi
     case "new-plan":
       ui.create = "prompt";
       return;
+    case "change-workflow":
+      return askForChange(status);
     case "decision-log":
       ui.create = "closed";
       ui.tab = "decisions";
@@ -100,6 +102,21 @@ export function askToSetUp(question: SetupQuestion) {
       return undefined;
     },
   });
+}
+
+/**
+ * Open the request for a change to the approved workflow, or the review of the change
+ * already being drafted.
+ */
+export async function askForChange(status: CreateStatus | undefined): Promise<void> {
+  if (status?.revising) {
+    const planner = status.revising;
+    ui.create = "closed";
+    ui.tab = "playbook";
+    return report(await act(() => commands.selectCard(planner)));
+  }
+  if (status?.reviseBlocked) return toast(status.reviseBlocked);
+  createUi.revisionOpen = true;
 }
 
 function askToAbandon(status: CreateStatus | undefined) {

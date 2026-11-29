@@ -16,11 +16,16 @@ export type Toast = { id: number; text: string; error: boolean };
 
 export const createUi = $state({
   paletteOpen: false,
+  /** The dialog asking for a change to the approved workflow. */
+  revisionOpen: false,
   confirmation: undefined as Confirmation | undefined,
   toasts: [] as Toast[],
 });
 
 export const draft = $state({ text: "", attachments: [] as Attachment[] });
+
+/** The change being asked for, kept while its dialog is closed. */
+export const revisionRequest = $state({ text: "" });
 
 let nextToast = 0;
 const TOAST_MS = 6000;
@@ -41,5 +46,5 @@ export function confirmFirst(confirmation: Confirmation) {
 
 /** Escape belongs to an open dialog before it closes the page beneath. */
 export function dialogOpen(): boolean {
-  return createUi.paletteOpen || createUi.confirmation !== undefined || ui.settingsOpen;
+  return createUi.paletteOpen || createUi.revisionOpen || createUi.confirmation !== undefined || ui.settingsOpen;
 }

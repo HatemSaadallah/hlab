@@ -12,7 +12,7 @@
   const overview = new Live(() => commands.overview());
 </script>
 
-<div class="grid h-full grid-rows-[44px_auto_1fr_28px] bg-bg">
+<div class="grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[44px_auto_1fr_28px] bg-bg">
   <TopBar overview={overview.data} />
   <div><ResumeBanner /></div>
   <div class="relative flex min-h-0">

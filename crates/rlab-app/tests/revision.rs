@@ -80,7 +80,11 @@ fn redo_data() -> RevisionProposal {
         summary: "Move the data code to a notebook.".to_string(),
         workflow: revised,
         verdicts: vec![
-            verdict("data", Verdict::Redo, "Move the pipeline into notebooks/data.ipynb"),
+            verdict(
+                "data",
+                Verdict::Redo,
+                "Move the pipeline into notebooks/data.ipynb",
+            ),
             verdict("train", Verdict::Keep, ""),
             verdict("notes", Verdict::Keep, ""),
         ],
@@ -90,7 +94,11 @@ fn redo_data() -> RevisionProposal {
 
 fn status_of(workspace: &Workspace, manifest: &WorkflowManifest, substep: &str) -> Status {
     let project = workspace.project.as_ref().unwrap();
-    project.card(manifest.task_of(substep).unwrap()).unwrap().meta.status
+    project
+        .card(manifest.task_of(substep).unwrap())
+        .unwrap()
+        .meta
+        .status
 }
 
 fn was_told(workspace: &Workspace, task: &str, words: &str) -> bool {
@@ -127,7 +135,12 @@ fn a_change_the_lead_asked_for_is_picked_up_on_the_tick() {
     workspace.reload();
     workspace.tick();
     assert!(workspace.agents.live.contains_key(&planner));
-    assert!(workspace.agents.held.contains(manifest.task_of("notes").unwrap()));
+    assert!(
+        workspace
+            .agents
+            .held
+            .contains(manifest.task_of("notes").unwrap())
+    );
 }
 
 #[test]
@@ -154,8 +167,17 @@ fn approving_redoes_with_the_note_and_the_out_of_date_substep_reruns_after_it_pa
     let data = manifest.task_of("data").unwrap();
     let train = manifest.task_of("train").unwrap();
     assert!(!workspace.agents.live.contains_key(&planner));
-    assert!(was_told(&workspace, data, "Move the pipeline into notebooks/data.ipynb"));
-    assert!(!workspace.agents.held.contains(manifest.task_of("notes").unwrap()));
+    assert!(was_told(
+        &workspace,
+        data,
+        "Move the pipeline into notebooks/data.ipynb"
+    ));
+    assert!(
+        !workspace
+            .agents
+            .held
+            .contains(manifest.task_of("notes").unwrap())
+    );
     assert_eq!(status_of(&workspace, &manifest, "train"), Status::Stale);
     workspace.tick();
     assert_eq!(
@@ -168,5 +190,9 @@ fn approving_redoes_with_the_note_and_the_out_of_date_substep_reruns_after_it_pa
     workspace.reload();
     workspace.tick();
     assert_eq!(status_of(&workspace, &manifest, "train"), Status::Implement);
-    assert!(was_told(&workspace, train, "after a change to the workflow"));
+    assert!(was_told(
+        &workspace,
+        train,
+        "after a change to the workflow"
+    ));
 }

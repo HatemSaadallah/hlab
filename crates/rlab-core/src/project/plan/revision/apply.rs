@@ -13,6 +13,7 @@ use super::history::{add_rule, archive, record_decisions};
 use super::is_revision_planner;
 use super::start::revised_manifest;
 use crate::error::{Error, Result};
+use crate::project::Project;
 use crate::project::card::Card;
 use crate::project::plan::approve::{
     allocate_task_ids, card_path, create_task, retire_planner, write_manifest,
@@ -22,7 +23,6 @@ use crate::project::plan::proposal::{MajorStep, Substep};
 use crate::project::plan::store::{ChangeRecord, RetiredSubstep, WorkflowManifest};
 use crate::project::plan::transaction::Transaction;
 use crate::project::trace::{Role, TraceEvent, TraceKind};
-use crate::project::Project;
 use crate::types::{ChangeKind, Gate, GateState, Status, Verdict};
 
 /// What approval did, for the studio to bring agents up to date.

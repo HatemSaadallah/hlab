@@ -72,6 +72,14 @@ describe("unavailableReason", () => {
     expect(unavailableReason("stop-all", { ...status, activeAgents: 0 })).toBe("No agents running");
   });
 
+  it("offers a change to the workflow only for an approved one, and its review while one is drafted", () => {
+    expect(unavailableReason("change-workflow", status)).toBe("No approved workflow");
+    const approved = { ...status, workflow: "Reproduce LPL", reviseBlocked: null, revising: null };
+    expect(unavailableReason("change-workflow", approved)).toBeUndefined();
+    expect(unavailableReason("change-workflow", { ...approved, reviseBlocked: "“Plan” is still being planned." })).toBe("A plan is being drafted");
+    expect(unavailableReason("change-workflow", { ...approved, reviseBlocked: "A change is already being drafted", revising: "f0020-change" })).toBeUndefined();
+  });
+
   it("needs a project for project actions but not for the text size", () => {
     const none = { hasProject: false, workflowRunning: false, activeAgents: 0 };
     expect(unavailableReason("new-plan", none)).toBe("Needs an open project");

@@ -2,7 +2,7 @@
   // The left column: the workflow's major steps and substeps with their live status, then
   // planners and earlier tasks. Arrow keys move the selection; search and the status
   // filter narrow the list.
-  import { FolderOpen, PanelLeftClose, Search, SearchX, Sparkles, X } from "@lucide/svelte";
+  import { FolderOpen, GitPullRequestArrow, PanelLeftClose, Search, SearchX, Sparkles, X } from "@lucide/svelte";
   import { tick } from "svelte";
   import { commands } from "$lib/ipc/bindings";
   import { act, Live } from "$lib/ipc/live.svelte";
@@ -11,7 +11,7 @@
   import EmptyState from "$lib/ui/EmptyState.svelte";
   import Skeleton from "$lib/ui/Skeleton.svelte";
   import Tooltip from "$lib/ui/Tooltip.svelte";
-  import { draftingPlan, filterCounts, neighbour, rowOrder, visibleGroups, visibleOthers, type BoardFilter } from "./board";
+  import { draftingPlan, filterCounts, neighbour, revisingChange, rowOrder, visibleGroups, visibleOthers, type BoardFilter } from "./board";
   import BoardGroups from "./BoardGroups.svelte";
   import FilterChips from "./FilterChips.svelte";
   import { folds } from "./folds.svelte";
@@ -33,6 +33,7 @@
   const order = $derived(rowOrder(groups, narrowing ? {} : folds.groups, others));
   const selected = $derived(view?.selectedCard ?? null);
   const drafting = $derived(view ? draftingPlan(view.others) : undefined);
+  const changing = $derived(view ? revisingChange(view.others) : undefined);
   const nothingShown = $derived(narrowing && groups.length === 0 && others.length === 0);
 
   async function select(cardId: string) {
@@ -129,7 +130,17 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <nav bind:this={list} class="min-h-0 flex-1 overflow-y-auto px-2 pb-4" aria-label="Workflow steps" {onkeydown}>
       {#if view.workflow}
-        {#if !narrowing}<WorkflowSummary workflow={view.workflow} />{/if}
+        {#if !narrowing}<WorkflowSummary workflow={view.workflow} changing={changing !== undefined} />{/if}
+        {#if !narrowing && changing}
+          <div class="mx-1 mb-3 flex items-start gap-2.5 rounded-panel border border-agent/40 bg-agent/8 px-3 py-2.5" role="region" aria-label="Change being drafted">
+            <GitPullRequestArrow size={15} class="mt-0.5 shrink-0 text-agent" />
+            <div class="min-w-0 flex-1">
+              <p class="text-[12.5px] font-medium">A change to this workflow is being drafted</p>
+              <p class="mt-0.5 text-[12px] leading-relaxed text-muted">Substeps that had not started are on hold until you approve or discard it.</p>
+              <Button size="sm" variant="primary" class="mt-2" onclick={() => select(changing.cardId)}>Review the change</Button>
+            </div>
+          </div>
+        {/if}
         <BoardGroups {groups} {selected} expandAll={narrowing} onselect={select} />
       {:else if !narrowing && drafting}
         <div class="m-1 mb-3 rounded-panel border border-dashed border-agent/40 bg-agent/5">
