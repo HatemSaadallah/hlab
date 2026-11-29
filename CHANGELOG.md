@@ -29,6 +29,9 @@ update notes are taken from the section for that version.
   committed too.
 
 ### Fixed
+- An agent can no longer report its substep "blocked" while its own runs are still going
+  (waiting for runs or cluster slots is not a block); it ends its turn and rlab wakes it
+  when each run ends.
 - A remote run whose folder on the machine was deleted is settled with Slurm's exit
   code, or recorded as lost, instead of counting as running and being re-synced forever.
 - A remote run whose launch failed no longer counts as running forever (it used to keep
