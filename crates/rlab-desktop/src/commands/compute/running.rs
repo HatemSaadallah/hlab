@@ -53,6 +53,8 @@ pub struct ComputeRunning {
 fn item_key(target: &str) -> String {
     if target == targets::LOCAL {
         Item::Local.key()
+    } else if target == targets::HF {
+        Item::HuggingFace.key()
     } else {
         Item::Target(target.to_string()).key()
     }

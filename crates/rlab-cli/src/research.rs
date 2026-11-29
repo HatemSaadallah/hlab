@@ -15,9 +15,26 @@ fn text<E: std::fmt::Display>(err: E) -> String {
     err.to_string()
 }
 
-pub fn run(root: &Path, card: &str, target: &str, smoke: bool) -> Outcome {
+/// What a Hugging Face run asks for: its hardware, its hours, and the researcher's
+/// approval of its cost.
+#[derive(Debug, Default)]
+pub struct HfChoice {
+    pub flavor: Option<String>,
+    pub max_hours: Option<f64>,
+    pub approved: bool,
+}
+
+pub fn run(root: &Path, card: &str, target: &str, smoke: bool, hf: HfChoice) -> Outcome {
     let kind = if smoke { RunKind::Smoke } else { RunKind::Full };
-    let run = runner::start(root, card, target, kind).map_err(text)?;
+    let mut chosen = rlab_core::runs::targets::find(root, target).map_err(text)?;
+    if chosen.kind == rlab_core::types::TargetKind::Hf {
+        chosen.flavor = hf.flavor.or(chosen.flavor);
+        chosen.max_hours = hf.max_hours.or(chosen.max_hours);
+        chosen.approved = hf.approved;
+    } else if hf.flavor.is_some() || hf.max_hours.is_some() || hf.approved {
+        return Err("--flavor, --max-hours and --approved are for `--target hf` only".to_string());
+    }
+    let run = runner::start_on(root, card, target, chosen, kind).map_err(text)?;
     if run.waiting_to_submit(root) {
         return Ok(format!(
             "Created {} ({kind:?}) on {target}, but the cluster's per-user job limit is reached, \
@@ -26,10 +43,11 @@ pub fn run(root: &Path, card: &str, target: &str, smoke: bool) -> Outcome {
             run.run
         ));
     }
-    let job = run
-        .job_id
-        .map(|id| format!(" (Slurm job {id})"))
-        .unwrap_or_default();
+    let job = match (run.job_id, target) {
+        (Some(id), rlab_core::runs::targets::HF) => format!(" (Hugging Face job {id})"),
+        (Some(id), _) => format!(" (Slurm job {id})"),
+        (None, _) => String::new(),
+    };
     let warning = rlab_core::runs::budget::usage(root, card)
         .ok()
         .and_then(|usage| usage.warning())

@@ -27,6 +27,11 @@ The card is on step `{current_step}`.
   the studio tells you when one ends, so do not poll in a loop. Remote targets and
   `rlab budget` always need the researcher's approval. Report every run you started,
   including failed ones; report all seeds, never a hand-picked one.
+- `--target hf` runs on Hugging Face Jobs (paid per minute): add `--flavor <hardware>`
+  and `--max-hours <h>`. A run that could cost more than the researcher's ask-first
+  amount is refused with its cost; ask them with `ask_user` (GPU, hours, cost) and only
+  then run again with `--approved`. If the cluster's job limit is full, `rlab run` queues
+  the run itself: end your turn rather than waiting or reporting a block.
 - Put numbers in result.md only as `claims:` (metric, agg, value, tol, run) that Assay
   recomputes from metrics.jsonl. Use `rlab metrics summary/ci` to get them.
 - After pre-registration the hypothesis, config and run script are frozen. Do not change

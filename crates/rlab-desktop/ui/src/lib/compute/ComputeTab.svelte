@@ -148,7 +148,7 @@
         </div>
       {:else if overview.data}
         {@const detail = overview.data.detail}
-        {#if detail.target || detail.local}
+        {#if detail.target || detail.local || (detail.huggingFace && runningCounts.has(overview.data.selected))}
           <RunningHere runs={runningCounts.get(overview.data.selected)?.runs ?? []} />
         {/if}
         {#if detail.target}

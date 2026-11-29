@@ -26,6 +26,11 @@ update notes are taken from the section for that version.
 - **Open files from the Timeline.** A file an agent wrote or read opens in VS Code,
   Cursor or the default app, or shows in its folder; the last choice becomes the
   default, and double-clicking a file's line uses it.
+- **Runs on Hugging Face Jobs.** `rlab run --target hf --flavor <gpu> --max-hours <h>`
+  syncs the project to a private storage bucket, runs the card's run.sh there and brings
+  its log, metrics and exit code back. A hard job timeout keeps every run under the
+  "stop at" amount, and a run that could cost more than the "ask above" amount needs the
+  researcher's approval first.
 - **Hugging Face compute.** The Compute tab's Hugging Face page shows your plan, whether
   jobs can be paid for and when the billing period ends, the GPUs Jobs offers with their
   hourly prices, and your jobs with what each has cost, with Cancel for running ones.

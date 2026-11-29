@@ -220,6 +220,25 @@ pub fn compute_for(token: &str, me: &Value) -> Result<HfCompute> {
     })
 }
 
+/// The hardware Jobs offers, with prices.
+pub fn hardware_list() -> Result<Vec<HfHardware>> {
+    let token = token()?;
+    Ok(hardware_from(&hf_get(
+        "https://huggingface.co/api/jobs/hardware",
+        &token,
+    )?))
+}
+
+/// The signed-in account's name.
+pub fn username() -> Result<String> {
+    let token = token()?;
+    let me = hf_get("https://huggingface.co/api/whoami-v2", &token)?;
+    me["name"]
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| Error::Config("Hugging Face did not say who is signed in".to_string()))
+}
+
 /// Cancel one of the account's jobs.
 pub fn cancel_hf_job(namespace: &str, job_id: &str) -> Result<()> {
     let token = token()?;

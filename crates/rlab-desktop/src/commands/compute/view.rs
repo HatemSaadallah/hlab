@@ -83,6 +83,7 @@ impl From<TargetKind> for ItemKind {
             TargetKind::Slurm => ItemKind::Slurm,
             TargetKind::Ssh => ItemKind::Ssh,
             TargetKind::Local => ItemKind::Local,
+            TargetKind::Hf => ItemKind::HuggingFace,
         }
     }
 }

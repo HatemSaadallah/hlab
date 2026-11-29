@@ -8,6 +8,7 @@
 //! Each kind of target is a [`Runner`]: [`LocalRunner`], [`SshRunner`] and
 //! [`SlurmRunner`]. [`start`], [`refresh`] and [`cancel`] pick the right one.
 
+pub mod hf;
 mod local;
 mod remote;
 
@@ -45,7 +46,11 @@ pub const CANCELLED: i32 = 130;
 
 /// The runner for a named target (`local`, or one from targets.toml).
 pub fn runner_for(root: &Path, target_name: &str) -> Result<Box<dyn Runner>> {
-    let target = targets::find(root, target_name)?;
+    runner_on(target_name, targets::find(root, target_name)?)
+}
+
+/// The runner for `target` (named `target_name`), as given.
+fn runner_on(target_name: &str, target: targets::Target) -> Result<Box<dyn Runner>> {
     // A remote target behind a VPN is unreachable while the VPN is down: say so first.
     if target.kind != TargetKind::Local {
         super::vpn::require(target_name, &target)?;
@@ -54,6 +59,7 @@ pub fn runner_for(root: &Path, target_name: &str) -> Result<Box<dyn Runner>> {
         TargetKind::Local => Box::new(LocalRunner),
         TargetKind::Ssh => Box::new(SshRunner::new(target_name, target)?),
         TargetKind::Slurm => Box::new(SlurmRunner::new(target_name, target)?),
+        TargetKind::Hf => Box::new(hf::HfRunner::new(&target)?),
     })
 }
 
@@ -62,13 +68,25 @@ pub fn run_script(card_id: &str) -> String {
 }
 
 pub fn start(root: &Path, card_id: &str, target_name: &str, kind: RunKind) -> Result<RunRecord> {
+    let target = targets::find(root, target_name)?;
+    start_on(root, card_id, target_name, target, kind)
+}
+
+/// [`start`] on `target` as given, e.g. with this run's Hugging Face flavor and budget.
+pub fn start_on(
+    root: &Path,
+    card_id: &str,
+    target_name: &str,
+    target: targets::Target,
+    kind: RunKind,
+) -> Result<RunRecord> {
     if !root.join(run_script(card_id)).exists() {
         return Err(Error::Config(format!(
             "{} does not exist",
             run_script(card_id)
         )));
     }
-    let runner = runner_for(root, target_name)?;
+    let runner = runner_on(target_name, target)?;
     super::budget::check(root, card_id)?;
     let mut run = RunRecord {
         run: record::next_id(root, card_id)?,

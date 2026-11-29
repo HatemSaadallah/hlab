@@ -9,6 +9,8 @@ pub enum TargetKind {
     Local,
     Ssh,
     Slurm,
+    /// Hugging Face Jobs, built in as the `hf` target.
+    Hf,
 }
 
 impl TargetKind {
@@ -18,6 +20,7 @@ impl TargetKind {
             TargetKind::Local => "local",
             TargetKind::Ssh => "ssh",
             TargetKind::Slurm => "slurm",
+            TargetKind::Hf => "hf",
         }
     }
 
@@ -27,6 +30,7 @@ impl TargetKind {
             TargetKind::Local => "This computer",
             TargetKind::Ssh => "SSH server",
             TargetKind::Slurm => "Slurm cluster",
+            TargetKind::Hf => "Hugging Face Jobs",
         }
     }
 }

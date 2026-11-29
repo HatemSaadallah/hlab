@@ -34,6 +34,8 @@ use crate::error::{Error, Result};
 use crate::types::TargetKind;
 
 pub const LOCAL: &str = "local";
+/// Hugging Face Jobs: built in, so it needs no entry in a targets file.
+pub const HF: &str = "hf";
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Default)]
 pub struct Target {
@@ -67,6 +69,18 @@ pub struct Target {
     pub mem: Option<String>,
     #[serde(default)]
     pub cpus: Option<u32>,
+    /// Hugging Face hardware for this run (`--flavor`); the spending rules' default if unset.
+    #[serde(default)]
+    pub flavor: Option<String>,
+    /// The container image a Hugging Face job runs in.
+    #[serde(default)]
+    pub image: Option<String>,
+    /// The most hours a Hugging Face run may take (`--max-hours`).
+    #[serde(default)]
+    pub max_hours: Option<f64>,
+    /// The researcher approved this run's cost (`--approved`); never read from a file.
+    #[serde(skip)]
+    pub approved: bool,
 }
 
 impl Target {
@@ -192,7 +206,15 @@ pub fn load_for(root: &Path) -> Result<BTreeMap<String, Target>> {
 }
 
 pub fn find(root: &Path, name: &str) -> Result<Target> {
-    load_for(root)?.get(name).cloned().ok_or_else(|| {
+    let targets = load_for(root)?;
+    if name == HF && !targets.contains_key(HF) {
+        return Ok(Target {
+            label: Some("Hugging Face".to_string()),
+            kind: TargetKind::Hf,
+            ..Target::default()
+        });
+    }
+    targets.get(name).cloned().ok_or_else(|| {
         Error::Config(format!(
             "no target named `{name}` in research/targets.toml or ~/.config/rlab/targets.toml"
         ))

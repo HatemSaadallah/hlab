@@ -48,7 +48,7 @@ from published findings on research agents, and from profiling the app.
 
 ## C. Compute
 
-1. **Hugging Face Jobs as a target** (designed in Figma): storage-bucket sync, jobs per
+1. ~~Hugging Face Jobs as a target~~ (done; the cost question appears as the agent's question rather than a separate dialog) (designed in Figma): storage-bucket sync, jobs per
    run, logs and metrics back, cancel, spending rules (default GPU, ask above a cost, stop
    at a cap), and the Compute view (plan, who pays, GPU prices, jobs and their cost).
    Estimates come from each target's measured epoch time: the first pilot showed an A100

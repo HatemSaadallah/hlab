@@ -98,7 +98,8 @@ pub fn form_for(catalog: &Catalog, editing: Option<&str>) -> Result<TargetForm, 
     Ok(TargetForm {
         editing: editing.map(str::to_string),
         kind: match existing.kind {
-            TargetKind::Ssh | TargetKind::Local => FormKind::Ssh,
+            // A Hugging Face entry has nothing an SSH form would lose.
+            TargetKind::Ssh | TargetKind::Local | TargetKind::Hf => FormKind::Ssh,
             TargetKind::Slurm => FormKind::Slurm,
         },
         name: editing.unwrap_or_default().to_string(),
@@ -210,6 +211,10 @@ pub fn target_of(form: &TargetForm, existing: Option<&Target>) -> Result<Target,
         time: slurm_only(&form.time),
         mem: slurm_only(&form.mem),
         cpus,
+        flavor: kept.flavor,
+        image: kept.image,
+        max_hours: kept.max_hours,
+        approved: false,
     };
     // The checks reading the file applies, so a saved target can always be read back.
     let name = filled(&form.name).unwrap_or_else(|| "new".to_string());

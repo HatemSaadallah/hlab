@@ -48,6 +48,10 @@ fn reach(name: &str, target: &Target) -> rlab_core::Result<TargetRead> {
         TargetKind::Slurm => {
             slurm::snapshot(target, name).map(|snapshot| TargetRead::Cluster(Box::new(snapshot)))
         }
+        // Hugging Face is read on its own page, from its web API.
+        TargetKind::Hf => Ok(TargetRead::Server {
+            hostname: "Hugging Face Jobs".to_string(),
+        }),
         TargetKind::Ssh | TargetKind::Local => {
             let hostname = compute::ssh(target.host(name)?, "hostname")?;
             let hostname = hostname.trim().to_string();

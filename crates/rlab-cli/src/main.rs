@@ -56,8 +56,19 @@ enum Command {
         card: String,
         #[arg(long)]
         smoke: bool,
+        /// `local`, a target from targets.toml, or `hf` for Hugging Face Jobs.
         #[arg(long, default_value = "local")]
         target: String,
+        /// Hugging Face hardware, e.g. `a10g-small` (`hf jobs hardware` lists them);
+        /// the researcher's default if left out.
+        #[arg(long)]
+        flavor: Option<String>,
+        /// The most hours a Hugging Face run may take (it is stopped then).
+        #[arg(long)]
+        max_hours: Option<f64>,
+        /// The researcher approved this Hugging Face run's cost (ask them first).
+        #[arg(long)]
+        approved: bool,
         #[arg(long, env = "RLAB_PROJECT", default_value = ".")]
         project: PathBuf,
     },
@@ -309,8 +320,18 @@ fn main() -> ExitCode {
             card,
             smoke,
             target,
+            flavor,
+            max_hours,
+            approved,
             project,
-        } => actions::report(research::run(&project, &card, &target, smoke)),
+        } => {
+            let hf = research::HfChoice {
+                flavor,
+                max_hours,
+                approved,
+            };
+            actions::report(research::run(&project, &card, &target, smoke, hf))
+        }
         Command::Runs { card, project } => actions::report(research::runs(&project, &card)),
         Command::Logs {
             card,
