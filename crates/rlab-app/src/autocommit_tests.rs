@@ -97,7 +97,7 @@ fn unfinished_substeps_and_projects_without_auto_commit_are_left_alone() {
 fn a_substep_taken_out_of_the_workflow_is_committed_on_its_own_as_dropped() {
     let (dir, id) = project("abandoned", true);
     let root = dir.path();
-    assert_eq!(catch_up(root).unwrap(), [id.clone()]);
+    assert_eq!(catch_up(root).unwrap(), std::slice::from_ref(&id));
     let message = git(root, &["log", "-1", "--format=%B"]);
     assert_eq!(
         message.trim(),
