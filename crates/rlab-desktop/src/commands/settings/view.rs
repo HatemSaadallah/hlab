@@ -12,6 +12,7 @@ use super::checker::{CheckerView, checker_view};
 use super::files::{SettingsFile, settings_file};
 use super::mcp::{McpView, mcp_view};
 use super::Places;
+use crate::commands::status::facts::workspace_claude_usage;
 use crate::engine::Engine;
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -189,10 +190,7 @@ impl From<Usage> for ClaudeUsage {
 #[specta::specta]
 pub async fn settings_usage(engine: State<'_, Engine>) -> Result<Option<ClaudeUsage>, String> {
     engine
-        .read(|workspace| {
-            let usage = workspace.agents.live.values().find_map(|live| live.usage);
-            usage.map(ClaudeUsage::from)
-        })
+        .read(|workspace| workspace_claude_usage(workspace).map(ClaudeUsage::from))
         .await
 }
 
