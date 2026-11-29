@@ -28,10 +28,11 @@
   }
 </script>
 
+<!-- Bound through a getter, so the group always shows `value`: a pick that is cancelled or
+     refused leaves the current choice checked. -->
 <ToggleGroup.Root
   type="single"
-  value={encode(value)}
-  onValueChange={pick}
+  bind:value={() => encode(value), pick}
   aria-label={label}
   {disabled}
   class={layout === "row"

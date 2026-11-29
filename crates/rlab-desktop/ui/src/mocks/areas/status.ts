@@ -74,6 +74,9 @@ function modelLabel(backend: BackendChoice, agent: string | null): string {
 
 function badge(agent: string | null): AgentBadge {
   const backend = backendOf(agent);
+  const running = agent === "lead";
+  // As in Rust: with the settings unreadable, a stopped agent's backend and model are unknown.
+  if (scenario === "broken" && !running) return { backend, backendLabel: "Unknown", model: "settings unreadable", origin: "configured" };
   return { backend, backendLabel: labels[backend], model: modelLabel(backend, agent), origin: agent === "lead" ? "running" : "configured" };
 }
 
@@ -150,10 +153,15 @@ function workMenu(): WorkMenu {
     efforts: backend === "agy" ? [] : (["default", "low", "medium", "high", "xhigh", "max"] as EffortChoice[]).map((id) => ({ id, label: id === "xhigh" ? "Extra high" : id.charAt(0).toUpperCase() + id.slice(1) })),
     effort: settings.effort,
     permissions: [
-      { id: "accept-edits", label: "Accept edits", hint: "Edits files freely, asks before other actions" },
-      { id: "ask", label: "Ask before edits", hint: "Asks you before every edit" },
-      { id: "plan", label: "Plan only", hint: "Reads and plans, changes nothing" },
-      { id: "skip-prompts", label: "Skip all prompts", hint: "Never asks; use with care" },
+      { id: "accept-edits", label: "Accept edits", hint: "Edits files freely, asks before other actions", confirm: null },
+      { id: "ask", label: "Ask before edits", hint: "Asks you before every edit", confirm: null },
+      { id: "plan", label: "Plan only", hint: "Reads and plans, changes nothing", confirm: null },
+      {
+        id: "skip-prompts",
+        label: "Skip all prompts",
+        hint: "Never asks; use with care",
+        confirm: "Every agent started from now on will run commands, edit and delete files without asking you.",
+      },
     ],
     permission: settings.permission,
   };

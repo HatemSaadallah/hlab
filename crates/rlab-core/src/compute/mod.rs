@@ -25,6 +25,8 @@ pub fn ssh(host: &str, script: &str) -> Result<String> {
             "ServerAliveInterval=10",
             "-o",
             "ServerAliveCountMax=2",
+            // Whatever `host` holds, ssh reads it as the destination, never as an option.
+            "--",
             host,
             "bash",
             "-s",

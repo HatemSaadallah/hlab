@@ -17,12 +17,23 @@
   const preview = $derived(checked.result?.preview ?? view.mcp.preview);
   const placeholder = '{\n  "filesystem": {\n    "command": "npx",\n    "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]\n  }\n}';
 
+  const blocked = $derived(Boolean(problem) || Boolean(view.mcp.locked));
+
   function save() {
-    if (!problem) void session.save("mcp");
+    if (!blocked) void session.save("mcp");
   }
 </script>
 
 <div class="space-y-4">
+  {#if view.mcp.locked}
+    <div class="flex items-start gap-3 rounded-panel border border-danger/30 bg-danger/10 px-4 py-3 text-[12.5px]" role="alert">
+      <CircleAlert size={16} class="mt-0.5 shrink-0 text-danger" />
+      <div class="min-w-0 flex-1 space-y-1">
+        <p class="font-medium text-danger">Saving is off, so your MCP servers and other personal settings are not replaced.</p>
+        <p class="selectable text-muted">{view.mcp.locked}</p>
+      </div>
+    </div>
+  {/if}
   <Section
     title="Your MCP servers"
     icon={Plug}
@@ -41,7 +52,7 @@
         dirty={session.dirty("mcp")}
         stale={session.stale("mcp")}
         busy={session.busy === "mcp"}
-        blocked={Boolean(problem)}
+        {blocked}
         notice={session.notices.mcp}
         onsave={save}
         ondiscard={() => session.discard("mcp")}

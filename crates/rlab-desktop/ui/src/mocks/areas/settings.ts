@@ -1,11 +1,12 @@
 // Fake settings, accounts and appearance commands. A test can pick a scenario before the
-// page loads: `window.__settingsScenario = { noProject: true, locked: true, noUsage: true }`.
+// page loads: `window.__settingsScenario = { noProject: true, locked: true, noUsage: true,
+// brokenPersonal: true }`.
 import type { AccountRow, AgentForm, CheckerForm, RunsOn, SettingsView, TomlProblem } from "$lib/ipc/bindings";
 import { changed } from "../changed";
 import type { Handler } from "../install";
 import { appearanceHandlers } from "./settings/appearance";
 
-type Scenario = { noProject?: boolean; locked?: boolean; noUsage?: boolean };
+type Scenario = { noProject?: boolean; locked?: boolean; noUsage?: boolean; brokenPersonal?: boolean };
 const scenario = (): Scenario => (globalThis as { __settingsScenario?: Scenario }).__settingsScenario ?? {};
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -59,12 +60,16 @@ const choice = <T>(value: T, label: string, hint = "") => ({ value, label, hint 
 function view(): SettingsView {
   const noProject = scenario().noProject;
   const locked = scenario().locked ? "Cannot read the agent settings: .rlab/rlab.toml: TOML parse error at line 5, column 9" : null;
+  const personalProblem = scenario().brokenPersonal
+    ? "Cannot read your personal settings in /home/researcher/.config/rlab/agent.json: EOF while parsing an object at line 3 column 0. Fix or remove the file; rlab does not save over it."
+    : null;
   return {
     project: noProject ? null : { root, name: state.name, folderName: "neuroscience-project", config: { path: `${root}/.rlab/rlab.toml`, text: state.config, exists: true } },
     agent: {
       form: { ...state.agent },
       locked,
       prefsPath: "/home/researcher/.config/rlab/agent.json",
+      personalProblem,
       choices: {
         backends: [choice<RunsOn>("claude", "Claude Code", "Uses your Claude subscription or an Anthropic API key."), choice<RunsOn>("codex", "Codex", "Uses your ChatGPT sign-in."), choice<RunsOn>("agy", "AGY", "Uses Antigravity CLI. It has no effort setting.")],
         claudeModels: ["default", "fable", "opus", "sonnet", "haiku"].map((id) => choice(id, id === "default" ? "Default" : id[0]!.toUpperCase() + id.slice(1))),
@@ -74,18 +79,18 @@ function view(): SettingsView {
       },
     },
     checker: noProject ? null : {
-      checks: state.checksOn ? "on" : "off",
+      checks: locked ? "unreadable" : state.checksOn ? "on" : "off",
       name: "codex",
       form: { ...state.checker },
       programs: [choice("codex" as const, "Codex CLI", "A second opinion from a different model family."), choice("claude" as const, "Claude Code", "Claude Code reviews the work in a fresh session."), choice("agy" as const, "AGY CLI", "Antigravity CLI reviews the work."), choice("command" as const, "Custom command", "Your own script, set up in .rlab/rlab.toml.")],
       problem: null,
     },
-    mcp: { text: state.mcp, preview: preview(JSON.parse(state.mcp) as Record<string, unknown>), card: "r0010-smoke-run-and-vram-time" },
+    mcp: { text: state.mcp, preview: preview(JSON.parse(state.mcp) as Record<string, unknown>), card: "r0010-smoke-run-and-vram-time", locked: personalProblem },
     targets: {
       project: noProject ? null : { path: `${root}/research/targets.toml`, text: state.projectTargets, exists: true },
       personal: { path: "/home/researcher/.config/rlab/targets.toml", text: state.personalTargets, exists: state.personalTargets !== "" },
     },
-    problems: locked ? [locked] : [],
+    problems: [locked, personalProblem].filter((problem) => problem !== null),
   };
 }
 
@@ -177,7 +182,7 @@ export const handlers: Record<string, Handler> = {
     state.mcp = text as string;
     return saved("Saved your MCP servers. New Claude Code sessions will include them.");
   },
-  settings_check_toml: ({ text }) => tomlProblem(text as string),
+  settings_check_project_config: ({ text }) => tomlProblem(text as string),
   settings_check_targets: ({ text }) => tomlProblem(text as string),
   settings_check_project_name: ({ name }) => ((name as string).trim() ? null : "Project name cannot be empty."),
   settings_save_project_name: ({ name }) => {

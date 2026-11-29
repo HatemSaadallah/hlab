@@ -39,7 +39,7 @@ pub fn start(app: &AppHandle, jobs: Vec<ReadJob>) {
         tauri::async_runtime::spawn(async move {
             let kept = job.clone();
             let outcome = tauri::async_runtime::spawn_blocking(move || job.run()).await;
-            {
+            let due = {
                 let store = store(&app);
                 let mut reads = store.lock();
                 match outcome {
@@ -47,9 +47,11 @@ pub fn start(app: &AppHandle, jobs: Vec<ReadJob>) {
                     Err(err) => {
                         eprintln!("rlab: a Compute read stopped: {err}");
                         reads.abandon(&kept);
+                        Vec::new()
                     }
                 }
-            }
+            };
+            start(&app, due);
             notify(&app).await;
         });
     }

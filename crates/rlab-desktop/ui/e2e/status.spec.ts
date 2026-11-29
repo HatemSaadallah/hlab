@@ -172,6 +172,30 @@ test("unreadable settings are flagged and no popover can overwrite them", async 
   await shootBottom(page, "status-broken.png", 820);
 });
 
+test("unreadable settings show no made-up backend or model for a stopped agent", async ({ page }) => {
+  await page.goto("/?status=broken");
+  await expect(chip(page, "Work")).toContainText("Unknown · settings unreadable");
+  await expect(chip(page, "Work")).not.toContainText("default model");
+});
+
+test("skipping all prompts from the footer asks first, and Cancel keeps the mode", async ({ page }) => {
+  await page.goto("/");
+  await chip(page, "Work").click();
+  const popover = page.getByRole("dialog");
+  const permissions = popover.getByRole("group", { name: "Permissions" });
+  await permissions.getByRole("radio", { name: /Skip all prompts/ }).click();
+  const ask = popover.getByRole("alertdialog", { name: "Skip all prompts?" });
+  await expect(ask).toContainText("without asking you");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(permissions.getByRole("radio", { name: /Accept edits/ })).toHaveAttribute("aria-checked", "true");
+
+  await permissions.getByRole("radio", { name: /Skip all prompts/ }).click();
+  await popover.getByRole("alertdialog").getByRole("button", { name: "Skip all prompts" }).click();
+  await expect(permissions.getByRole("radio", { name: /Skip all prompts/ })).toHaveAttribute("aria-checked", "true");
+  await expect(chip(page, "Work")).toContainText("skips all prompts");
+});
+
 test("without a project the footer says so instead of offering settings", async ({ page }) => {
   await page.goto("/?status=no-project");
   await expect(footer(page)).toContainText("No project open");

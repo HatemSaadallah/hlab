@@ -28,7 +28,7 @@
       {#snippet aside()}
         <Toggle
           label="Independent checks"
-          checked={checker.checks !== "off"}
+          checked={checker.checks === "on"}
           disabled={checker.checks === "unreadable" || session.busy === "checks"}
           onchange={(on) => session.setChecks(on)}
         />

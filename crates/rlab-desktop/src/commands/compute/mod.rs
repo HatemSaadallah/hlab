@@ -10,6 +10,8 @@ mod files;
 mod form;
 mod hubs;
 mod jobs;
+mod plan;
+mod read;
 mod store;
 mod view;
 mod vpn;
@@ -19,9 +21,10 @@ mod words;
 mod fixtures;
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use rlab_core::runs::targets::Target;
-use rlab_core::runs::vpn as core_vpn;
+use rlab_core::runs::vpn::{self as core_vpn, Vpn};
 use tauri::{AppHandle, State};
 
 use self::background::{blocking, notify, start, store};
@@ -89,9 +92,17 @@ pub async fn compute_overview(
     engine: State<'_, Engine>,
 ) -> Result<ComputeOverview, String> {
     let here = here(&engine).await?;
+    // Whatever shows (the first item after a remove, a target whose settings changed, a
+    // newly opened project) gets read, so nothing waits on a read that never started.
+    let due = {
+        let store = store(&app);
+        let mut reads = store.lock();
+        reads.use_root(&here.root);
+        store::due(&reads, &here.catalog, &here.root)
+    };
+    start(&app, due);
     let store = store(&app);
-    let mut reads = store.lock();
-    reads.use_root(&here.root);
+    let reads = store.lock();
     let context = Context {
         catalog: &here.catalog,
         reads: &reads,
@@ -114,11 +125,11 @@ pub async fn compute_select(
         let store = store(&app);
         let mut reads = store.lock();
         reads.use_root(&here.root);
+        reads.opened = true;
         if let Some(item) = key.as_deref().and_then(Item::parse) {
             reads.selected = Some(item);
         }
-        let shown = view::selected(&here.catalog, &reads);
-        store::missing(&reads, &here.catalog, &shown, &here.root)
+        store::due(&reads, &here.catalog, &here.root)
     };
     start(&app, jobs);
     Ok(())
@@ -155,6 +166,10 @@ pub async fn compute_check_vpn(
     Ok(())
 }
 
+/// How long Connect VPN waits for the client before handing the screen back. A client
+/// waiting for a sign-in in the browser keeps going, and its result still lands.
+const CONNECT_WAIT: Duration = Duration::from_secs(120);
+
 /// Connect a target's VPN with its client, then read the target.
 #[tauri::command]
 #[specta::specta]
@@ -170,24 +185,39 @@ pub async fn compute_connect_vpn(
         .ok_or_else(|| format!("{name} has no VPN set."))?;
     store(&app).lock().set_vpn(&name, &vpn, VpnLoad::Connecting);
     notify(&app).await;
-    let client = vpn.clone();
-    let (connected, state) = blocking(move || Ok((client.connect(), client.state()))).await?;
-    store(&app).lock().finish(Outcome::Vpn {
-        name: name.clone(),
-        vpn,
-        state,
-    });
+    let client = vpn.client.label();
+    let connecting = connect_vpn(app.clone(), name.clone(), vpn);
+    let connecting = tauri::async_runtime::spawn(connecting);
+    let Ok(joined) = tokio::time::timeout(CONNECT_WAIT, connecting).await else {
+        store(&app).lock().stop_waiting_for_vpn(&name);
+        notify(&app).await;
+        return Err(format!(
+            "{client} has not finished connecting. If it asked you to sign in, finish there, then press Check again."
+        ));
+    };
+    let connected = joined.map_err(|err| format!("The task stopped unexpectedly: {err}"))??;
     match connected {
         Ok(_) => {
             let target = Item::Target(name.clone());
             start(&app, store::refresh(&here.catalog, &target, &here.root));
             Ok(format!("VPN connected. Reading {name} now."))
         }
-        Err(err) => {
-            notify(&app).await;
-            Err(say(&err))
-        }
+        Err(err) => Err(say(&err)),
     }
+}
+
+/// Run the VPN client and record what state it left the VPN in.
+async fn connect_vpn(
+    app: AppHandle,
+    name: String,
+    vpn: Vpn,
+) -> Result<rlab_core::Result<String>, String> {
+    let client = vpn.clone();
+    let (connected, state) = blocking(move || Ok((client.connect(), client.state()))).await?;
+    let waiting = store(&app).lock().finish(Outcome::Vpn { name, vpn, state });
+    start(&app, waiting);
+    notify(&app).await;
+    Ok(connected)
 }
 
 /// The add or edit form, filled in.
@@ -216,8 +246,7 @@ pub async fn compute_save_target(
         let store = store(&app);
         let mut reads = store.lock();
         reads.selected = Item::parse(&saved.key);
-        let shown = view::selected(&catalog, &reads);
-        store::missing(&reads, &catalog, &shown, &here.root)
+        store::due(&reads, &catalog, &here.root)
     };
     start(&app, jobs);
     notify(&app).await;

@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 
-use super::Places;
+use super::{Places, prefs};
 use crate::engine::Engine;
 
 /// The card name the preview uses when no card is selected.
@@ -24,6 +24,8 @@ pub struct McpView {
     pub preview: String,
     /// The card the preview is for, if one is selected.
     pub card: Option<String>,
+    /// Why saving is refused: the personal settings file could not be read.
+    pub locked: Option<String>,
 }
 
 /// The result of checking what the researcher typed.
@@ -39,14 +41,6 @@ pub fn pretty(value: &impl Serialize) -> String {
     serde_json::to_string_pretty(value).expect("JSON values serialize")
 }
 
-fn saved_servers(places: &Places) -> BTreeMap<String, Value> {
-    places
-        .prefs
-        .as_deref()
-        .map(settings::load_prefs_from)
-        .unwrap_or_default()
-        .mcp_servers
-}
 
 /// The configuration rlab builds for a session, from the same code the sessions use.
 fn preview(places: &Places, servers: &BTreeMap<String, Value>) -> String {
@@ -56,12 +50,19 @@ fn preview(places: &Places, servers: &BTreeMap<String, Value>) -> String {
     pretty(&mcp::session_servers(servers, &rlab, &project, card))
 }
 
-pub fn mcp_view(places: &Places) -> McpView {
-    let servers = saved_servers(places);
+pub fn mcp_view(places: &Places, problems: &mut Vec<String>) -> McpView {
+    let (servers, locked) = match prefs::read(places) {
+        Ok(personal) => (personal.mcp_servers, None),
+        Err(error) => {
+            problems.push(error.clone());
+            (BTreeMap::new(), Some(error))
+        }
+    };
     McpView {
         text: pretty(&servers),
         preview: preview(places, &servers),
         card: places.selected_card.clone(),
+        locked,
     }
 }
 
@@ -85,7 +86,7 @@ pub fn save(places: &Places, text: &str) -> Result<String, String> {
         .prefs
         .as_deref()
         .ok_or("HOME is not set, so there is no personal settings folder.")?;
-    let mut personal = settings::load_prefs_from(path);
+    let mut personal = prefs::read_from(path)?;
     personal.mcp_servers = servers;
     settings::save_prefs_to(path, &personal).map_err(|err| err.to_string())?;
     Ok("Saved your MCP servers. New Claude Code sessions will include them.".into())
@@ -115,7 +116,7 @@ mod tests {
         let fixture = Fixture::new("");
         let message = save(&fixture.places, r#"{"files": {"command": "node", "args": ["s.js"]}}"#);
         assert!(message.unwrap().starts_with("Saved"));
-        let view = mcp_view(&fixture.places);
+        let view = mcp_view(&fixture.places, &mut Vec::new());
         assert!(view.text.contains("\"files\""));
         let preview: Value = serde_json::from_str(&view.preview).unwrap();
         assert_eq!(preview["mcpServers"]["files"]["command"], "node");
@@ -138,6 +139,21 @@ mod tests {
     }
 
     #[test]
+    fn a_damaged_personal_file_is_reported_and_never_saved_over() {
+        let fixture = Fixture::new("");
+        let path = fixture.places.prefs.clone().unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{\"api_key_command\": \"pass show key\",").unwrap();
+        let mut problems = Vec::new();
+        let view = mcp_view(&fixture.places, &mut problems);
+        assert!(view.locked.is_some());
+        assert_eq!(problems.len(), 1);
+        assert!(save(&fixture.places, "{}").is_err());
+        let kept = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(kept, "{\"api_key_command\": \"pass show key\",");
+    }
+
+    #[test]
     fn invalid_text_is_a_problem_and_saves_nothing() {
         let fixture = Fixture::new("");
         let checked = check(&fixture.places, r#"{"rlab": {"command": "x"}}"#);
@@ -151,7 +167,8 @@ mod tests {
     fn without_a_selected_card_the_preview_says_which_card() {
         let mut fixture = Fixture::new("");
         fixture.places.selected_card = None;
-        let preview: Value = serde_json::from_str(&mcp_view(&fixture.places).preview).unwrap();
+        let view = mcp_view(&fixture.places, &mut Vec::new());
+        let preview: Value = serde_json::from_str(&view.preview).unwrap();
         assert_eq!(preview["mcpServers"]["rlab"]["env"]["RLAB_CARD"], ANY_CARD);
     }
 }

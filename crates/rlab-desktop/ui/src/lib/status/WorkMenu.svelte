@@ -1,9 +1,10 @@
 <script lang="ts">
   // What does the work: the selected substep's backend, the project default, and the
   // model, effort and permissions every substep shares.
-  import { ArrowRightLeft } from "@lucide/svelte";
-  import { commands, type WorkMenu } from "$lib/ipc/bindings";
+  import { ArrowRightLeft, TriangleAlert } from "@lucide/svelte";
+  import { commands, type PermissionChoice, type PermissionOption, type WorkMenu } from "$lib/ipc/bindings";
   import { Live } from "$lib/ipc/live.svelte";
+  import Button from "$lib/ui/Button.svelte";
   import ChoiceGroup from "./ChoiceGroup.svelte";
   import { Edit } from "./edit.svelte";
   import MenuFooter from "./MenuFooter.svelte";
@@ -19,6 +20,20 @@
     onchanged();
   });
   const off = $derived(edit.busy || Boolean(menu.data?.blocked));
+  // A mode that must be confirmed (skipping every prompt) waits here until it is.
+  let asking = $state<PermissionOption | null>(null);
+
+  function pickPermission(options: PermissionOption[], mode: PermissionChoice) {
+    const option = options.find((candidate) => candidate.id === mode);
+    if (option?.confirm) asking = option;
+    else void edit.run(() => commands.setPermissionMode(mode));
+  }
+
+  function confirmPermission() {
+    const mode = asking!.id;
+    asking = null;
+    void edit.run(() => commands.setPermissionMode(mode));
+  }
 </script>
 
 <MenuState live={menu} blocked={menu.data?.blocked}>
@@ -79,9 +94,19 @@
           value={data.permission}
           label="Permissions"
           layout="list"
-          disabled={off}
-          onpick={(mode) => edit.run(() => commands.setPermissionMode(mode))}
+          disabled={off || asking !== null}
+          onpick={(mode) => pickPermission(data.permissions, mode)}
         />
+        {#if asking}
+          <div role="alertdialog" aria-label="{asking.label}?" class="rounded-lg border border-warning/35 bg-warning/8 p-3">
+            <p class="flex items-center gap-1.5 text-[12.5px] font-medium"><TriangleAlert size={13} class="shrink-0 text-warning" />{asking.label}?</p>
+            <p class="mt-1 text-[12px] leading-relaxed text-muted">{asking.confirm}</p>
+            <div class="mt-2.5 flex justify-end gap-1.5">
+              <Button size="sm" variant="ghost" onclick={() => (asking = null)}>Cancel</Button>
+              <Button size="sm" variant="primary" onclick={confirmPermission}>{asking.label}</Button>
+            </div>
+          </div>
+        {/if}
       </Section>
     </div>
   {/snippet}

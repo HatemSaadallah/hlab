@@ -150,7 +150,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             settings::checker::settings_save_checker,
             settings::mcp::settings_check_mcp,
             settings::mcp::settings_save_mcp,
-            settings::files::settings_check_toml,
+            settings::files::settings_check_project_config,
             settings::files::settings_check_project_name,
             settings::files::settings_save_project_name,
             settings::files::settings_save_project_config,

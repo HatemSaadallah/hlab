@@ -31,6 +31,9 @@ pub struct AgentBadge {
     pub origin: ModelOrigin,
 }
 
+/// What a badge says in place of a model the settings would name.
+const UNREADABLE: &str = "settings unreadable";
+
 /// The backend and model of `agent` (a card id), or of the project when `None`.
 pub fn agent_badge(
     facts: &WorkspaceFacts,
@@ -40,6 +43,15 @@ pub fn agent_badge(
     if let Some(live) = agent.and_then(|id| facts.running(id)) {
         let (model, origin) = live_model(live, snapshot);
         return badge(live.backend, model, origin);
+    }
+    if snapshot.agents.is_none() {
+        // The settings say which backend and model; with them unreadable, rlab does not know.
+        let backend = backend_to_start(facts, snapshot, agent);
+        return AgentBadge {
+            backend_label: "Unknown".to_string(),
+            model: UNREADABLE.to_string(),
+            ..badge(backend, String::new(), ModelOrigin::Configured)
+        };
     }
     let backend = backend_to_start(facts, snapshot, agent);
     let model = configured_model(snapshot, backend, agent.unwrap_or_default());
@@ -105,7 +117,7 @@ pub fn configured_model(
     agent_id: &str,
 ) -> String {
     let Some(agents) = &snapshot.agents else {
-        return "default model".to_string();
+        return UNREADABLE.to_string();
     };
     let named = |model: Option<String>| model.filter(|model| !model.trim().is_empty());
     match backend {
@@ -185,6 +197,20 @@ mod tests {
             running_model: Some("gpt-6.1-sol".into()),
             pending_switch: None,
         }
+    }
+
+    #[test]
+    fn with_unreadable_settings_a_stopped_agent_shows_no_made_up_model() {
+        let unreadable = SettingsSnapshot::default();
+        let badge = agent_badge(&WorkspaceFacts::default(), &unreadable, Some(LEAD_ID));
+        assert_eq!(badge.backend_label, "Unknown");
+        assert_eq!(badge.model, "settings unreadable");
+        let facts = WorkspaceFacts {
+            agents: vec![live("r1", AgentBackend::Codex)],
+            ..WorkspaceFacts::default()
+        };
+        let running = agent_badge(&facts, &unreadable, Some("r1"));
+        assert_eq!(running.model, "gpt-6.1-sol");
     }
 
     #[test]

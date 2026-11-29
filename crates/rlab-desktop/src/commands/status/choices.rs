@@ -194,6 +194,8 @@ pub struct PermissionOption {
     pub label: String,
     /// What the mode lets an agent do, in a few words.
     pub hint: String,
+    /// Asked before the footer saves this mode, which a misclick must not turn on.
+    pub confirm: Option<String>,
 }
 
 pub fn backend_options() -> Vec<BackendOption> {
@@ -241,8 +243,18 @@ pub fn permission_options() -> Vec<PermissionOption> {
             id: mode.into(),
             label: mode.label().to_string(),
             hint: permission_hint(mode).to_string(),
+            confirm: permission_confirm(mode).map(str::to_string),
         })
         .collect()
+}
+
+fn permission_confirm(mode: PermissionMode) -> Option<&'static str> {
+    match mode {
+        PermissionMode::BypassPermissions => Some(
+            "Every agent started from now on will run commands, edit and delete files without asking you.",
+        ),
+        PermissionMode::AcceptEdits | PermissionMode::Ask | PermissionMode::Plan => None,
+    }
 }
 
 fn permission_hint(mode: PermissionMode) -> &'static str {
@@ -277,6 +289,19 @@ mod tests {
         for mode in PermissionMode::ALL {
             assert_eq!(PermissionMode::from(PermissionChoice::from(mode)), mode);
         }
+    }
+
+    #[test]
+    fn only_skipping_all_prompts_asks_first() {
+        let asking: Vec<PermissionChoice> = permission_options()
+            .into_iter()
+            .filter(|option| option.confirm.is_some())
+            .map(|option| option.id)
+            .collect();
+        assert_eq!(
+            asking,
+            [PermissionChoice::from(PermissionMode::BypassPermissions)]
+        );
     }
 
     #[test]

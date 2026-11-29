@@ -11,7 +11,8 @@ use super::agent::{AgentChoices, AgentForm, agent_choices};
 use super::checker::{CheckerView, checker_view};
 use super::files::{SettingsFile, settings_file};
 use super::mcp::{McpView, mcp_view};
-use super::Places;
+use super::{Places, prefs};
+use crate::commands::status::facts::workspace_claude_usage;
 use crate::engine::Engine;
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -33,6 +34,8 @@ pub struct AgentView {
     pub locked: Option<String>,
     pub choices: AgentChoices,
     pub prefs_path: Option<String>,
+    /// Why saving is refused: the personal settings file could not be read.
+    pub personal_problem: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -78,11 +81,13 @@ fn project_view(root: &std::path::Path, problems: &mut Vec<String>) -> Option<Pr
 }
 
 fn agent_view(places: &Places, problems: &mut Vec<String>) -> AgentView {
-    let personal = places
-        .prefs
-        .as_deref()
-        .map(settings::load_prefs_from)
-        .unwrap_or_default();
+    let (personal, personal_problem) = match prefs::read(places) {
+        Ok(personal) => (personal, None),
+        Err(error) => {
+            problems.push(error.clone());
+            (settings::AgentPrefs::default(), Some(error))
+        }
+    };
     let (shared, locked) = match places.project.as_deref().map(settings::load) {
         Some(Err(error)) => {
             let error = format!("Cannot read the agent settings: {error}");
@@ -97,6 +102,7 @@ fn agent_view(places: &Places, problems: &mut Vec<String>) -> AgentView {
         locked,
         choices: agent_choices(),
         prefs_path: places.prefs.as_ref().map(|path| path.display().to_string()),
+        personal_problem,
     }
 }
 
@@ -123,13 +129,14 @@ pub fn settings_view(places: &Places) -> SettingsView {
         .as_deref()
         .and_then(|root| project_view(root, &mut problems));
     let agent = agent_view(places, &mut problems);
+    let mcp = mcp_view(places, &mut Vec::new());
     let checker = places.project.as_deref().map(checker_view);
     let targets = targets_view(places, &mut problems);
     SettingsView {
         project,
         agent,
         checker,
-        mcp: mcp_view(places),
+        mcp,
         targets,
         problems,
     }
@@ -189,10 +196,7 @@ impl From<Usage> for ClaudeUsage {
 #[specta::specta]
 pub async fn settings_usage(engine: State<'_, Engine>) -> Result<Option<ClaudeUsage>, String> {
     engine
-        .read(|workspace| {
-            let usage = workspace.agents.live.values().find_map(|live| live.usage);
-            usage.map(ClaudeUsage::from)
-        })
+        .read(|workspace| workspace_claude_usage(workspace).map(ClaudeUsage::from))
         .await
 }
 

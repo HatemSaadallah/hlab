@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rlab_core::compute::hubs::{HuggingFace, Kaggle};
-use rlab_core::compute::{self, local, slurm};
+use rlab_core::compute::{local, slurm};
 use rlab_core::runs::targets::Target;
 use rlab_core::runs::vpn::{Vpn, VpnState};
-use rlab_core::types::TargetKind;
 
-use super::catalog::{Catalog, Item};
+use super::catalog::Item;
 use super::words::{now, say};
+
+pub use super::plan::{due, refresh};
 
 /// One background read.
 #[derive(Debug, Clone)]
@@ -38,13 +39,21 @@ pub enum Load<T> {
 }
 
 impl<T> Load<T> {
-    fn from(result: rlab_core::Result<T>) -> Load<T> {
+    pub(super) fn from(result: rlab_core::Result<T>) -> Load<T> {
         match result {
             Ok(value) => Load::Ready { value, at: now() },
             Err(err) => Load::Failed {
                 error: say(&err),
                 at: now(),
             },
+        }
+    }
+
+    /// A read whose task ended without an outcome.
+    fn stopped() -> Load<T> {
+        Load::Failed {
+            error: "The read stopped unexpectedly. Try again.".to_string(),
+            at: now(),
         }
     }
 
@@ -93,6 +102,10 @@ pub struct VpnEntry {
 #[derive(Debug, Default)]
 pub struct Reads {
     root: Option<PathBuf>,
+    /// The tab has asked for its selection, so what it shows is read without a click. Until
+    /// then the overview fetched as the tab appears must not read the first target ahead of
+    /// the one the tab remembers.
+    pub opened: bool,
     pub selected: Option<Item>,
     targets: BTreeMap<String, TargetEntry>,
     vpns: BTreeMap<String, VpnEntry>,
@@ -107,6 +120,7 @@ impl Reads {
         if self.root.as_deref() != Some(root) {
             *self = Reads {
                 root: Some(root.to_path_buf()),
+                opened: self.opened,
                 ..Reads::default()
             };
         }
@@ -133,6 +147,18 @@ impl Reads {
             load,
         };
         self.vpns.insert(name.to_string(), entry);
+    }
+
+    /// Stop showing `name`'s VPN as connecting while its client is still at it, so it is
+    /// checked again and Check again works.
+    pub fn stop_waiting_for_vpn(&mut self, name: &str) {
+        let connecting = self
+            .vpns
+            .get(name)
+            .is_some_and(|entry| matches!(entry.load, VpnLoad::Connecting));
+        if connecting {
+            self.vpns.remove(name);
+        }
     }
 
     /// Drop a target's reads, e.g. once it is removed or a job of it was cancelled.
@@ -187,23 +213,31 @@ impl Reads {
         true
     }
 
-    /// Forget a read whose task stopped without an outcome, so it can be started again.
+    /// A read whose task stopped without an outcome shows as failed, so it is not started
+    /// again on its own (it would likely stop again) and Try again is offered.
     pub fn abandon(&mut self, job: &ReadJob) {
         match job {
-            ReadJob::Target { name, .. } => {
-                self.targets.remove(name);
+            ReadJob::Target { name, target } => {
+                let entry = TargetEntry {
+                    read_with: target.as_ref().clone(),
+                    load: Load::stopped(),
+                };
+                self.targets.insert(name.clone(), entry);
                 self.vpns.remove(name);
             }
             ReadJob::Vpn { name, .. } => {
                 self.vpns.remove(name);
             }
-            ReadJob::Local { .. } => self.local = None,
-            ReadJob::Kaggle => self.kaggle = None,
-            ReadJob::HuggingFace => self.hugging_face = None,
+            ReadJob::Local { .. } => self.local = Some(Load::stopped()),
+            ReadJob::Kaggle => self.kaggle = Some(Load::stopped()),
+            ReadJob::HuggingFace => self.hugging_face = Some(Load::stopped()),
         }
     }
 
-    pub fn finish(&mut self, outcome: Outcome) {
+    /// Store `outcome`; returns the reads it makes due. A VPN found connected (say, after
+    /// the researcher connected it in its own app and pressed Check again) is due to read
+    /// every target that was waiting for it.
+    pub fn finish(&mut self, outcome: Outcome) -> Vec<ReadJob> {
         match outcome {
             Outcome::Target {
                 name,
@@ -222,13 +256,33 @@ impl Reads {
                 self.targets.insert(name, entry);
             }
             Outcome::Vpn { name, vpn, state } => {
+                let up = matches!(state, VpnState::Connected { .. });
                 let at = now();
                 self.set_vpn(&name, &vpn, VpnLoad::Known { state, at });
+                if up {
+                    return self.waiting_for(&vpn);
+                }
             }
             Outcome::Local(load) => self.local = Some(load),
             Outcome::Kaggle(load) => self.kaggle = Some(load),
             Outcome::HuggingFace(load) => self.hugging_face = Some(load),
         }
+        Vec::new()
+    }
+
+    /// The targets behind `vpn` that were not read because it was down.
+    fn waiting_for(&self, vpn: &Vpn) -> Vec<ReadJob> {
+        self.targets
+            .iter()
+            .filter(|(_, entry)| {
+                matches!(entry.load, Load::NeedsVpn { .. })
+                    && entry.read_with.vpn.as_ref() == Some(vpn)
+            })
+            .map(|(name, entry)| ReadJob::Target {
+                name: name.clone(),
+                target: Box::new(entry.read_with.clone()),
+            })
+            .collect()
     }
 }
 
@@ -267,120 +321,6 @@ pub enum Outcome {
     Local(Load<local::Snapshot>),
     Kaggle(Load<Kaggle>),
     HuggingFace(Load<Option<HuggingFace>>),
-}
-
-impl ReadJob {
-    /// Do the read. Blocks on processes and the network.
-    pub fn run(self) -> Outcome {
-        match self {
-            ReadJob::Target { name, target } => read_target(name, target),
-            ReadJob::Vpn { name, vpn } => {
-                let state = vpn.state();
-                Outcome::Vpn { name, vpn, state }
-            }
-            ReadJob::Local { root } => Outcome::Local(Load::from(local::snapshot(&root))),
-            ReadJob::Kaggle => Outcome::Kaggle(Load::from(compute::hubs::kaggle_account())),
-            ReadJob::HuggingFace => Outcome::HuggingFace(Load::from(compute::hubs::hugging_face())),
-        }
-    }
-}
-
-/// A closed VPN stops the read before ssh, so it reads as "connect the VPN".
-fn read_target(name: String, target: Box<Target>) -> Outcome {
-    let vpn = target.vpn.as_ref().map(Vpn::state);
-    let vpn_closed = vpn
-        .as_ref()
-        .is_some_and(|state| !matches!(state, VpnState::Connected { .. }));
-    let load = if vpn_closed {
-        Load::NeedsVpn { at: now() }
-    } else {
-        Load::from(reach(&name, &target))
-    };
-    Outcome::Target {
-        name,
-        target,
-        vpn,
-        load,
-    }
-}
-
-fn reach(name: &str, target: &Target) -> rlab_core::Result<TargetRead> {
-    match target.kind {
-        TargetKind::Slurm => {
-            slurm::snapshot(target, name).map(|snapshot| TargetRead::Cluster(Box::new(snapshot)))
-        }
-        TargetKind::Ssh | TargetKind::Local => {
-            let hostname = compute::ssh(target.host(name)?, "hostname")?;
-            let hostname = hostname.trim().to_string();
-            Ok(TargetRead::Server { hostname })
-        }
-    }
-}
-
-/// What to start reading when `selected` is shown: its own read and those of the accounts
-/// on the same cluster when they were never read, every VPN not checked yet, and this
-/// computer (cheap, and the list shows its free disk).
-pub fn missing(reads: &Reads, catalog: &Catalog, selected: &Item, root: &Path) -> Vec<ReadJob> {
-    let mut jobs = Vec::new();
-    if let Item::Target(name) = selected {
-        let names = std::iter::once(name.clone()).chain(catalog.same_cluster(name));
-        for name in names {
-            let Some(target) = catalog.get(&name) else {
-                continue;
-            };
-            if reads.target(&name, target).is_none() {
-                jobs.push(ReadJob::Target {
-                    name,
-                    target: Box::new(target.clone()),
-                });
-            }
-        }
-    }
-    for (name, target) in &catalog.targets {
-        let queued = jobs
-            .iter()
-            .any(|job| matches!(job, ReadJob::Target { name: other, .. } if other == name));
-        if let Some(vpn) = &target.vpn
-            && !queued
-            && reads.vpn(name, vpn).is_none()
-        {
-            jobs.push(ReadJob::Vpn {
-                name: name.clone(),
-                vpn: vpn.clone(),
-            });
-        }
-    }
-    let hub_missing = match selected {
-        Item::Kaggle => reads.kaggle.is_none().then_some(ReadJob::Kaggle),
-        Item::HuggingFace => reads.hugging_face.is_none().then_some(ReadJob::HuggingFace),
-        Item::Local | Item::Target(_) => None,
-    };
-    jobs.extend(hub_missing);
-    if reads.local.is_none() {
-        jobs.push(ReadJob::Local {
-            root: root.to_path_buf(),
-        });
-    }
-    jobs
-}
-
-/// What Refresh reads again for `item`.
-pub fn refresh(catalog: &Catalog, item: &Item, root: &Path) -> Vec<ReadJob> {
-    match item {
-        Item::Target(name) => catalog
-            .get(name)
-            .map(|target| ReadJob::Target {
-                name: name.clone(),
-                target: Box::new(target.clone()),
-            })
-            .into_iter()
-            .collect(),
-        Item::Local => vec![ReadJob::Local {
-            root: root.to_path_buf(),
-        }],
-        Item::Kaggle => vec![ReadJob::Kaggle],
-        Item::HuggingFace => vec![ReadJob::HuggingFace],
-    }
 }
 
 /// The Tauri-managed home of [`Reads`].

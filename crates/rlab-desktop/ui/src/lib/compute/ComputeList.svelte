@@ -85,7 +85,7 @@
     {#if data?.error}
       <div role="alert" class="mx-1 mt-2 rounded-lg border border-danger/30 bg-danger/8 p-2.5 text-[12px]">
         <p class="flex items-center gap-1.5 font-medium text-danger"><FileWarning size={13} /> A targets file could not be read</p>
-        <p class="selectable mt-1 leading-relaxed break-words text-muted">{data.error}</p>
+        <p class="selectable mt-1 leading-relaxed break-words whitespace-pre-line text-muted">{data.error}</p>
       </div>
     {/if}
     {@render heading("Clusters and servers")}

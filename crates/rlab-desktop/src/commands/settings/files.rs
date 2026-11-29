@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+use rlab_core::checker::config::ProjectChecks;
+use rlab_core::project::settings::{AgentSettings, GitSettings};
 use rlab_core::project::{layout, settings};
 use rlab_core::runs::targets;
 use serde::{Deserialize, Serialize};
@@ -81,6 +83,43 @@ pub fn check_targets(text: &str) -> Option<TomlProblem> {
     })
 }
 
+/// The project config must be TOML that every reader of it accepts: the agent and git
+/// settings, the checkers, and the project's name. A value such as `runs_on = "claud"`
+/// would otherwise save fine and then lock the Agent tab and the footer.
+pub fn check_project_config(text: &str) -> Option<TomlProblem> {
+    if let Some(problem) = check_toml(text) {
+        return Some(problem);
+    }
+    let message = project_config_error(text)?;
+    Some(TomlProblem {
+        message,
+        line: None,
+    })
+}
+
+fn project_config_error(text: &str) -> Option<String> {
+    let table: toml::Table = text.parse().ok()?;
+    if let Some(agents) = table.get("agents")
+        && let Err(err) = agents.clone().try_into::<AgentSettings>()
+    {
+        return Some(format!("[agents]: {}", err.message().trim()));
+    }
+    if let Some(git) = table.get("git")
+        && let Err(err) = git.clone().try_into::<GitSettings>()
+    {
+        return Some(format!("[git]: {}", err.message().trim()));
+    }
+    if let Err(err) = toml::from_str::<ProjectChecks>(text) {
+        return Some(format!("[check] or [checkers]: {}", err.message().trim()));
+    }
+    let name = table.get("project").map(|project| project.get("name"));
+    match name {
+        Some(None) if !table["project"].is_table() => Some("[project] must be a table".into()),
+        Some(Some(name)) if !name.is_str() => Some("[project] name must be text".into()),
+        _ => None,
+    }
+}
+
 /// Write `text` to `path` if it is valid TOML, creating the folder.
 pub fn save_toml(path: &Path, text: &str) -> Result<(), String> {
     if let Some(problem) = check_toml(text) {
@@ -110,6 +149,9 @@ pub fn save_project_name(root: &Path, name: &str) -> Result<String, String> {
 }
 
 pub fn save_project_config(root: &Path, text: &str) -> Result<String, String> {
+    if let Some(problem) = project_config_error(text) {
+        return Err(format!("Not saved: {problem}"));
+    }
     save_toml(&layout::config_path(root), text)?;
     Ok("Saved the project config. The other tabs now show what it says.".into())
 }
@@ -137,8 +179,8 @@ pub fn save_targets(places: &Places, scope: TargetsScope, text: &str) -> Result<
 
 #[tauri::command]
 #[specta::specta]
-pub async fn settings_check_toml(text: String) -> Result<Option<TomlProblem>, String> {
-    Ok(check_toml(&text))
+pub async fn settings_check_project_config(text: String) -> Result<Option<TomlProblem>, String> {
+    Ok(check_project_config(&text))
 }
 
 #[tauri::command]
@@ -207,6 +249,26 @@ mod tests {
         assert!(error.starts_with("Not saved: invalid TOML (line 2)"));
         assert_eq!(fixture.config(), "[agents]\n");
         assert_eq!(check_toml("[ok]\n"), None);
+    }
+
+    #[test]
+    fn a_config_the_other_tabs_cannot_read_is_not_written() {
+        let fixture = Fixture::new("[agents]\n");
+        let unknown = "[agents]\nruns_on = \"claud\"\n";
+        assert!(check_project_config(unknown).unwrap().message.starts_with("[agents]"));
+        let error = save_project_config(fixture.root(), unknown).unwrap_err();
+        assert!(error.starts_with("Not saved: [agents]"), "{error}");
+        let wrong_type = "[agents]\nmax_sessions = \"3\"\n";
+        assert!(save_project_config(fixture.root(), wrong_type).is_err());
+        assert!(save_project_config(fixture.root(), "[check]\nenabled = \"yes\"\n").is_err());
+        assert!(save_project_config(fixture.root(), "[git]\nauto_push = 1\n").is_err());
+        assert!(save_project_config(fixture.root(), "project = 3\n").is_err());
+        assert!(save_project_config(fixture.root(), "[project]\nname = 3\n").is_err());
+        assert_eq!(fixture.config(), "[agents]\n");
+        let fine = "[project]\nname = \"Grid\"\n[agents]\nruns_on = \"codex\"\nmax_sessions = 3\n";
+        assert_eq!(check_project_config(fine), None);
+        save_project_config(fixture.root(), fine).unwrap();
+        assert_eq!(settings::load(fixture.root()).unwrap().max_sessions, 3);
     }
 
     #[test]

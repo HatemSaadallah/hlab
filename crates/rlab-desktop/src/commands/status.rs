@@ -13,7 +13,8 @@ mod checker;
 mod choices;
 mod edits;
 mod eta;
-mod facts;
+/// Shared with the Settings dialog, which shows the same Claude usage limits.
+pub mod facts;
 mod footer;
 mod menus;
 mod models;

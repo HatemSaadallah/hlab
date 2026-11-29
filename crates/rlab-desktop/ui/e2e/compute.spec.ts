@@ -213,6 +213,36 @@ test("empty targets list, add form validation, test connection, edit, and remove
   await expect(list).toContainText("No clusters or servers yet");
 });
 
+test("after removing the shown target, the item shown instead is read", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("rlab.compute.selected", "target:old-box"));
+  await openCompute(page);
+  const list = page.getByRole("listbox", { name: "Compute" });
+  const detail = page.getByRole("region", { name: "Compute detail" });
+  await expect(detail).toContainText("Could not read old-box");
+  await expect(list.getByRole("option", { name: /Lab workstation · box/ })).toContainText("Not read yet");
+
+  await detail.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await expect(list.getByRole("option", { name: /Lab workstation · box/ })).toHaveAttribute("aria-selected", "true");
+  await expect(detail).toContainText("lab-box");
+  await expect(detail).not.toContainText("Reading box over SSH…");
+  await expect(list.getByRole("option", { name: /Lab workstation · box/ })).toContainText("Reachable");
+});
+
+test("Check again after connecting the VPN elsewhere reads the cluster", async ({ page }) => {
+  await openCompute(page);
+  const list = page.getByRole("listbox", { name: "Compute" });
+  const detail = page.getByRole("region", { name: "Compute detail" });
+  await list.getByRole("option", { name: /Hatem · hpc/ }).click();
+  await expect(detail).toContainText("Connect the VPN to read hpc");
+
+  await page.evaluate(() => (window as unknown as { computeWorld: { connectVpnElsewhere: () => void } }).computeWorld.connectVpnElsewhere());
+  await detail.getByLabel("VPN").getByRole("button", { name: "Check again" }).click();
+  await expect(detail.getByLabel("VPN")).toContainText("VPN connected");
+  await expect(detail.getByRole("region", { name: "Free capacity" })).toContainText("free of 22");
+  await expect(detail).not.toContainText("Connect the VPN to read hpc");
+});
+
 test("slow reads show loading skeletons", async ({ page }) => {
   await openCompute(page, "?compute=slow");
   const detail = page.getByRole("region", { name: "Compute detail" });
