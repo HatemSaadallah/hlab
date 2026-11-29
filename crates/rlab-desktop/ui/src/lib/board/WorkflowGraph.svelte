@@ -16,8 +16,10 @@
     onzoom: (zoom: number) => void;
     onselect: (tile: Tile) => void;
     onmove: (substepId: string, at: Point) => void;
+    /** The most the view may take, in pixels; it never grows past the graph itself. */
+    height: number;
   };
-  let { graph, zoom, onzoom, onselect, onmove }: Props = $props();
+  let { graph, zoom, onzoom, onselect, onmove, height }: Props = $props();
   const uid = $props.id();
 
   type Drag = { id: string; startX: number; startY: number; from: Point; moving: boolean };
@@ -146,7 +148,8 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   bind:this={viewport}
-  class="max-h-[460px] overflow-auto rounded-panel border border-line bg-bg {pan?.moving || drag?.moving ? 'cursor-grabbing' : 'cursor-grab'}"
+  style:height="{Math.min(height, size.height * zoom + 2)}px"
+  class="overflow-auto rounded-panel border border-line bg-bg {pan?.moving || drag?.moving ? 'cursor-grabbing' : 'cursor-grab'}"
   onpointerdown={startPan}
 >
   <div class="relative" style:width="{size.width * zoom}px" style:height="{size.height * zoom}px">

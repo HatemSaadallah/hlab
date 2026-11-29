@@ -7,7 +7,8 @@
   import { theme } from "$lib/shell/theme.svelte";
   import Button from "$lib/ui/Button.svelte";
   import Tooltip from "$lib/ui/Tooltip.svelte";
-  import { folds, saveFolds } from "./folds.svelte";
+  import { clampGraphHeight, folds, saveFolds } from "./folds.svelte";
+  import ResizeHandle from "./ResizeHandle.svelte";
   import { clampZoom, fitZoom, MAX_ZOOM, MIN_ZOOM, type Point } from "./graph";
   import { majorColor } from "./substep";
   import WorkflowGraph from "./WorkflowGraph.svelte";
@@ -85,7 +86,16 @@
 
   {#if !folds.graphFolded}
     <div bind:this={body} class="mt-3" transition:slide={{ duration: 180 }}>
-      <WorkflowGraph {graph} zoom={folds.zoom} onzoom={setZoom} onselect={select} onmove={move} />
+      <WorkflowGraph {graph} zoom={folds.zoom} onzoom={setZoom} onselect={select} onmove={move} height={folds.graphHeight} />
+      <ResizeHandle
+        label="Graph height"
+        value={folds.graphHeight}
+        fit={graph.height * folds.zoom + 2}
+        onresize={(next) => {
+          folds.graphHeight = clampGraphHeight(next, window.innerHeight - 120);
+          saveFolds();
+        }}
+      />
       <p class="mt-1.5 text-[11.5px] text-faint">Click a tile to open its substep. Drag tiles to arrange them; drag the background to look around.</p>
       {#if error}<p class="selectable mt-1.5 text-[12px] text-danger" role="alert">{error}</p>{/if}
     </div>

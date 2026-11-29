@@ -10,10 +10,20 @@ type Folds = {
   graphFolded: boolean;
   summaryOpen: boolean;
   zoom: number;
+  /** The graph's height in pixels, set by dragging its bottom edge. */
+  graphHeight: number;
 };
 
+export const GRAPH_MIN_HEIGHT = 140;
+export const GRAPH_DEFAULT_HEIGHT = 460;
+
+/** A graph height kept between the minimum and `max` (the room the window has). */
+export function clampGraphHeight(height: number, max: number): number {
+  return Math.round(Math.min(Math.max(height, GRAPH_MIN_HEIGHT), Math.max(max, GRAPH_MIN_HEIGHT)));
+}
+
 function load(): Folds {
-  const fallback: Folds = { groups: {}, graphFolded: false, summaryOpen: false, zoom: 1 };
+  const fallback: Folds = { groups: {}, graphFolded: false, summaryOpen: false, zoom: 1, graphHeight: GRAPH_DEFAULT_HEIGHT };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Folds> | null;
     return { ...fallback, ...saved };

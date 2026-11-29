@@ -201,3 +201,23 @@ test("light theme", async ({ page }) => {
   await expect(board(page).getByRole("button", { name: /Smoke run/ })).toBeVisible();
   await page.screenshot({ path: shot("workflow-light") });
 });
+
+test("the workflow graph can be made taller or shorter, and remembers it", async ({ page }) => {
+  await page.goto("/");
+  const handle = page.getByRole("separator", { name: "Graph height" });
+  const view = page.locator(".cursor-grab").first();
+  const before = (await view.boundingBox())!.height;
+  await handle.focus();
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect.poll(async () => (await view.boundingBox())!.height).toBeLessThan(before);
+  const box = (await handle.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 60, { steps: 4 });
+  await page.mouse.up();
+  const shorter = (await view.boundingBox())!.height;
+  expect(shorter).toBeLessThan(before - 100);
+  await page.reload();
+  await expect.poll(async () => Math.round((await page.locator(".cursor-grab").first().boundingBox())!.height)).toBe(Math.round(shorter));
+  await page.screenshot({ path: "e2e/screenshots/board-graph-resized.png", animations: "disabled" });
+});

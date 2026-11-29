@@ -69,3 +69,12 @@ describe("onScrollbar", () => {
     expect(onScrollbar(120, 400, 600, 400)).toBe(true);
   });
 });
+
+describe("graph height", () => {
+  it("stays between the minimum and the room the window has", async () => {
+    const { clampGraphHeight, GRAPH_MIN_HEIGHT } = await import("./folds.svelte");
+    expect(clampGraphHeight(20, 900)).toBe(GRAPH_MIN_HEIGHT);
+    expect(clampGraphHeight(500.4, 900)).toBe(500);
+    expect(clampGraphHeight(5000, 900)).toBe(900);
+  });
+});
