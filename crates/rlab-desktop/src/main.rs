@@ -27,6 +27,10 @@ fn main() {
     }
     let invoke_handler = builder.invoke_handler();
     let result = tauri::Builder::default()
+        // First, so a second launch hands over before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            tray::second_launch(app, argv, cwd);
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())

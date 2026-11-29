@@ -35,6 +35,8 @@ tauri-plugin-opener = "2.7.3"
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-notification = "2.8.1"
+# A second launch shows the running window instead of a second workspace on the project.
+tauri-plugin-single-instance = "2.5.5"
 
 [dev-dependencies]
 tempfile = "3"

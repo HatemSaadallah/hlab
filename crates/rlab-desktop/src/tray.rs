@@ -1,14 +1,20 @@
-//! The tray icon (Show rlab, Quit) and what the window's close button does. With a tray,
-//! closing hides the window there and rlab keeps its agents running; without one,
-//! closing quits, because a hidden window would have no way back.
+//! The tray icon (Show rlab, Quit), what the window's close button does, and a second
+//! launch. With a tray, closing hides the window there and rlab keeps its agents running
+//! (saying so the first time); without one, closing quits, because a hidden window would
+//! have no way back. Launching rlab again shows this window instead of starting a second
+//! rlab whose workspace would run the same project's agents and checks a second time.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Manager, Runtime, Window, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
+
+use crate::engine::Engine;
 
 /// The rlab logo as raw 32×32 RGBA, rendered by `scripts/render-icons.sh`.
 const ICON_RGBA: &[u8] = include_bytes!("../../../assets/brand/rlab-32.rgba");
@@ -19,6 +25,8 @@ const MAIN_WINDOW: &str = "main";
 
 /// Whether a tray icon is showing, so closing the window should hide it there.
 static IN_TRAY: AtomicBool = AtomicBool::new(false);
+/// Whether the researcher was told that closing left rlab running in the tray.
+static TOLD_HIDDEN: AtomicBool = AtomicBool::new(false);
 
 /// Add the tray icon when the desktop shows one.
 pub fn install(app: &App) {
@@ -87,6 +95,57 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     api.prevent_close();
     if let Err(err) = window.hide() {
         eprintln!("rlab: could not hide the window: {err}");
+        return;
+    }
+    if !TOLD_HIDDEN.swap(true, Ordering::Relaxed) {
+        let told = window
+            .app_handle()
+            .notification()
+            .builder()
+            .title("rlab is still running")
+            .body("Its agents keep working. Open it from the tray icon, or choose Quit there to stop.")
+            .show();
+        if let Err(err) = told {
+            eprintln!("rlab: could not say it is still running in the tray: {err}");
+        }
+    }
+}
+
+/// rlab was launched again: show this window, and open the folder the launch names when
+/// it is another project.
+pub fn second_launch<R: Runtime>(app: &AppHandle<R>, argv: Vec<String>, cwd: String) {
+    show_window(app);
+    let Some(root) = launched_folder(&argv, Path::new(&cwd)) else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(engine) = app.try_state::<Engine>() else {
+            return;
+        };
+        let current = engine.read(|workspace| workspace.root.clone()).await;
+        let same = current.is_ok_and(|current| same_folder(&current, &root));
+        if same {
+            return;
+        }
+        if let Err(err) = engine.open(root) {
+            eprintln!("rlab: could not open the project from the second launch: {err}");
+        }
+    });
+}
+
+/// The folder a launch's arguments name (as `startup::project_root` reads them), resolved
+/// against the folder it was launched from; `None` when there is none.
+fn launched_folder(argv: &[String], cwd: &Path) -> Option<PathBuf> {
+    let arg = argv.iter().skip(1).find(|arg| !arg.starts_with('-'))?;
+    let folder = cwd.join(arg);
+    folder.is_dir().then_some(folder)
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }
 
@@ -115,4 +174,41 @@ fn host_available() -> bool {
 #[cfg(not(target_os = "linux"))]
 fn host_available() -> bool {
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|arg| arg.to_string()).collect()
+    }
+
+    #[test]
+    fn a_launch_names_a_folder_relative_to_where_it_started() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("grid-cells")).unwrap();
+        let named = launched_folder(&args(&["rlab-desktop", "grid-cells"]), dir.path());
+        assert_eq!(named, Some(dir.path().join("grid-cells")));
+        let absolute = dir.path().join("grid-cells").display().to_string();
+        let named = launched_folder(&args(&["rlab-desktop", "--x", &absolute]), Path::new("/"));
+        assert_eq!(named, Some(dir.path().join("grid-cells")));
+    }
+
+    #[test]
+    fn a_launch_without_a_folder_only_shows_the_window() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(launched_folder(&args(&["rlab-desktop"]), dir.path()), None);
+        let missing = args(&["rlab-desktop", "no-such-folder"]);
+        assert_eq!(launched_folder(&missing, dir.path()), None);
+    }
+
+    #[test]
+    fn the_same_folder_by_another_path_is_the_same_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("p");
+        std::fs::create_dir(&project).unwrap();
+        assert!(same_folder(&project, &dir.path().join("p/../p")));
+        assert!(!same_folder(&project, dir.path()));
+    }
 }
