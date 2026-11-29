@@ -293,6 +293,12 @@ export const handlers: Record<string, Handler> = {
     charts: run === "r4" ? r4Charts : [],
   }),
   open_run_folder: () => null,
+  accept_run_files: ({ run, reason }) => {
+    if (!(reason as string).trim()) throw "Say why these files can be trusted.";
+    for (const card of [runR4, runR3, runRunning]) if (card.run === run) card.changedFiles = [];
+    changed();
+    return null;
+  },
   card_review: (): ReviewView => {
     const card = selectedCard();
     if (!card) {

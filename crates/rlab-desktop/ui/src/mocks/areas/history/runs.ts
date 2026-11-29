@@ -25,6 +25,7 @@ export const runR4: RunCard = {
   metricsError: null,
   workflowRevision: 2,
   superseded: null,
+  changedFiles: ["metrics.jsonl"],
   metrics: [
     {
       id: "final",
@@ -115,6 +116,7 @@ export const runR3: RunCard = {
   metricsError: null,
   workflowRevision: 2,
   superseded: null,
+  changedFiles: [],
   metrics: [
     {
       id: "",
@@ -149,6 +151,7 @@ export const runRunning: RunCard = {
   metricsError: null,
   workflowRevision: 2,
   superseded: null,
+  changedFiles: [],
 };
 
 export const r4Charts: MetricChart[] = [

@@ -209,3 +209,45 @@ pub async fn open_decision_log(
 
 #[cfg(test)]
 mod tests;
+
+/// Accept a run's files that changed after it ended (e.g. metrics recovered from a running
+/// job): fingerprint them again and record why in the decision log. Only the researcher
+/// can do this, from the Runs tab.
+#[tauri::command]
+#[specta::specta]
+pub async fn accept_run_files(
+    engine: State<'_, Engine>,
+    card_id: String,
+    run: String,
+    reason: String,
+) -> Result<(), String> {
+    if reason.trim().is_empty() {
+        return Err("Say why these files can be trusted.".to_string());
+    }
+    let root = engine.read(|workspace| workspace.root.clone()).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let record = rlab_core::runs::record::list(&root, &card_id)
+            .map_err(|err| err.to_string())?
+            .into_iter()
+            .find(|record| record.run == run)
+            .ok_or_else(|| format!("{card_id} has no run {run}"))?;
+        let changed = match rlab_core::runs::fingerprint::verify(&root, &record) {
+            Ok(rlab_core::runs::fingerprint::Verdict::Changed(files)) => files.join(", "),
+            Ok(_) => return Err(format!("{run}'s files have not changed.")),
+            Err(err) => return Err(err.to_string()),
+        };
+        rlab_core::runs::fingerprint::reseal(&root, &record).map_err(|err| err.to_string())?;
+        rlab_core::project::decisions::by_researcher(
+            &root,
+            Some(&card_id),
+            &format!(
+                "Accepted run {run}'s changed files ({changed}): {}",
+                reason.trim()
+            ),
+        )
+        .map_err(|err| err.to_string())
+    })
+    .await
+    .map_err(|err| format!("Accepting the files stopped unexpectedly: {err}"))??;
+    engine.call(|_| ()).await
+}

@@ -110,7 +110,17 @@ pub fn start_on(
     Ok(run)
 }
 
+/// The run's state; a finished run's outputs are fingerprinted the first time it is seen
+/// finished (see [`super::fingerprint`]).
 pub fn refresh(root: &Path, run: &RunRecord) -> Result<RunState> {
+    let state = refresh_state(root, run)?;
+    if matches!(state, RunState::Finished(_)) {
+        super::fingerprint::seal(root, run)?;
+    }
+    Ok(state)
+}
+
+fn refresh_state(root: &Path, run: &RunRecord) -> Result<RunState> {
     if let RunState::Finished(code) = run.local_state(root) {
         return Ok(RunState::Finished(code));
     }

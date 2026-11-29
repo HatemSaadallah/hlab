@@ -166,3 +166,15 @@ test("a file in the Timeline opens in the preferred editor, and the menu offers 
   ]);
   await expect(page.getByTitle(`Open in Cursor: ${path}`).first()).toBeAttached();
 });
+
+test("a run whose files changed after it ended is flagged until the researcher accepts them", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Runs" }).click();
+  const run = page.getByRole("article", { name: "Run r4" });
+  await expect(run.getByRole("alert")).toContainText("metrics.jsonl changed after this run ended");
+  await expect(run.getByRole("button", { name: "Accept these files" })).toBeDisabled();
+  await page.screenshot({ path: "e2e/screenshots/runs-changed-files.png", animations: "disabled" });
+  await run.getByLabel("Why these files can be trusted").fill("Recovered from the job's open output; prefix matches byte for byte");
+  await run.getByRole("button", { name: "Accept these files" }).click();
+  await expect(run.getByRole("alert")).toHaveCount(0);
+});

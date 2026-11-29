@@ -124,6 +124,23 @@ pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String
             claim.id, run.run
         )));
     }
+    match crate::runs::fingerprint::verify(root, &run)? {
+        crate::runs::fingerprint::Verdict::Intact => {}
+        crate::runs::fingerprint::Verdict::Missing => {
+            return Ok(Some(format!(
+                "claim {}: Assay has not recorded run {}'s fingerprint yet (it fingerprints a run when it sees it finish); run `rlab runs {card_id}` and check again",
+                claim.id, run.run
+            )));
+        }
+        crate::runs::fingerprint::Verdict::Changed(files) => {
+            return Ok(Some(format!(
+                "claim {}: run {}'s {} changed after the run ended, so it cannot back a claim; only the researcher can accept the new files (Runs tab)",
+                claim.id,
+                run.run,
+                files.join(", ")
+            )));
+        }
+    }
     let rows = metrics::read(&path)?;
     let values = metrics::series(&rows, &claim.metric);
     let Some(actual) = metrics::aggregate(&values, claim.agg) else {
@@ -258,6 +275,7 @@ mod tests {
             metrics,
         );
         write(root, "research/experiments/e1/runs/r1/exit_code", "0\n");
+        crate::runs::fingerprint::seal(root, &run).unwrap();
     }
 
     fn result(root: &Path, value: f64) {
@@ -376,6 +394,23 @@ mod tests {
         write(dir.path(), "research/experiments/e1/result.md", text);
         let reasons = check_card(dir.path(), "e1", Kind::Experiment).unwrap();
         assert!(reasons[0].contains("r2 ran the same config"));
+    }
+
+    #[test]
+    fn metrics_changed_after_the_run_ended_back_no_claim() {
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(dir.path(), "{\"step\":1,\"loss\":0.4}\n");
+        result(dir.path(), 0.1);
+        write(
+            dir.path(),
+            "research/experiments/e1/runs/r1/metrics.jsonl",
+            "{\"step\":1,\"loss\":0.1}\n",
+        );
+        let reasons = check_card(dir.path(), "e1", Kind::Experiment).unwrap();
+        assert!(
+            reasons[0].contains("metrics.jsonl changed after the run ended"),
+            "{reasons:?}"
+        );
     }
 
     #[test]

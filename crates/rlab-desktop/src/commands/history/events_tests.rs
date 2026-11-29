@@ -273,9 +273,7 @@ fn hpc_run() -> RunRecord {
 fn runs_say_where_they_ran_and_how_they_ended() {
     let mut fixture = Fixture::new();
     fixture.runs.insert("r4".into(), hpc_run());
-    fixture
-        .targets
-        .insert("hpc-sam".into(), "Sam's HPC".into());
+    fixture.targets.insert("hpc-sam".into(), "Sam's HPC".into());
     let started = TraceKind::RunStarted {
         run: "r4".into(),
         target: "hpc-sam".into(),

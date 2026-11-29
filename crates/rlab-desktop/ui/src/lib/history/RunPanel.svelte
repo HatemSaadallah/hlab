@@ -1,6 +1,6 @@
 <script lang="ts">
   // One run: where and how it ran, how it ended, and (opened) its measurements.
-  import { ChevronRight, FolderOpen, History } from "@lucide/svelte";
+  import { ChevronRight, FolderOpen, History, ShieldAlert } from "@lucide/svelte";
   import { commands, type RunCard } from "$lib/ipc/bindings";
   import { act } from "$lib/ipc/live.svelte";
   import Badge from "$lib/ui/Badge.svelte";
@@ -19,6 +19,16 @@
   const look = $derived(runStatus[run.status]);
   const took = $derived(run.started === null ? null : (run.ended ?? now) - run.started);
   const hasMetrics = $derived(run.metrics.length > 0);
+
+  let reason = $state("");
+  let accepting = $state(false);
+
+  async function accept() {
+    accepting = true;
+    error = await act(() => commands.acceptRunFiles(cardId, run.run, reason));
+    accepting = false;
+    if (!error) reason = "";
+  }
 
   async function openFolder() {
     error = await act(() => commands.openRunFolder(cardId, run.run));
@@ -48,6 +58,19 @@
     <p role="note" class="flex items-start gap-2 border-t border-warning/30 bg-warning/10 px-4 py-2 text-[12.5px] leading-relaxed">
       <History size={14} class="mt-0.5 shrink-0 text-warning" /><span>{run.superseded}</span>
     </p>
+  {/if}
+
+  {#if run.changedFiles.length > 0}
+    <div role="alert" class="space-y-2 border-t border-danger/30 bg-danger/8 px-4 py-2.5 text-[12.5px]">
+      <p class="flex items-start gap-2">
+        <ShieldAlert size={14} class="mt-0.5 shrink-0 text-danger" />
+        <span><span class="font-medium">{run.changedFiles.join(", ")} changed after this run ended.</span> Its results back no claim until you accept the new files, for example metrics recovered from a running job.</span>
+      </p>
+      <div class="flex items-center gap-2 pl-6">
+        <input class="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2 outline-none focus:border-accent/60" placeholder="Why these files can be trusted" bind:value={reason} aria-label="Why these files can be trusted" />
+        <Button size="sm" disabled={!reason.trim()} busy={accepting} onclick={accept}>Accept these files</Button>
+      </div>
+    </div>
   {/if}
 
   <dl class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-6 gap-y-2.5 border-t border-line px-4 py-3 text-[12.5px]">

@@ -34,6 +34,10 @@ The card is on step `{current_step}`.
   the run itself: end your turn rather than waiting or reporting a block.
 - Put numbers in result.md only as `claims:` (metric, agg, value, tol, run) that Assay
   recomputes from metrics.jsonl. Use `rlab metrics summary/ci` to get them.
+- Never edit or write a run's outputs (metrics.jsonl, log.txt, exit_code) yourself: Assay
+  fingerprints them when the run ends, and a run whose files changed backs no claim. If
+  outputs really must be replaced (e.g. recovered from a job), ask the researcher; only
+  they can accept the new files.
 - After pre-registration the hypothesis, config and run script are frozen. Do not change
   them; if the plan has to change, ask the researcher.
 - Report results honestly: claims must follow from the recorded metrics, including

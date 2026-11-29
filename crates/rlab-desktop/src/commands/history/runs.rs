@@ -57,6 +57,9 @@ pub struct RunCard {
     /// Why its results no longer count, when the substep was redone, made out of date or
     /// taken out in a later revision.
     pub superseded: Option<String>,
+    /// Files that changed after the run ended (its fingerprint no longer matches), so
+    /// it backs no claim until the researcher accepts them.
+    pub changed_files: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -194,6 +197,16 @@ pub fn run_card(
         metrics_error,
         workflow_revision: run.workflow_revision,
         superseded: manifest.and_then(|manifest| superseded(manifest, run)),
+        changed_files: changed_files(root, run),
+    }
+}
+
+/// The run's files that differ from its fingerprint (empty when intact or not sealed yet).
+fn changed_files(root: &Path, run: &RunRecord) -> Vec<String> {
+    match rlab_core::runs::fingerprint::verify(root, run) {
+        Ok(rlab_core::runs::fingerprint::Verdict::Changed(files)) => files,
+        Ok(_) => Vec::new(),
+        Err(err) => vec![format!("(could not check: {err})")],
     }
 }
 

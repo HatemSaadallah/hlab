@@ -34,7 +34,7 @@ from published findings on research agents, and from profiling the app.
 
 ## B. Research integrity (for theses and papers)
 
-1. **Run fingerprints.** When a run ends, its wrapper records a keyed hash (HMAC, key in
+1. ~~Run fingerprints~~ (done). When a run ends, its wrapper records a keyed hash (HMAC, key in
    the personal config) of the files the run wrote. Gates and the checker treat metrics
    whose fingerprint is missing or wrong as unverified.
    *Done:* a metrics file written or edited by an agent cannot back a claim.

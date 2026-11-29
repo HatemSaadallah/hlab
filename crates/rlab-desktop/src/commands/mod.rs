@@ -82,6 +82,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             agents::jump_to_agent,
             // history: add this area's commands below this line.
             history::timeline,
+            history::accept_run_files,
             history::open::file_openers,
             history::open::open_file,
             history::step_events,

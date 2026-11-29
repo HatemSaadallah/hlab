@@ -2,6 +2,7 @@
 
 pub mod budget;
 pub mod env;
+pub mod fingerprint;
 pub mod gpu;
 pub mod metrics;
 pub mod record;

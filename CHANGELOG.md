@@ -21,6 +21,10 @@ update notes are taken from the section for that version.
 - **Stall warnings.** A substep queued for a session slot for more than 10 minutes, or
   whose working agent has reported nothing for 20 minutes, says so on its status card,
   with what to do about it.
+- **Run fingerprints.** When Assay first sees a run finished, it records a keyed hash of
+  the files the run wrote. A claim citing a run whose metrics, log or exit code changed
+  afterwards is refused, the Runs tab flags the run, and only the researcher can accept
+  the new files, with a reason that goes into the decision log.
 - **Select several steps.** Ctrl-click (⌘ on macOS) adds a step, Shift-click selects a
   range in the list, Shift-drag on the graph selects the tiles a box covers. Right-click
   opens a menu (Start, Stop, Run on Claude / Codex / AGY, Check again, Open runs, Copy

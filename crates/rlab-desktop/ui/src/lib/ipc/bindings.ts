@@ -132,6 +132,12 @@ export const commands = {
 	jumpToAgent: (agent: string, options?: InvokeOptions) => typedError<JumpTarget, string>(__TAURI_INVOKE("jump_to_agent", { agent }, options)),
 	/**  The selected card's events in plain language, grouped by step, newest first. */
 	timeline: (filter: TimelineFilter, options?: InvokeOptions) => typedError<TimelineView, string>(__TAURI_INVOKE("timeline", { filter }, options)),
+	/**
+	 *  Accept a run's files that changed after it ended (e.g. metrics recovered from a running
+	 *  job): fingerprint them again and record why in the decision log. Only the researcher
+	 *  can do this, from the Runs tab.
+	 */
+	acceptRunFiles: (cardId: string, run: string, reason: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("accept_run_files", { cardId, run, reason }, options)),
 	/**  What can open files on this computer, and which one comes first. */
 	fileOpeners: (options?: InvokeOptions) => typedError<FileOpeners, string>(__TAURI_INVOKE("file_openers", undefined, options)),
 	/**  Open `path` with `how`, and remember the choice (showing the folder is not one). */
@@ -1881,6 +1887,11 @@ export type RunCard = {
 	 *  taken out in a later revision.
 	 */
 	superseded: string | null,
+	/**
+	 *  Files that changed after the run ended (its fingerprint no longer matches), so
+	 *  it backs no claim until the researcher accepts them.
+	 */
+	changedFiles: string[],
 };
 
 export type RunCharts = {
