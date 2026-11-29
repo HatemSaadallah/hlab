@@ -24,7 +24,11 @@ const RESEARCH_DIRS: [&str; 4] = ["experiments", "datasets", "models", "papers"]
 
 /// A Python package name from a folder name: lower case, `_` for anything else.
 pub fn package_name(root: &Path) -> String {
-    let folder = root
+    // A relative root such as `.` (the CLI's default when run inside the project) has no
+    // folder name; without this the name fell back to "research", and remote runs went
+    // to a fresh folder on the cluster without the project's environment.
+    let absolute = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let folder = absolute
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("research");
@@ -154,6 +158,18 @@ pub(crate) fn next_card_number(project: &Project) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_project_given_as_dot_is_named_after_its_folder() {
+        let parent = tempfile::tempdir().unwrap();
+        let project = parent.path().join("neuroscience-project");
+        std::fs::create_dir_all(&project).unwrap();
+        assert_eq!(package_name(&project), "neuroscience_project");
+        assert_eq!(package_name(&project.join(".")), "neuroscience_project");
+        let inside = project.join("research");
+        std::fs::create_dir_all(&inside).unwrap();
+        assert_eq!(package_name(&inside.join("..")), "neuroscience_project");
+    }
 
     #[test]
     fn package_names_are_valid_python_identifiers() {
