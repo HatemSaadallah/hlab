@@ -74,6 +74,47 @@ impl SshRunner {
         Ok(project)
     }
 
+    /// Whether the run's folder no longer exists on the machine (it was deleted).
+    fn folder_gone(&self, remote: &str) -> Result<bool> {
+        let quoted = crate::compute::quote(remote);
+        let answer = ssh(
+            &self.host,
+            &format!("test -e {quoted} && echo present || echo gone"),
+        )?;
+        Ok(answer.trim() == "gone")
+    }
+
+    /// The run's state after a fetch: its own exit code when the fetch worked; otherwise
+    /// Slurm's end state (`slurm`) or, once its folder is confirmed gone, a lost run, both
+    /// recorded so nothing waits on it; otherwise the fetch error, to try again later.
+    fn settle(
+        &self,
+        root: &Path,
+        run: &RunRecord,
+        fetched: Result<()>,
+        slurm: Option<RunState>,
+    ) -> Result<RunState> {
+        let error = match fetched {
+            Ok(()) => return Ok(slurm.unwrap_or_else(|| run.local_state(root))),
+            Err(error) => error,
+        };
+        let gone = match (&run.remote_dir, slurm) {
+            (_, Some(RunState::Finished(_))) => false,
+            (Some(remote), _) => self.folder_gone(remote)?,
+            (None, _) => false,
+        };
+        match after_failed_fetch(slurm, gone) {
+            Some((code, why)) => {
+                let line = format!(
+                    "rlab could not bring this run's folder back from {}: {why}",
+                    self.host
+                );
+                run.record_ended(root, &line, code)
+            }
+            None => Err(error),
+        }
+    }
+
     /// Bring a run's folder (log, metrics, exit code) back into the project.
     fn fetch(&self, root: &Path, run: &RunRecord) -> Result<()> {
         let Some(remote) = &run.remote_dir else {
@@ -99,8 +140,8 @@ impl Runner for SshRunner {
     }
 
     fn refresh(&self, root: &Path, run: &RunRecord) -> Result<RunState> {
-        self.fetch(root, run)?;
-        Ok(run.local_state(root))
+        let fetched = self.fetch(root, run);
+        self.settle(root, run, fetched, None)
     }
 
     /// Stop the run's whole process group on the remote machine (python and everything
@@ -108,6 +149,17 @@ impl Runner for SshRunner {
     fn cancel(&self, root: &Path, run: &RunRecord) -> Result<()> {
         ssh(&self.host, &remote_cancel_script(run))?;
         self.fetch(root, run)
+    }
+}
+
+/// What to record for a run whose folder could not be fetched: Slurm's exit code once
+/// the job has ended, or [`record::NOT_LAUNCHED`] once its folder is gone with no end
+/// known; `None` to try again later (a network hiccup, a VPN that is down).
+fn after_failed_fetch(slurm: Option<RunState>, folder_gone: bool) -> Option<(i32, &'static str)> {
+    match slurm {
+        Some(RunState::Finished(code)) => Some((code, "Slurm says how the job ended")),
+        _ if folder_gone => Some((record::NOT_LAUNCHED, "its folder there is gone")),
+        _ => None,
     }
 }
 
@@ -210,9 +262,14 @@ impl Runner for SlurmRunner {
 
     /// A job that left the queue without writing an exit code was killed or never started.
     fn refresh(&self, root: &Path, run: &RunRecord) -> Result<RunState> {
-        let state = self.remote.refresh(root, run)?;
-        let (RunState::Running, Some(job)) = (state, &run.job_id) else {
-            return Ok(state);
+        let fetched = self.remote.fetch(root, run);
+        if fetched.is_ok()
+            && let RunState::Finished(code) = run.local_state(root)
+        {
+            return Ok(RunState::Finished(code));
+        }
+        let Some(job) = &run.job_id else {
+            return self.remote.settle(root, run, fetched, None);
         };
         // squeue fails ("Invalid job id specified") once Slurm has forgotten a job, so its
         // errors are dropped; sacct then says how the job ended.
@@ -221,7 +278,8 @@ impl Runner for SlurmRunner {
         );
         let output = ssh(&self.remote.host, &script)?;
         run.save_queue_state(root, queue_state(&output))?;
-        Ok(slurm_state(&output))
+        self.remote
+            .settle(root, run, fetched, Some(slurm_state(&output)))
     }
 
     fn cancel(&self, _root: &Path, run: &RunRecord) -> Result<()> {
@@ -284,6 +342,53 @@ fn rsync(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_whose_folder_is_gone_is_recorded_with_slurms_end_or_as_lost() {
+        assert_eq!(
+            after_failed_fetch(Some(RunState::Finished(1)), true),
+            Some((1, "Slurm says how the job ended"))
+        );
+        assert_eq!(
+            after_failed_fetch(Some(RunState::Running), true).map(|(code, _)| code),
+            Some(record::NOT_LAUNCHED)
+        );
+        assert_eq!(
+            after_failed_fetch(None, true).map(|(code, _)| code),
+            Some(record::NOT_LAUNCHED)
+        );
+    }
+
+    #[test]
+    fn a_fetch_that_fails_while_the_folder_is_there_is_tried_again() {
+        assert_eq!(after_failed_fetch(Some(RunState::Running), false), None);
+        assert_eq!(after_failed_fetch(None, false), None);
+    }
+
+    #[test]
+    fn a_run_recorded_as_ended_says_why_in_its_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = RunRecord {
+            run: "r3".to_string(),
+            card: "e0001".to_string(),
+            kind: crate::types::RunKind::Full,
+            target: "cluster".to_string(),
+            started_ms: 0,
+            job_id: Some("9".to_string()),
+            remote_dir: Some("/gone".to_string()),
+            environment: serde_json::Value::Null,
+            config_hash: None,
+            workflow_revision: 1,
+        };
+        run.save(dir.path()).unwrap();
+        let state = run
+            .record_ended(dir.path(), "its folder there is gone", 1)
+            .unwrap();
+        assert_eq!(state, RunState::Finished(1));
+        assert_eq!(run.local_state(dir.path()), RunState::Finished(1));
+        let log = std::fs::read_to_string(run.dir(dir.path()).join("log.txt")).unwrap();
+        assert!(log.contains("its folder there is gone"), "{log}");
+    }
 
     #[test]
     fn the_queue_state_is_squeues_answer_and_empty_once_the_job_left() {

@@ -44,7 +44,8 @@ pub fn run_dir(root: &Path, card_id: &str, run: &str) -> PathBuf {
 /// The file in a run folder holding its Slurm job's queue state, as `squeue` last said.
 pub const QUEUE_STATE: &str = "queue_state";
 
-/// The exit code rlab records for a run that never reached its machine.
+/// The exit code rlab records for a run that never reached its machine, or whose folder
+/// there is gone before it said how it ended.
 pub const NOT_LAUNCHED: i32 = 255;
 
 /// How long a remote run may go without a remote folder before rlab takes it that the
@@ -67,17 +68,22 @@ impl RunRecord {
     /// Record that the run never started on its machine: the reason in its log and
     /// [`NOT_LAUNCHED`] as its exit code, so nothing waits for it.
     pub fn record_not_launched(&self, root: &Path, reason: &str) -> Result<RunState> {
+        let line = format!("rlab could not start this run on {}: {reason}", self.target);
+        self.record_ended(root, &line, NOT_LAUNCHED)
+    }
+
+    /// Record that the run ended with `code` although it never wrote its own exit code
+    /// (it never started, or its folder on the machine is gone): `line` goes in its log.
+    pub fn record_ended(&self, root: &Path, line: &str, code: i32) -> Result<RunState> {
         let dir = self.dir(root);
         std::fs::create_dir_all(&dir).map_err(Error::io(&dir))?;
         let log = dir.join("log.txt");
         let mut text = std::fs::read_to_string(&log).unwrap_or_default();
-        text.push_str(&format!(
-            "rlab could not start this run on {}: {reason}\n",
-            self.target
-        ));
+        text.push_str(line);
+        text.push('\n');
         crate::util::fs::write_atomic(&log, text)?;
-        crate::util::fs::write_atomic(&dir.join("exit_code"), format!("{NOT_LAUNCHED}\n"))?;
-        Ok(RunState::Finished(NOT_LAUNCHED))
+        crate::util::fs::write_atomic(&dir.join("exit_code"), format!("{code}\n"))?;
+        Ok(RunState::Finished(code))
     }
 
     pub fn save(&self, root: &Path) -> Result<()> {
