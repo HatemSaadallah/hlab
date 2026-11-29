@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 
 use super::generate::{self, TaskContext};
 use super::planning::{ensure_no_active_workflow, is_planner, planner_playbook_id};
-use super::proposal::Proposal;
+use super::proposal::{MajorStep, Proposal, Substep};
 use super::store::{self, WorkflowManifest};
+use super::transaction::{Transaction, trace_line};
 use crate::error::{Error, Result};
 use crate::project::scaffold::next_card_number;
 use crate::project::trace::{self, TraceEvent, TraceKind};
 use crate::project::{Project, decisions};
-use crate::util::fs;
 use crate::util::text::slug;
 
 /// Approve the planner's draft, if it is still the `reviewed_revision` the researcher saw.
@@ -25,7 +25,7 @@ pub fn approve(root: &Path, planner_id: &str, reviewed_revision: &str) -> Result
     let planner = project
         .card(planner_id)
         .ok_or_else(|| Error::UnknownCard(planner_id.to_string()))?;
-    if !is_planner(planner) {
+    if !is_planner(planner) || super::revision::is_revision_planner(planner) {
         return Err(Error::Config(format!(
             "`{planner_id}` is not a plan awaiting approval"
         )));
@@ -38,11 +38,15 @@ pub fn approve(root: &Path, planner_id: &str, reviewed_revision: &str) -> Result
                 .to_string(),
         ));
     }
+    let tasks = allocate_task_ids(&project, &draft.proposal, draft.proposal.substeps());
     let manifest = WorkflowManifest {
         id: format!("workflow-{planner_id}"),
         prompt: planner.body.clone(),
-        tasks: allocate_task_ids(&project, &draft.proposal),
+        tasks,
         proposal: draft.proposal,
+        revision: store::first_revision(),
+        retired: Vec::new(),
+        changes: BTreeMap::new(),
     };
     let mut transaction = Transaction::default();
     if let Err(cause) = apply(root, &project, planner_id, &manifest, &mut transaction) {
@@ -57,12 +61,16 @@ pub fn approve(root: &Path, planner_id: &str, reviewed_revision: &str) -> Result
     Ok(manifest)
 }
 
-/// A fresh task id for every substep, numbered after every existing card.
-fn allocate_task_ids(project: &Project, proposal: &Proposal) -> BTreeMap<String, String> {
+/// A fresh task id for each of `substeps`, numbered after every existing card.
+pub(super) fn allocate_task_ids<'a>(
+    project: &Project,
+    proposal: &Proposal,
+    substeps: impl Iterator<Item = (&'a MajorStep, &'a Substep)>,
+) -> BTreeMap<String, String> {
     let prefix = generate::task_kind(proposal.kind).id_prefix();
     let mut number = next_card_number(project);
     let mut tasks = BTreeMap::new();
-    for (_, substep) in proposal.substeps() {
+    for (_, substep) in substeps {
         loop {
             let id = format!("{prefix}{number:04}-{}", slug(&substep.title));
             number += 1;
@@ -83,7 +91,6 @@ fn apply(
     manifest: &WorkflowManifest,
     transaction: &mut Transaction,
 ) -> Result<()> {
-    let research = project.research_dir();
     let context = TaskContext {
         workflow_id: &manifest.id,
         prompt: &manifest.prompt,
@@ -91,23 +98,48 @@ fn apply(
         tasks: &manifest.tasks,
     };
     for (major, substep) in manifest.proposal.substeps() {
-        let task_id = &manifest.tasks[&substep.id];
-        let playbook = generate::task_playbook(task_id, major, substep);
-        let playbook_text =
-            toml::to_string_pretty(&playbook).map_err(|err| Error::Config(err.to_string()))?;
-        transaction.create(
-            &crate::project::playbook::generated_path(&research, &playbook.id),
-            &playbook_text,
-        )?;
-        let card = generate::task_card(&context, task_id, &playbook, major, substep);
-        transaction.create(
-            &research.join("cards").join(format!("{task_id}.md")),
-            &card.render()?,
-        )?;
-        let entered = TraceEvent::now(task_id, generate::WORK_STEP, TraceKind::StepEntered);
-        transaction.create(&project.trace_path(task_id), &trace_line(&entered)?)?;
+        create_task(project, &context, major, substep, transaction)?;
     }
-    retire_planner(root, project, planner_id, &manifest.id, transaction)?;
+    let draft = store::draft_path(root, planner_id);
+    retire_planner(root, project, planner_id, &manifest.id, &draft, transaction)?;
+    write_manifest(root, manifest, transaction)
+}
+
+/// The task carrying out `substep`: its generated playbook, its card and its trace.
+pub(super) fn create_task(
+    project: &Project,
+    context: &TaskContext,
+    major: &MajorStep,
+    substep: &Substep,
+    transaction: &mut Transaction,
+) -> Result<()> {
+    let research = project.research_dir();
+    let task_id = &context.tasks[&substep.id];
+    let playbook = generate::task_playbook(task_id, major, substep);
+    let playbook_text =
+        toml::to_string_pretty(&playbook).map_err(|err| Error::Config(err.to_string()))?;
+    transaction.create(
+        &crate::project::playbook::generated_path(&research, &playbook.id),
+        &playbook_text,
+    )?;
+    let card = generate::task_card(context, task_id, &playbook, major, substep);
+    transaction.create(&card_path(project, task_id), &card.render()?)?;
+    let entered = TraceEvent::now(task_id, generate::WORK_STEP, TraceKind::StepEntered);
+    transaction.create(&project.trace_path(task_id), &trace_line(&entered)?)
+}
+
+pub(super) fn card_path(project: &Project, card_id: &str) -> PathBuf {
+    project
+        .research_dir()
+        .join("cards")
+        .join(format!("{card_id}.md"))
+}
+
+pub(super) fn write_manifest(
+    root: &Path,
+    manifest: &WorkflowManifest,
+    transaction: &mut Transaction,
+) -> Result<()> {
     let manifest_text = serde_json::to_string_pretty(manifest).map_err(|source| Error::Json {
         path: store::manifest_path(root),
         source,
@@ -116,30 +148,29 @@ fn apply(
     transaction.replace(&store::manifest_path(root), manifest_text.as_bytes())
 }
 
-/// The planner's card, playbook, draft and session go; its trace becomes the workflow's
+/// The planner's card, playbook, draft and session go; its trace joins the workflow's
 /// planning history.
-fn retire_planner(
+pub(super) fn retire_planner(
     root: &Path,
     project: &Project,
     planner_id: &str,
     workflow_id: &str,
+    draft: &Path,
     transaction: &mut Transaction,
 ) -> Result<()> {
     let research = project.research_dir();
-    let planning_trace = trace::read(&project.trace_path(planner_id))?;
-    let mut history = String::new();
-    for mut event in planning_trace {
+    let mut planning_trace = trace::read(&project.trace_path(planner_id))?;
+    for event in &mut planning_trace {
         event.card = workflow_id.to_string();
-        history.push_str(&trace_line(&event)?);
     }
-    transaction.create(&project.trace_path(workflow_id), &history)?;
+    transaction.append_events(&project.trace_path(workflow_id), &planning_trace)?;
     transaction.remove(&project.trace_path(planner_id))?;
-    transaction.remove(&research.join("cards").join(format!("{planner_id}.md")))?;
+    transaction.remove(&card_path(project, planner_id))?;
     transaction.remove(&crate::project::playbook::generated_path(
         &research,
         &planner_playbook_id(planner_id),
     ))?;
-    transaction.remove(&store::draft_path(root, planner_id))?;
+    transaction.remove(draft)?;
     let sessions = crate::agent::registry::path(root);
     if sessions.exists() {
         let mut all = crate::agent::registry::load(root)?;
@@ -153,84 +184,6 @@ fn retire_planner(
         transaction.replace(&sessions, &text)?;
     }
     Ok(())
-}
-
-fn trace_line(event: &TraceEvent) -> Result<String> {
-    let mut line =
-        serde_json::to_string(event).map_err(|source| Error::Trace { line: 0, source })?;
-    line.push('\n');
-    Ok(line)
-}
-
-/// Every file change made during approval, so all of them can be undone.
-#[derive(Default)]
-struct Transaction {
-    created: Vec<PathBuf>,
-    /// Files replaced or removed, with what they held before (`None`: did not exist).
-    previous: Vec<(PathBuf, Option<Vec<u8>>)>,
-}
-
-impl Transaction {
-    fn create(&mut self, path: &Path, text: &str) -> Result<()> {
-        if !fs::create_new(path, text)? {
-            return Err(Error::Config(format!("{} already exists", path.display())));
-        }
-        self.created.push(path.to_path_buf());
-        Ok(())
-    }
-
-    fn replace(&mut self, path: &Path, bytes: &[u8]) -> Result<()> {
-        self.remember(path)?;
-        fs::write_atomic(path, bytes)
-    }
-
-    fn remove(&mut self, path: &Path) -> Result<()> {
-        self.remember(path)?;
-        fs::remove_if_present(path)
-    }
-
-    fn remember(&mut self, path: &Path) -> Result<()> {
-        let before = match std::fs::read(path) {
-            Ok(bytes) => Some(bytes),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-            Err(source) => {
-                return Err(Error::Io {
-                    path: path.to_path_buf(),
-                    source,
-                });
-            }
-        };
-        self.previous.push((path.to_path_buf(), before));
-        Ok(())
-    }
-
-    /// Undo everything, newest first. Returns `cause`, or `RollbackFailed` listing what
-    /// could not be undone.
-    fn roll_back(self, cause: Error) -> Error {
-        let mut leftovers = Vec::new();
-        for (path, before) in self.previous.into_iter().rev() {
-            let undone = match before {
-                Some(bytes) => fs::write_atomic(&path, &bytes),
-                None => fs::remove_if_present(&path),
-            };
-            if undone.is_err() {
-                leftovers.push(path);
-            }
-        }
-        for path in self.created.into_iter().rev() {
-            if fs::remove_if_present(&path).is_err() {
-                leftovers.push(path);
-            }
-        }
-        if leftovers.is_empty() {
-            cause
-        } else {
-            Error::RollbackFailed {
-                cause: Box::new(cause),
-                leftovers,
-            }
-        }
-    }
 }
 
 #[cfg(test)]
@@ -253,6 +206,7 @@ mod tests {
         let manifest = approve(dir.path(), &planner, &revision).unwrap();
         let project = Project::load(dir.path()).unwrap();
         assert_eq!(manifest.tasks.len(), 2);
+        assert_eq!(manifest.revision, 1);
         assert!(
             manifest
                 .tasks
@@ -307,29 +261,15 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (planner, revision) = planned(dir.path());
         let project = Project::load(dir.path()).unwrap();
-        let tasks = allocate_task_ids(
-            &project,
-            &store::load_draft(dir.path(), &planner)
-                .unwrap()
-                .unwrap()
-                .proposal,
-        );
-        let blocker = project
-            .research_dir()
-            .join("cards")
-            .join(format!("{}.md", tasks["train"]));
+        let draft = store::load_draft(dir.path(), &planner).unwrap().unwrap();
+        let tasks = allocate_task_ids(&project, &draft.proposal, draft.proposal.substeps());
+        let blocker = card_path(&project, &tasks["train"]);
         std::fs::write(&blocker, "in the way").unwrap();
         assert!(approve(dir.path(), &planner, &revision).is_err());
         let after = Project::load(dir.path());
         assert!(store::load_manifest(dir.path()).unwrap().is_none());
         assert!(store::load_draft(dir.path(), &planner).unwrap().is_some());
         assert!(after.is_err() || after.unwrap().card(&planner).is_some());
-        assert!(
-            !project
-                .research_dir()
-                .join("cards")
-                .join(format!("{}.md", tasks["data"]))
-                .exists()
-        );
+        assert!(!card_path(&project, &tasks["data"]).exists());
     }
 }

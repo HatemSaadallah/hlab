@@ -175,6 +175,7 @@ mod tests {
             remote_dir: None,
             environment: serde_json::Value::Null,
             config_hash: None,
+            workflow_revision: 1,
         };
         record.save(root).unwrap();
         if let Some(code) = exit_code {

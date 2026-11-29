@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 use crate::project::Project;
+use crate::project::card::Card;
 use crate::project::decisions;
 use crate::project::plan;
 use crate::project::trace::{self, Role, TraceEvent, TraceKind};
@@ -33,7 +34,7 @@ pub fn reopen(root: &Path, card_id: &str, notes: &str) -> Result<Reopened> {
         ));
     }
     let project = Project::load(root)?;
-    let mut card = project
+    let card = project
         .card(card_id)
         .ok_or_else(|| Error::UnknownCard(card_id.to_string()))?
         .clone();
@@ -42,6 +43,46 @@ pub fn reopen(root: &Path, card_id: &str, notes: &str) -> Result<Reopened> {
             "`{card_id}` is not done, so there is nothing to reopen"
         )));
     }
+    let step = send_back(&project, card)?;
+    record(&project, card_id, &step, &format!("Reopened: {notes}"))?;
+    decisions::by_researcher(
+        root,
+        Some(card_id),
+        &format!("Reopened it after it was done, to change: {notes}"),
+    )?;
+    Ok(Reopened {
+        built_on: built_on(root, &project, card_id)?,
+        step,
+    })
+}
+
+/// Send an out-of-date substep back to work: a workflow revision changed a substep it
+/// builds on, and that one has now passed its check again. Returns the step it is on.
+pub fn rerun_out_of_date(root: &Path, card_id: &str, why: &str) -> Result<String> {
+    let project = Project::load(root)?;
+    let card = project
+        .card(card_id)
+        .ok_or_else(|| Error::UnknownCard(card_id.to_string()))?
+        .clone();
+    if card.meta.status != Status::Stale {
+        return Err(Error::Config(format!(
+            "`{card_id}` is not out of date, so there is nothing to rerun"
+        )));
+    }
+    let step = send_back(&project, card)?;
+    let summary = format!("Rerun after a workflow revision: {why}");
+    record(&project, card_id, &step, &summary)?;
+    decisions::event(
+        root,
+        Some(card_id),
+        &format!("Sent back to work after a workflow revision: {why}"),
+    )?;
+    Ok(step)
+}
+
+/// Move `card` to its last working step with its old pass cleared. Returns the step.
+fn send_back(project: &Project, mut card: Card) -> Result<String> {
+    let card_id = card.meta.id.clone();
     let playbook = project.playbook(&card)?;
     // The last step is the independent checker's; work resumes on the one before it.
     let step = playbook
@@ -61,31 +102,23 @@ pub fn reopen(root: &Path, card_id: &str, notes: &str) -> Result<Reopened> {
         .join("cards")
         .join(format!("{card_id}.md"));
     crate::util::fs::write_atomic(&path, card.render()?)?;
-    record(&project, card_id, &step, notes)?;
-    Ok(Reopened {
-        built_on: built_on(root, &project, card_id)?,
-        step,
-    })
+    Ok(step)
 }
 
-fn record(project: &Project, card_id: &str, step: &str, notes: &str) -> Result<()> {
+/// The trace note and step change.
+fn record(project: &Project, card_id: &str, step: &str, summary: &str) -> Result<()> {
     let trace_path = project.trace_path(card_id);
-    let reopened = TraceKind::Message {
+    let note = TraceKind::Message {
         session: String::new(),
         uuid: String::new(),
         role: Role::User,
-        summary: format!("Reopened: {notes}"),
+        summary: summary.to_string(),
         text: None,
     };
-    trace::append(&trace_path, &TraceEvent::now(card_id, step, reopened))?;
+    trace::append(&trace_path, &TraceEvent::now(card_id, step, note))?;
     trace::append(
         &trace_path,
         &TraceEvent::now(card_id, step, TraceKind::StepEntered),
-    )?;
-    decisions::by_researcher(
-        &project.root,
-        Some(card_id),
-        &format!("Reopened it after it was done, to change: {notes}"),
     )
 }
 

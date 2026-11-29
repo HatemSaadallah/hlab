@@ -27,6 +27,10 @@ pub struct RunRecord {
     /// the same hash are repeats of the same experiment.
     #[serde(default)]
     pub config_hash: Option<String>,
+    /// The workflow revision the run was started under. Runs recorded before revisions
+    /// existed were all started under revision 1.
+    #[serde(default = "crate::project::plan::store::first_revision")]
+    pub workflow_revision: u32,
 }
 
 pub fn runs_dir(root: &Path, card_id: &str) -> PathBuf {
@@ -96,12 +100,20 @@ pub fn next_id(root: &Path, card_id: &str) -> Result<String> {
     Ok(format!("r{}", highest + 1))
 }
 
-/// The newest run of `kind` that finished with exit code 0, if any.
-pub fn latest_success(root: &Path, card_id: &str, kind: RunKind) -> Result<Option<RunRecord>> {
-    Ok(list(root, card_id)?
-        .into_iter()
-        .rev()
-        .find(|record| record.kind == kind && record.local_state(root) == RunState::Finished(0)))
+/// The newest run of `kind` that finished with exit code 0, if any. Runs started under a
+/// workflow revision before `counts_from` came before the card was redone and are passed
+/// over.
+pub fn latest_success(
+    root: &Path,
+    card_id: &str,
+    kind: RunKind,
+    counts_from: u32,
+) -> Result<Option<RunRecord>> {
+    Ok(list(root, card_id)?.into_iter().rev().find(|record| {
+        record.kind == kind
+            && record.workflow_revision >= counts_from
+            && record.local_state(root) == RunState::Finished(0)
+    }))
 }
 
 /// Hours a run has used: until its exit code was written, or until now if running.
@@ -119,4 +131,17 @@ pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_recorded_before_revisions_was_started_under_revision_one() {
+        let json =
+            r#"{"run":"r3","card":"e0004-train","kind":"full","target":"hpc","started_ms":1}"#;
+        let record: RunRecord = serde_json::from_str(json).unwrap();
+        assert_eq!(record.workflow_revision, 1);
+    }
 }

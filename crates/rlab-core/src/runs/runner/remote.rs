@@ -346,6 +346,7 @@ mod tests {
             remote_dir: None,
             environment: serde_json::Value::Null,
             config_hash: None,
+            workflow_revision: 1,
         };
         let script = runner.batch_script("/work/me/proj", &run, "research/experiments/e1/runs/r1");
         assert!(script.starts_with("#!/bin/bash"));

@@ -26,6 +26,7 @@ const LEGACY: [&str; 8] = [
 fn record_paths(root: &Path) -> Result<Vec<String>> {
     let current = [
         layout::workflow_path(root),
+        layout::workflow_history_dir(root),
         layout::config_path(root),
         layout::generated_dir(root),
         layout::playbooks_dir(root),

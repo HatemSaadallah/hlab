@@ -20,6 +20,7 @@ fn save_run(root: &Path, run: &str, target: &str, started_ms: u64) -> RunRecord 
             "gpu": "NVIDIA A100 80GB PCIe MIG 4g.40gb",
         }),
         config_hash: None,
+        workflow_revision: 1,
     };
     record.save(root).unwrap();
     record

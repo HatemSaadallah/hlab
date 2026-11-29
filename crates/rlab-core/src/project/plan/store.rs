@@ -10,7 +10,7 @@ use super::proposal::{Proposal, Substep};
 use crate::error::{Error, Result};
 use crate::project::Project;
 
-use crate::types::Status;
+use crate::types::{ChangeKind, Status, Verdict};
 use crate::util::{fs, hash};
 
 /// A proposal and the revision it was saved as. Approval names the revision the
@@ -32,6 +32,47 @@ pub struct WorkflowManifest {
     /// Substep id → task (card) id.
     #[serde(rename = "cards")]
     pub tasks: BTreeMap<String, String>,
+    /// 1 when first approved; each approved revision adds one. Manifests written before
+    /// revisions existed are revision 1.
+    #[serde(default = "first_revision")]
+    pub revision: u32,
+    /// Substeps that earlier revisions replaced or removed. Their tasks are kept (marked
+    /// abandoned) so their history and runs stay readable.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retired: Vec<RetiredSubstep>,
+    /// The latest change a revision made to each current substep, by substep id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub changes: BTreeMap<String, ChangeRecord>,
+}
+
+pub fn first_revision() -> u32 {
+    1
+}
+
+/// A substep a revision took out of the workflow.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RetiredSubstep {
+    pub substep: String,
+    pub title: String,
+    pub task: String,
+    /// The revision that took it out.
+    pub revision: u32,
+    pub verdict: Verdict,
+    pub reason: String,
+    /// The new substeps that supersede it, for a replaced one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaced_by: Vec<String>,
+}
+
+/// What a revision did to a substep that is still in the workflow.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeRecord {
+    pub revision: u32,
+    pub change: ChangeKind,
+    /// For a redo, what to change; for an out-of-date substep, what changed upstream.
+    pub note: String,
 }
 
 pub fn draft_path(root: &Path, planner_id: &str) -> PathBuf {
@@ -79,6 +120,15 @@ pub fn save_manifest(root: &Path, manifest: &WorkflowManifest) -> Result<()> {
     fs::write_json(&manifest_path(root), manifest)
 }
 
+/// The revision of the approved workflow, or 1 when there is none: what a run started
+/// now is recorded under.
+pub fn current_revision(root: &Path) -> u32 {
+    load_manifest(root)
+        .ok()
+        .flatten()
+        .map_or(first_revision(), |manifest| manifest.revision)
+}
+
 pub fn load_manifest(root: &Path) -> Result<Option<WorkflowManifest>> {
     let path = manifest_path(root);
     let Some(manifest) = fs::read_json::<WorkflowManifest>(&path)? else {
@@ -107,7 +157,31 @@ impl WorkflowManifest {
         if tasks.len() != self.tasks.len() {
             return Err(Error::Config("two substeps share one task".to_string()));
         }
+        if self.retired.iter().any(|old| tasks.contains(&old.task)) {
+            return Err(Error::Config(
+                "a retired substep's task is still in the workflow".to_string(),
+            ));
+        }
         Ok(())
+    }
+
+    /// The first workflow revision whose results count for `task`: runs started under an
+    /// earlier one came before the task was redone, made out of date, or retired.
+    pub fn results_count_from(&self, task: &str) -> u32 {
+        if let Some(retired) = self.retired_task(task) {
+            return retired.revision;
+        }
+        self.tasks
+            .iter()
+            .find(|(_, id)| *id == task)
+            .and_then(|(substep, _)| self.changes.get(substep))
+            .filter(|change| change.change.supersedes_results())
+            .map_or(first_revision(), |change| change.revision)
+    }
+
+    /// The retired substep `task` carried out, if a revision took it out.
+    pub fn retired_task(&self, task: &str) -> Option<&RetiredSubstep> {
+        self.retired.iter().find(|old| old.task == task)
     }
 
     pub fn task_of(&self, substep_id: &str) -> Option<&str> {
@@ -206,7 +280,55 @@ mod tests {
             prompt: String::new(),
             proposal: proposal(vec![substep("a", &[]), substep("b", &[])]),
             tasks: BTreeMap::from([("a".to_string(), "f0002-a".to_string())]),
+            revision: 1,
+            retired: Vec::new(),
+            changes: BTreeMap::new(),
         };
         assert!(manifest.validate().is_err());
+    }
+
+    #[test]
+    fn a_manifest_from_before_revisions_reads_as_revision_one() {
+        let json = r#"{"id":"workflow-x","prompt":"","proposal":{"title":"T","kind":"experiment","phases":[{"id":"m","title":"M","substeps":[{"id":"a","title":"A","kind":"work","depends_on":[]}]}]},"cards":{"a":"f0002-a"}}"#;
+        let manifest: WorkflowManifest = serde_json::from_str(json).unwrap();
+        assert_eq!(manifest.revision, 1);
+        assert!(manifest.retired.is_empty());
+        assert_eq!(manifest.results_count_from("f0002-a"), 1);
+    }
+
+    #[test]
+    fn results_count_from_the_revision_that_redid_or_retired_a_task() {
+        let mut manifest = WorkflowManifest {
+            id: "workflow-x".to_string(),
+            prompt: String::new(),
+            proposal: proposal(vec![substep("a", &[]), substep("b", &["a"])]),
+            tasks: BTreeMap::from([
+                ("a".to_string(), "f0002-a".to_string()),
+                ("b".to_string(), "f0003-b".to_string()),
+            ]),
+            revision: 3,
+            retired: vec![RetiredSubstep {
+                substep: "old".to_string(),
+                title: "Old".to_string(),
+                task: "f0001-old".to_string(),
+                revision: 2,
+                verdict: Verdict::Remove,
+                reason: "not needed".to_string(),
+                replaced_by: Vec::new(),
+            }],
+            changes: BTreeMap::new(),
+        };
+        manifest.changes.insert(
+            "a".to_string(),
+            ChangeRecord {
+                revision: 3,
+                change: ChangeKind::Redo,
+                note: "use notebooks".to_string(),
+            },
+        );
+        assert_eq!(manifest.results_count_from("f0002-a"), 3);
+        assert_eq!(manifest.results_count_from("f0003-b"), 1);
+        assert_eq!(manifest.results_count_from("f0001-old"), 2);
+        assert!(manifest.validate().is_ok());
     }
 }
