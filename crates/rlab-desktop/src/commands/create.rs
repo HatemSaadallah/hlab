@@ -13,6 +13,7 @@ pub mod prompt;
 pub mod review;
 pub mod revision;
 pub mod revision_review;
+pub mod revision_rewired;
 pub mod revision_work;
 
 use rlab_app::agents::LEAD_ID;

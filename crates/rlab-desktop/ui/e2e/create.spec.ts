@@ -404,6 +404,10 @@ test.describe("changing the workflow", () => {
     await expect(data).toContainText("Move the pipeline into notebooks/01_data.ipynb");
     await expect(data).toContainText("Now: Done");
     await expect(page.locator('[data-change="out-of-date"]')).toHaveCount(2);
+    // A kept substep that stops waiting for redone work says so.
+    const budget = page.locator('[data-change="unchanged"]').filter({ hasText: "Choose the training budget" });
+    await expect(budget).toContainText("No longer waits for “LPL ConvNet implementation”");
+    await budget.screenshot({ path: shot("revision-rewired") });
     const taken = page.getByRole("region", { name: "Taken out of the workflow" });
     await expect(taken).toContainText("Replaced by");
     await expect(taken.getByRole("checkbox")).toHaveCount(1);

@@ -1686,10 +1686,18 @@ export type RevisedSubstep = {
 	changeLabel: string,
 	/**  The planner's reason, or what made it out of date. */
 	reason: string,
+	/**  A change in what it builds on, e.g. no longer waiting for a substep being redone. */
+	rewired: Rewiring | null,
 	/**  Where it stands now, e.g. "Done"; none for a new substep. */
 	now: string | null,
 	/**  Titles of the new substeps that replace it. */
 	replacedBy: string[],
+};
+
+export type Rewiring = {
+	text: string,
+	/**  It no longer waits for a substep the revision redoes, replaces or removes. */
+	warning: boolean,
 };
 
 export type RuleEdit = {

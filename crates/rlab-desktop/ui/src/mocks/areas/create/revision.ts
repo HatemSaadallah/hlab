@@ -28,7 +28,7 @@ function changedPlan(): ProposedPlan {
 }
 
 function substep(id: string, title: string, extra: Partial<RevisedSubstep>): RevisedSubstep {
-  return { id, title, change: "unchanged", changeLabel: "Unchanged", reason: "", now: null, replacedBy: [], ...extra };
+  return { id, title, change: "unchanged", changeLabel: "Unchanged", reason: "", rewired: null, now: null, replacedBy: [], ...extra };
 }
 
 export function proposedRevision(): ProposedRevision {
@@ -55,7 +55,11 @@ export function proposedRevision(): ProposedRevision {
         title: "Training runs",
         substeps: [
           substep("smoke", "Smoke run and VRAM/time budget", { change: "out-of-date", changeLabel: "Out of date", now: "Done", reason: "Built on “STL-10 data pipeline and augmentations”, “LPL ConvNet implementation”, which change; it reruns after they have passed" }),
-          substep("budget", "Choose the training budget", { now: "Done" }),
+          substep("budget", "Choose the training budget", {
+            now: "Done",
+            // Kept, but no longer waiting for redone work: the review must say so.
+            rewired: { text: "No longer waits for “LPL ConvNet implementation” (which this change redoes or takes out); now builds on “Read the paper and supplement”.", warning: true },
+          }),
           substep("full", "Full ConvNet reproduction", { change: "out-of-date", changeLabel: "Out of date", now: "Working", reason: "Built on “Smoke run and VRAM/time budget”, which changes; it reruns after that has passed" }),
         ],
       },

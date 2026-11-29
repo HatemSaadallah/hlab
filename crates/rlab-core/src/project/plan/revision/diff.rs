@@ -28,6 +28,11 @@ pub struct DiffEntry {
     pub replaced_by: Vec<String>,
     /// For an out-of-date substep: the redone, new or out-of-date substeps it builds on.
     pub because_of: Vec<String>,
+    /// Substeps it built on before the revision and no longer does. A kept substep that
+    /// stops building on a redone one is not out of date, so the review must show this.
+    pub dependencies_dropped: Vec<String>,
+    /// Substeps it builds on only after the revision.
+    pub dependencies_added: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -75,6 +80,10 @@ pub fn diff(
     let mut entries = Vec::new();
     for (major, substep) in proposal.workflow.substeps() {
         let mut entry = unchanged(project, manifest, &major.id, substep);
+        if let Some(before) = manifest.proposal.substep(&substep.id) {
+            entry.dependencies_dropped = missing_from(&before.depends_on, &substep.depends_on);
+            entry.dependencies_added = missing_from(&substep.depends_on, &before.depends_on);
+        }
         match verdicts.get(substep.id.as_str()) {
             Some(verdict) if verdict.verdict == Verdict::Redo => {
                 entry.change = ChangeKind::Redo;
@@ -129,7 +138,18 @@ fn unchanged(
         task,
         replaced_by: Vec::new(),
         because_of: Vec::new(),
+        dependencies_dropped: Vec::new(),
+        dependencies_added: Vec::new(),
     }
+}
+
+/// The ids in `these` that `other` lacks, in order.
+fn missing_from(these: &[String], other: &[String]) -> Vec<String> {
+    these
+        .iter()
+        .filter(|id| !other.contains(id))
+        .cloned()
+        .collect()
 }
 
 /// Why a new substep is there: the substep it replaces, or its own summary.

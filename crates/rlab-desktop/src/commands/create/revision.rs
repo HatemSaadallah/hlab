@@ -192,6 +192,7 @@ mod tests {
         assert_eq!(data.change, SubstepChange::Redo);
         assert_eq!(data.reason, "Move it to notebooks/data.ipynb");
         assert_eq!(data.now.as_deref(), Some("Done"));
+        assert!(data.rewired.is_none(), "its dependencies did not change");
         let train = &change.major_steps[1].substeps[0];
         assert_eq!(train.change_label, "Out of date");
         assert!(

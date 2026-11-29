@@ -135,6 +135,8 @@ mod tests {
             started: true,
             replaced_by: Vec::new(),
             because_of: Vec::new(),
+            dependencies_dropped: Vec::new(),
+            dependencies_added: Vec::new(),
         }
     }
 

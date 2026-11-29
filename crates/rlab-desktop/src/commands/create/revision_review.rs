@@ -55,6 +55,8 @@ pub struct RevisedSubstep {
     pub change_label: String,
     /// The planner's reason, or what made it out of date.
     pub reason: String,
+    /// A change in what it builds on, e.g. no longer waiting for a substep being redone.
+    pub rewired: Option<super::revision_rewired::Rewiring>,
     /// Where it stands now, e.g. "Done"; none for a new substep.
     pub now: Option<String>,
     /// Titles of the new substeps that replace it.
@@ -284,7 +286,7 @@ fn major_steps(
                 .substeps
                 .iter()
                 .filter_map(|substep| diff.entry(&substep.id))
-                .map(|entry| revised(snapshot, workflow, entry))
+                .map(|entry| revised(snapshot, workflow, diff, entry))
                 .collect(),
         })
         .collect();
@@ -292,7 +294,7 @@ fn major_steps(
         .entries
         .iter()
         .filter(|entry| matches!(entry.change, ChangeKind::Replaced | ChangeKind::Removed))
-        .map(|entry| revised(snapshot, workflow, entry))
+        .map(|entry| revised(snapshot, workflow, diff, entry))
         .collect();
     if !taken_out.is_empty() {
         steps.push(RevisedMajorStep {
@@ -304,7 +306,12 @@ fn major_steps(
     steps
 }
 
-fn revised(snapshot: &Snapshot, workflow: &Proposal, entry: &DiffEntry) -> RevisedSubstep {
+fn revised(
+    snapshot: &Snapshot,
+    workflow: &Proposal,
+    diff: &RevisionDiff,
+    entry: &DiffEntry,
+) -> RevisedSubstep {
     let now = (entry.change != ChangeKind::New)
         .then(|| snapshot.statuses.get(&entry.substep))
         .flatten()
@@ -315,6 +322,12 @@ fn revised(snapshot: &Snapshot, workflow: &Proposal, entry: &DiffEntry) -> Revis
         change: entry.change.into(),
         change_label: change_label(entry.change).to_string(),
         reason: entry.reason.clone(),
+        rewired: super::revision_rewired::rewiring(
+            &snapshot.manifest.proposal,
+            workflow,
+            diff,
+            entry,
+        ),
         now,
         replaced_by: entry
             .replaced_by

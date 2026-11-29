@@ -149,3 +149,34 @@ fn the_planner_reads_declared_outputs_and_check_results() {
     );
     assert!(text.contains("latest independent check: passed"), "{text}");
 }
+
+#[test]
+fn a_kept_substep_that_stops_waiting_for_redone_work_is_shown_as_rewired() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = approved(dir.path());
+    for id in ["data", "train"] {
+        set_status(dir.path(), &manifest, id, Status::Done);
+    }
+    // `data` is redone, and `train` (kept) no longer builds on it, which also keeps it
+    // from going out of date: the review has to show that.
+    let mut revised = workflow();
+    revised.major_steps[0].substeps[1].depends_on = Vec::new();
+    let change = RevisionProposal {
+        summary: "Redo the data as a notebook.".to_string(),
+        workflow: revised,
+        verdicts: vec![
+            verdict("data", Verdict::Redo, "as a notebook"),
+            verdict("train", Verdict::Keep, ""),
+            verdict("eval", Verdict::Keep, ""),
+            verdict("notes", Verdict::Keep, ""),
+        ],
+        rules: Vec::new(),
+    };
+    let project = Project::load(dir.path()).unwrap();
+    let diff = diff(&manifest, &project, &change);
+    let train = diff.entry("train").unwrap();
+    assert_eq!(train.change, ChangeKind::Unchanged);
+    assert_eq!(train.dependencies_dropped, ["data"]);
+    assert!(train.dependencies_added.is_empty());
+    assert!(diff.entry("eval").unwrap().dependencies_dropped.is_empty());
+}

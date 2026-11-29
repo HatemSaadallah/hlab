@@ -2,7 +2,7 @@
   // One major step of a proposed change: each substep marked with what the change does
   // to it, the planner's reason and where it stands now. Any substep can be selected
   // for a note, including one the change takes out ("keep this one").
-  import { ArrowRight, Check } from "@lucide/svelte";
+  import { ArrowRight, Check, GitBranch } from "@lucide/svelte";
   import type { RevisedMajorStep } from "$lib/ipc/bindings";
   import Badge from "$lib/ui/Badge.svelte";
   import { toneSoft } from "$lib/ui/tone";
@@ -42,6 +42,11 @@
               {#if substep.now}<span class="text-[12px] text-faint">Now: {substep.now}</span>{/if}
             </span>
             {#if substep.reason}<span class="selectable text-[12.5px] leading-relaxed text-muted">{substep.reason}</span>{/if}
+            {#if substep.rewired}
+              <span class="flex items-start gap-1.5 text-[12px] leading-relaxed {substep.rewired.warning ? 'text-warning' : 'text-faint'}">
+                <GitBranch size={12} class="mt-0.5 shrink-0" />{substep.rewired.text}
+              </span>
+            {/if}
             {#if substep.replacedBy.length > 0}
               <span class="flex flex-wrap items-center gap-1.5 text-[12px] text-faint">
                 <ArrowRight size={12} />Replaced by
