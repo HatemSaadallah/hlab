@@ -1,0 +1,52 @@
+# Changelog
+
+What changed in each rlab release, in plain words. The release page and the in-app
+update notes are taken from the section for that version.
+
+## Unreleased
+
+### New
+- **Per-step ETA.** Board rows and graph tiles show when each substep should be done;
+  the substep header says how much work is left and where the estimate comes from.
+- **Compute counts.** The Compute tab's name carries how many runs are running (green)
+  and waiting in a Slurm queue (yellow); each machine shows its own counts, and selecting
+  one lists those runs with a link to each substep.
+- **Model in the message box.** The project chat and each substep's feed show the
+  agent's backend and model next to Send, and let you change them there.
+
+### Fixed
+- A remote run whose launch failed no longer counts as running forever (it used to keep
+  its substep's agent waiting); it is recorded as not started, with the reason in its log.
+- A substep whose agent waits for its run now reads "Run in progress" instead of
+  "Waiting for you", and no longer offers a Continue that did nothing.
+- Why an independent check could not run (usage limit, timeout, unreadable answer) is
+  written to the decision log, so it is still there after a restart.
+- rlab opens one SSH connection per host and reuses it for every read, sync and poll,
+  instead of logging in for each command (clusters rate-limit repeated logins).
+
+## 0.3.0
+
+### New
+- **Desktop app rebuilt on Tauri and Svelte**, replacing the GPUI studio: board and
+  workflow graph, playbook, project chat and substep feeds, Timeline, Runs (with metric
+  charts), Review, Git, Compute, Decision log, Settings and a status bar with Work, Lead,
+  Checker and ETA menus.
+- **Workflow revisions.** Ask the lead to change a running workflow (for example, redo
+  finished code as notebooks); review which substeps are kept, redone, replaced, removed
+  or out of date, and approve it as one change recorded in the decision log.
+- **Paste images** from the clipboard into the chat or a new plan's prompt.
+- **VPN per connection.** Each compute target can name the VPN it needs (GlobalProtect
+  and others); rlab checks it before using that target and can connect it on demand.
+- **Packages for Debian (.deb), Fedora (.rpm) and Arch Linux**, each install-tested in CI,
+  next to the Linux tarball, macOS and Windows builds.
+- Usage limits are remembered per backend until they reset, and AGY's used-up quota is
+  recognised as a limit.
+
+### Fixed
+- Cancelling a run stops its whole process group, locally and over SSH.
+- A Slurm job's end is read from `sacct` once `squeue` has forgotten it.
+- Finished substeps are committed off the workspace thread; files over 20 MB and files
+  with non-ASCII names are handled safely, and commits never pick up unrelated staged work.
+- A restarted substep shows as working rather than blocked, and a stopped substep stays
+  stopped across restarts.
+- A second launch shows the running window instead of starting another rlab.
