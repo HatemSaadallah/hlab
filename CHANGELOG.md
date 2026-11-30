@@ -3,7 +3,9 @@
 What changed in each Assay release, in plain words. The release page and the in-app
 update notes are taken from the section for that version.
 
-## 0.4.0
+## 0.4.1
+
+0.4.0 was never published (its Windows build failed); everything below is new since 0.3.0.
 
 ### Fixes from running a real study
 
