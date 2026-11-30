@@ -62,6 +62,15 @@ fn options_for(dir: &Path) -> Vec<String> {
         format!("ControlPath={}", dir.join("%C").display()),
         "-o".to_string(),
         format!("ControlPersist={PERSIST}"),
+        // A shared connection outlives network changes (Wi-Fi, VPN) that silently kill
+        // it, and every command through a dead one hangs forever. Probing the server
+        // makes a dead connection close within 45 s, so the next command opens a new one.
+        "-o".to_string(),
+        "ServerAliveInterval=15".to_string(),
+        "-o".to_string(),
+        "ServerAliveCountMax=3".to_string(),
+        "-o".to_string(),
+        "ConnectTimeout=20".to_string(),
     ]
 }
 
@@ -173,6 +182,15 @@ mod tests {
             "{options}"
         );
         assert!(options.contains("ControlPersist=10m"), "{options}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_shared_connection_that_went_dead_closes_itself() {
+        let options = options_for(Path::new("/run/user/1000/rlab-ssh-1000")).join(" ");
+        assert!(options.contains("ServerAliveInterval=15"), "{options}");
+        assert!(options.contains("ServerAliveCountMax=3"), "{options}");
+        assert!(options.contains("ConnectTimeout=20"), "{options}");
     }
 
     #[cfg(unix)]
