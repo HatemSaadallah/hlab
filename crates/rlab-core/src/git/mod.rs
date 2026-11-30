@@ -20,7 +20,8 @@ pub use remote::{create_github_repo, fetch, pull, push, remote_url, set_remote, 
 pub use status::{FileChange, Status, parse_status, prefix, staged_outside, status, top_level};
 pub use task::{
     LARGE_FILE_BYTES, TaskCommit, WEIGHT_EXTENSIONS, commit_dropped_task, commit_task,
-    dropped_task_paths, left_out_of_commits, task_paths,
+    commit_tasks, dropped_task_paths, has_uncommitted_paths, left_out_of_commits, task_paths,
+    tasks_paths,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]

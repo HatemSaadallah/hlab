@@ -62,12 +62,13 @@ fn passed(task: &str) -> Request {
 }
 
 #[test]
-fn a_done_substep_that_was_never_committed_is_caught_up() {
-    let (dir, id) = project("done", true);
+fn a_done_standalone_task_that_was_never_committed_is_caught_up() {
+    let (dir, _id) = project("done", true);
     let committed = catch_up(dir.path()).unwrap();
-    assert_eq!(committed, [id]);
+    assert_eq!(committed, ["Finish task: Write notes"]);
     let files = git(dir.path(), &["log", "--name-only", "--format="]);
     assert!(files.lines().any(|file| file == "notes.md"), "{files}");
+    assert!(!files.contains(".rlab/"), "{files}");
     assert!(catch_up(dir.path()).unwrap().is_empty());
 }
 
@@ -94,61 +95,97 @@ fn unfinished_substeps_and_projects_without_auto_commit_are_left_alone() {
 }
 
 #[test]
-fn a_substep_taken_out_of_the_workflow_is_committed_on_its_own_as_dropped() {
+fn dropped_substeps_and_approved_revisions_do_not_pile_up_commits() {
     let (dir, id) = project("abandoned", true);
     let root = dir.path();
-    assert_eq!(catch_up(root).unwrap(), std::slice::from_ref(&id));
-    let message = git(root, &["log", "-1", "--format=%B"]);
-    assert_eq!(
-        message.trim(),
-        format!("Drop substep: Write notes\n\nTask {id} was taken out of the workflow.")
-    );
-    let files = git(root, &["show", "--name-only", "--format=", "HEAD"]);
-    assert!(files.contains(&format!(".rlab/cards/{id}.md")), "{files}");
-    assert!(!files.lines().any(|file| file == "notes.md"), "{files}");
     assert!(catch_up(root).unwrap().is_empty());
-}
-
-#[test]
-fn a_dropped_substep_whose_trace_changed_again_is_committed_again() {
-    let (dir, id) = project("abandoned", true);
-    let root = dir.path();
-    catch_up(root).unwrap();
     let stopped = TraceEvent::now(&id, "work", TraceKind::StepDone);
     let path = rlab_core::project::layout::traces_dir(root).join(format!("{id}.jsonl"));
     trace::append(&path, &stopped).unwrap();
-    assert_eq!(catch_up(root).unwrap(), [id]);
-}
-
-#[test]
-fn a_discarded_planner_is_not_committed_as_a_dropped_substep() {
-    let dir = repo(true);
-    let root = dir.path();
-    let planner = rlab_core::project::plan::start_planning(root, "Compare rates").unwrap();
-    rlab_core::project::plan::discard_planner(root, &planner.meta.id).unwrap();
     assert!(catch_up(root).unwrap().is_empty());
+    let request = Request {
+        approved_revision: Some(2),
+        ..Request::default()
+    };
+    assert!(plan(root, &request).unwrap().is_empty());
 }
 
 #[test]
-fn records_are_committed_in_the_name_of_the_revision_just_approved() {
+fn a_workflow_major_step_commits_once_only_when_every_substep_is_done() {
+    use rlab_core::project::plan::{self, MajorStep, Proposal, Substep, store};
     let dir = repo(true);
     let root = dir.path();
-    let request = Request {
-        approved_revision: Some(2),
-        ..Request::default()
+    let planner = plan::start_planning(root, "Two-substep major step").unwrap();
+    let proposal = Proposal {
+        title: "Demo workflow".into(),
+        kind: rlab_core::types::Kind::Feature,
+        summary: "Test milestone commits".into(),
+        major_steps: vec![MajorStep {
+            id: "core".into(),
+            title: "Build core".into(),
+            summary: String::new(),
+            substeps: vec![
+                Substep {
+                    id: "part-a".into(),
+                    title: "Part A".into(),
+                    kind: rlab_core::types::StepKind::Work,
+                    summary: "Write part A".into(),
+                    depends_on: vec![],
+                    produces: vec!["src/part_a.py".into()],
+                    tools: vec![],
+                    ask: vec![],
+                    gate: None,
+                    subagent: None,
+                    estimate_minutes: None,
+                },
+                Substep {
+                    id: "part-b".into(),
+                    title: "Part B".into(),
+                    kind: rlab_core::types::StepKind::Work,
+                    summary: "Write part B".into(),
+                    depends_on: vec![],
+                    produces: vec!["src/part_b.py".into()],
+                    tools: vec![],
+                    ask: vec![],
+                    gate: None,
+                    subagent: None,
+                    estimate_minutes: None,
+                },
+            ],
+        }],
     };
-    let plan = plan(root, &request).unwrap();
-    assert!(carry_out(root, &plan).is_empty());
-    let subject = git(root, &["log", "-1", "--format=%s"]);
-    assert_eq!(subject.trim(), "Approve workflow revision 2");
-}
+    let draft = store::save_draft(root, &planner.meta.id, &proposal).unwrap();
+    let manifest = plan::approve(root, &planner.meta.id, &draft).unwrap();
+    let task_a = manifest.task_of("part-a").unwrap().to_string();
+    let task_b = manifest.task_of("part-b").unwrap().to_string();
 
-#[test]
-fn an_approved_revision_is_not_committed_without_auto_commit() {
-    let dir = repo(false);
-    let request = Request {
-        approved_revision: Some(2),
-        ..Request::default()
+    let mark_done = |id: &str| {
+        let path = rlab_core::project::layout::cards_dir(root).join(format!("{id}.md"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, text.replace("status: plan", "status: done")).unwrap();
     };
-    assert!(plan(dir.path(), &request).unwrap().is_empty());
+
+    // Only Part A finishes: no milestone commit yet.
+    std::fs::write(root.join("src/part_a.py"), "a = 1\n").unwrap();
+    rlab_core::workflow::record_changed_files(root, &task_a, "work", &["src/part_a.py".into()])
+        .unwrap();
+    mark_done(&task_a);
+    assert!(plan(root, &passed(&task_a)).unwrap().is_empty());
+    assert!(catch_up(root).unwrap().is_empty());
+
+    // Part B finishes too: one milestone commit covers both substeps and excludes .rlab/.
+    std::fs::write(root.join("src/part_b.py"), "b = 2\n").unwrap();
+    rlab_core::workflow::record_changed_files(root, &task_b, "work", &["src/part_b.py".into()])
+        .unwrap();
+    mark_done(&task_b);
+    let p = plan(root, &passed(&task_b)).unwrap();
+    assert_eq!(p.milestones.len(), 1);
+    assert!(carry_out(root, &p).is_empty());
+    let subject = git(root, &["log", "-1", "--format=%s"]);
+    assert_eq!(subject.trim(), "Finish step: Build core");
+    let files = git(root, &["show", "--name-only", "--format=", "HEAD"]);
+    assert!(files.contains("src/part_a.py"), "{files}");
+    assert!(files.contains("src/part_b.py"), "{files}");
+    assert!(!files.contains(".rlab/"), "{files}");
+    assert!(catch_up(root).unwrap().is_empty());
 }

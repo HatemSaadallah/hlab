@@ -131,7 +131,7 @@ pub fn commit_note(root: &Path, changes: &[FileChange], auto_commit: bool) -> Op
     let sorted = everything(root, changes);
     if sorted.work.is_empty() && !sorted.records.is_empty() {
         return Some(if auto_commit {
-            "Only Assay's records changed; Assay commits them as substeps finish.".to_string()
+            "Only Assay's records changed; Assay includes the decision log with the next major step commit.".to_string()
         } else {
             "Only Assay's records changed. Stage them below to commit them yourself.".to_string()
         });
@@ -302,7 +302,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let records = [change("research/decision-log.md", " M")];
         let note = commit_note(dir.path(), &records, true).unwrap();
-        assert!(note.contains("Assay commits them"), "{note}");
+        assert!(note.contains("Assay includes"), "{note}");
         let by_hand = commit_note(dir.path(), &records, false).unwrap();
         assert!(by_hand.contains("Stage them below"), "{by_hand}");
         assert_eq!(commit_note(dir.path(), &[change("a.py", " M")], true), None);

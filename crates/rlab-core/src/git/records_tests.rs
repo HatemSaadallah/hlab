@@ -15,6 +15,8 @@ fn repo() -> tempfile::TempDir {
     git(root, &["config", "user.email", "test@example.org"]).unwrap();
     git(root, &["config", "user.name", "Test"]).unwrap();
     crate::project::scaffold::init(root, None).unwrap();
+    // These legacy record-commit tests exercise committing `.rlab/` directly.
+    std::fs::write(root.join(".gitignore"), ".rlab/state/\n").unwrap();
     dir
 }
 

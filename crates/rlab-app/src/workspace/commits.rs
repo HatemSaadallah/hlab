@@ -236,7 +236,7 @@ mod tests {
     }
 
     #[test]
-    fn an_approved_revision_is_committed_at_once_under_its_name() {
+    fn an_approved_revision_does_not_create_a_standalone_record_commit() {
         static SLOT: GitSlot = GitSlot::new();
         let (dir, _) = done_project();
         let root = dir.path();
@@ -244,18 +244,12 @@ mod tests {
         let waker: Waker = Arc::new(|| {});
         committer.start_if_due(root, &waker, &SLOT);
         wait_for_report(&mut committer);
-        // The catch-up just ran, so only the approval makes this pass start.
+        let before = git(root, &["rev-list", "--count", "HEAD"]);
         committer.revision_approved(2);
         committer.start_if_due(root, &waker, &SLOT);
         let report = wait_for_report(&mut committer);
-        assert!(report.committed && report.failures.is_empty(), "{report:?}");
-        let subjects = git(root, &["log", "--format=%s"]);
-        assert!(
-            subjects
-                .lines()
-                .any(|subject| subject == "Approve workflow revision 2"),
-            "{subjects}"
-        );
+        assert!(!report.committed && report.failures.is_empty(), "{report:?}");
+        assert_eq!(git(root, &["rev-list", "--count", "HEAD"]), before);
     }
 
     #[test]

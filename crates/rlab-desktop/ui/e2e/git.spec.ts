@@ -280,7 +280,7 @@ test("without the GitHub CLI, the account card says how to get it", async ({ pag
 
 test("automatic commit settings are saved when switched", async ({ page }) => {
   await openGit(page);
-  const push = page.getByRole("switch", { name: "Push after each of those commits" });
+  const push = page.getByRole("switch", { name: "Push after each milestone commit" });
   await expect(push).toHaveAttribute("aria-checked", "false");
   await push.click();
   await expect(push).toHaveAttribute("aria-checked", "true");

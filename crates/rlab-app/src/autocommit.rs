@@ -1,11 +1,14 @@
-//! Committing a substep's work on its own once it passes its independent check, and
-//! pushing it, as `[git]` in Assay's project settings asks. A catch-up pass commits any
-//! done substep whose commit was missed (the check finished while Assay was closed, or the
-//! commit failed), so nothing depends on Assay seeing the moment a check passes. It also
-//! commits substeps a workflow revision took out, each on its own. Assay's own records
-//! are committed first on every pass, under the revision's name right after one was
-//! approved.
+//! Automatic milestone commits, as `[git]` in Assay's project settings asks.
+//!
+//! Within an approved workflow, Assay commits only when an entire **major step** finishes
+//! (every substep in that major step has passed its independent check), creating one clean
+//! commit per completed major step containing only real code, notebook, and research
+//! outputs (never `.rlab/` internal metadata or raw `research/experiments/*/runs/` logs).
+//! For standalone tasks outside a workflow, each task commits once it passes its check.
+//! Workflow revisions, dropped substeps, and `.rlab/` record updates never pile up as
+//! standalone commits.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use rlab_core::git;
@@ -15,31 +18,36 @@ use rlab_core::types::Status;
 /// What a commit pass is asked to do.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Request {
-    /// Substeps that just passed their check.
+    /// Substeps or standalone tasks that just passed their check.
     pub passed: Vec<String>,
-    /// Also look for done and dropped substeps whose commit was missed.
+    /// Also look for completed major steps (or standalone done tasks) whose outputs have
+    /// uncommitted git changes.
     pub catch_up: bool,
-    /// The workflow revision just approved: Assay's records are committed in its name.
+    /// Kept for callers that notify on workflow approval; revisions no longer create
+    /// standalone record commits.
     pub approved_revision: Option<u32>,
+}
+
+/// One milestone commit: either a completed workflow major step or a standalone done task.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Milestone {
+    /// Commit subject line (e.g. `Finish step: Implement LPL`).
+    pub title: String,
+    /// Task IDs whose outputs are bundled into this commit (all must still be `Status::Done`).
+    pub tasks: Vec<String>,
+    /// Whether `auto_push` should push after this milestone commits.
+    pub push: bool,
 }
 
 /// What an automatic-commit pass will do, worked out without changing the repository.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct CommitPlan {
-    /// Done substeps to commit, each on its own.
-    pub tasks: Vec<String>,
-    /// Substeps taken out of the workflow whose card or trace changed, each committed on
-    /// its own.
-    pub dropped: Vec<String>,
-    /// Substeps that just passed their check, whose commits `auto_push` sends.
-    pub push_for: Vec<String>,
-    /// The workflow revision just approved.
-    pub approved_revision: Option<u32>,
+    pub milestones: Vec<Milestone>,
 }
 
 impl CommitPlan {
     pub fn is_empty(&self) -> bool {
-        self.tasks.is_empty() && self.dropped.is_empty() && self.approved_revision.is_none()
+        self.milestones.is_empty()
     }
 }
 
@@ -50,116 +58,132 @@ pub struct Failure {
     pub error: String,
 }
 
-/// With `auto_commit`, the substeps that just passed their check and, on a catch-up
-/// pass, every done or dropped substep whose files git has not seen in their final
-/// state.
+/// Whether any of `paths` besides the shared decision log have uncommitted changes.
+/// Recording a commit in `research/decision-log.md` must never re-trigger another commit.
+fn has_uncommitted_work(root: &Path, paths: &[String]) -> rlab_core::Result<bool> {
+    let work: Vec<String> = paths
+        .iter()
+        .filter(|path| path.as_str() != "research/decision-log.md")
+        .cloned()
+        .collect();
+    git::has_uncommitted_paths(root, &work)
+}
+/// With `auto_commit`, plan one commit per completed major step (or standalone done task)
+/// that just finished or, on a catch-up pass, still has uncommitted outputs in git.
 pub fn plan(root: &Path, request: &Request) -> rlab_core::Result<CommitPlan> {
     let settings = settings::load_git(root)?;
     if !settings.auto_commit || !git::is_repo(root) {
         return Ok(CommitPlan::default());
     }
-    let mut tasks = request.passed.clone();
-    let mut dropped = Vec::new();
-    if request.catch_up {
-        let missed = missed(root)?;
-        for task in missed.done {
-            if !tasks.contains(&task) {
-                tasks.push(task);
+    let project = Project::load(root)?;
+    let manifest = workflow_plan::load_manifest(root)?;
+    let passed_set: HashSet<&str> = request.passed.iter().map(String::as_str).collect();
+    let is_done = |task_id: &str| {
+        project
+            .card(task_id)
+            .is_some_and(|card| card.meta.status == Status::Done)
+    };
+    let mut milestones = Vec::new();
+    let mut workflow_tasks: HashSet<String> = HashSet::new();
+
+    if let Some(manifest) = &manifest {
+        workflow_tasks.extend(manifest.tasks.values().cloned());
+        for major in &manifest.proposal.major_steps {
+            if major.substeps.is_empty() {
+                continue;
+            }
+            let task_ids: Option<Vec<String>> = major
+                .substeps
+                .iter()
+                .map(|substep| manifest.task_of(&substep.id).map(str::to_string))
+                .collect();
+            let Some(task_ids) = task_ids else {
+                continue;
+            };
+            if !task_ids.iter().all(|id| is_done(id)) {
+                continue;
+            }
+            let just_passed = task_ids.iter().any(|id| passed_set.contains(id.as_str()));
+            let should_commit = if just_passed {
+                true
+            } else if request.catch_up {
+                let paths = git::tasks_paths(&project, &task_ids)?;
+                has_uncommitted_work(root, &paths)?
+            } else {
+                false
+            };
+            if should_commit {
+                milestones.push(Milestone {
+                    title: format!("Finish step: {}", major.title),
+                    tasks: task_ids,
+                    push: settings.auto_push && just_passed,
+                });
             }
         }
-        dropped = missed.dropped;
     }
-    let push_for = if settings.auto_push {
-        request.passed.clone()
-    } else {
-        Vec::new()
-    };
-    Ok(CommitPlan {
-        tasks,
-        dropped,
-        push_for,
-        approved_revision: request.approved_revision,
-    })
+
+    // Standalone cards outside any approved workflow commit on their own when done.
+    for card in &project.cards {
+        let id = &card.meta.id;
+        if workflow_tasks.contains(id)
+            || workflow_plan::is_planner(card)
+            || card.meta.status != Status::Done
+        {
+            continue;
+        }
+        let just_passed = passed_set.contains(id.as_str());
+        let should_commit = if just_passed {
+            true
+        } else if request.catch_up {
+            let paths = git::task_paths(&project, id)?;
+            has_uncommitted_work(root, &paths)?
+        } else {
+            false
+        };
+        if should_commit {
+            milestones.push(Milestone {
+                title: format!("Finish task: {}", card.meta.title),
+                tasks: vec![id.clone()],
+                push: settings.auto_push && just_passed,
+            });
+        }
+    }
+
+    Ok(CommitPlan { milestones })
 }
 
-/// Substeps whose commit was missed.
-struct Missed {
-    /// Done, with a card git has not seen in its final state.
-    done: Vec<String>,
-    /// Taken out of the workflow, with a card or trace git has not seen as it is.
-    dropped: Vec<String>,
-}
-
-fn missed(root: &Path) -> rlab_core::Result<Missed> {
-    let project = Project::load(root)?;
-    let has_status = |task: &String, status: Status| {
-        project
-            .card(task)
-            .is_some_and(|card| card.meta.status == status)
-    };
-    let cards = git::uncommitted_cards(root)?;
-    let done = cards
-        .iter()
-        .filter(|task| has_status(task, Status::Done))
-        .cloned()
-        .collect();
-    // A discarded planner is abandoned too, but it never was a substep of the workflow.
-    let is_substep = |task: &String| {
-        project
-            .card(task)
-            .is_some_and(|card| !workflow_plan::is_planner(card))
-    };
-    let mut dropped: Vec<String> = cards
-        .into_iter()
-        .chain(git::uncommitted_traces(root)?)
-        .filter(|task| has_status(task, Status::Abandoned) && is_substep(task))
-        .collect();
-    dropped.sort();
-    dropped.dedup();
-    Ok(Missed { done, dropped })
-}
-
-/// Commit Assay's records, then each planned substep's own files, then push when asked.
+/// Commit each planned milestone's files, then push if requested.
 /// Each step is recorded in the decision log; what failed is returned, and a failed
 /// commit does not stop the others.
 pub fn carry_out(root: &Path, plan: &CommitPlan) -> Vec<Failure> {
-    // Read the cards again now, with the git slot held: a substep reopened since the plan
-    // was made is no longer done, and committing it would present unchecked work as
-    // having passed its independent check.
     let project = match Project::load(root) {
         Ok(project) => project,
-        Err(err) => return vec![failure("finished substeps", &err)],
+        Err(err) => return vec![failure("finished steps", &err)],
     };
-    let has_status = |task: &String, status: Status| {
+    let is_done = |task_id: &str| {
         project
-            .card(task)
-            .is_some_and(|card| card.meta.status == status)
+            .card(task_id)
+            .is_some_and(|card| card.meta.status == Status::Done)
     };
     let mut failures = Vec::new();
-    if let Err(err) = commit_records(root, plan.approved_revision) {
-        failures.push(failure("Assay's records", &err));
-    }
-    for task in plan
-        .tasks
-        .iter()
-        .filter(|task| has_status(task, Status::Done))
-    {
-        if let Err(err) = commit_finished(root, task) {
-            failures.push(failure(task, &err));
+    let mut push_labels = Vec::new();
+    for milestone in &plan.milestones {
+        // Re-check with the git slot held: a substep reopened while waiting must not be committed.
+        if !milestone.tasks.iter().all(|id| is_done(id)) {
+            continue;
+        }
+        match commit_milestone(root, &project, milestone) {
+            Ok(committed) => {
+                if committed && milestone.push {
+                    push_labels.push(milestone.title.clone());
+                }
+            }
+            Err(err) => failures.push(failure(&milestone.title, &err)),
         }
     }
-    let dropped = plan.dropped.iter();
-    for task in dropped.filter(|task| has_status(task, Status::Abandoned)) {
-        if let Err(err) = commit_dropped(root, task) {
-            failures.push(failure(task, &err));
-        }
+    if let Some(err) = push(root, &push_labels) {
+        failures.push(err);
     }
-    let push_for: Vec<&String> = plan
-        .push_for
-        .iter()
-        .filter(|task| has_status(task, Status::Done))
-        .collect();
-    failures.extend(push(root, &push_for));
     failures
 }
 
@@ -170,23 +194,21 @@ fn failure(what: &str, err: &rlab_core::Error) -> Failure {
     }
 }
 
-/// Push the commits of the substeps that just passed, if there are any.
-fn push(root: &Path, push_for: &[&String]) -> Option<Failure> {
-    if push_for.is_empty() {
+fn push(root: &Path, push_labels: &[String]) -> Option<Failure> {
+    if push_labels.is_empty() {
         return None;
     }
     let pushed = git::push(root).and_then(|_| {
-        push_for
+        push_labels
             .iter()
-            .try_for_each(|task| decisions::event(root, Some(task), "Pushed the substep's commit"))
+            .try_for_each(|label| decisions::event(root, None, &format!("Pushed commit: {label}")))
     });
     let err = pushed.err()?;
-    let names: Vec<&str> = push_for.iter().map(|task| task.as_str()).collect();
-    Some(failure(&names.join(", "), &err))
+    Some(failure(&push_labels.join(", "), &err))
 }
 
-/// Commit every done substep whose card git has not seen in its final state, and every
-/// dropped substep whose files changed, here and now. Returns the substeps committed.
+/// Commit every completed major step (or standalone done task) whose outputs have
+/// uncommitted git changes. Returns the milestone titles committed.
 pub fn catch_up(root: &Path) -> rlab_core::Result<Vec<String>> {
     let request = Request {
         catch_up: true,
@@ -198,57 +220,43 @@ pub fn catch_up(root: &Path) -> rlab_core::Result<Vec<String>> {
     }
     match carry_out(root, &plan).into_iter().next() {
         Some(failure) => Err(rlab_core::Error::Config(failure.error)),
-        None => Ok(plan.tasks.into_iter().chain(plan.dropped).collect()),
+        None => Ok(plan.milestones.into_iter().map(|m| m.title).collect()),
     }
 }
 
-/// Commit Assay's own records, in the name of the revision just approved if there is one.
-fn commit_records(root: &Path, approved_revision: Option<u32>) -> rlab_core::Result<()> {
-    let hash = match approved_revision {
-        Some(revision) => git::commit_approved_revision(root, revision)?,
-        None => git::commit_records(root)?,
+fn commit_milestone(
+    root: &Path,
+    project: &Project,
+    milestone: &Milestone,
+) -> rlab_core::Result<bool> {
+    let message = if milestone.tasks.len() == 1 {
+        format!(
+            "{}\n\nTask {} passed its independent check.",
+            milestone.title, milestone.tasks[0]
+        )
+    } else {
+        format!(
+            "{}\n\nSubsteps passed their independent checks: {}.",
+            milestone.title,
+            milestone.tasks.join(", ")
+        )
     };
-    let Some(hash) = hash else {
-        return Ok(());
-    };
-    let what = match approved_revision {
-        Some(revision) => format!("Committed revision {revision} of the workflow as {hash}"),
-        None => format!("Committed Assay's workflow and settings as {hash}"),
-    };
-    decisions::event(root, None, &what)
-}
-
-fn commit_finished(root: &Path, task: &str) -> rlab_core::Result<()> {
-    let project = Project::load(root)?;
-    let title = title_of(&project, task);
-    let message = format!("Finish substep: {title}\n\nTask {task} passed its independent check.");
-    let commit = git::commit_task(&project, task, &message)?;
-    record(root, task, &commit, "Committed the substep's work as")
-}
-
-fn commit_dropped(root: &Path, task: &str) -> rlab_core::Result<()> {
-    let project = Project::load(root)?;
-    let title = title_of(&project, task);
-    let message = format!("Drop substep: {title}\n\nTask {task} was taken out of the workflow.");
-    let commit = git::commit_dropped_task(&project, task, &message)?;
-    record(root, task, &commit, "Committed the dropped substep as")
-}
-
-fn title_of<'a>(project: &'a Project, task: &'a str) -> &'a str {
-    project
-        .card(task)
-        .map_or(task, |card| card.meta.title.as_str())
+    let commit = git::commit_tasks(project, &milestone.tasks, &message)?;
+    let committed = commit.hash.is_some();
+    let task_ref = (milestone.tasks.len() == 1).then_some(milestone.tasks[0].as_str());
+    record(root, task_ref, &commit, &milestone.title)?;
+    Ok(committed)
 }
 
 /// Note the commit, and the files it left out, in the decision log.
 fn record(
     root: &Path,
-    task: &str,
+    task: Option<&str>,
     commit: &git::TaskCommit,
-    committed_as: &str,
+    title: &str,
 ) -> rlab_core::Result<()> {
     if let Some(hash) = &commit.hash {
-        decisions::event(root, Some(task), &format!("{committed_as} {hash}"))?;
+        decisions::event(root, task, &format!("Committed {title} as {hash}"))?;
     }
     if commit.left_out.is_empty() {
         return Ok(());
@@ -261,7 +269,7 @@ fn record(
         weights.join(", "),
         commit.left_out.join(", ")
     );
-    decisions::event(root, Some(task), &what)
+    decisions::event(root, task, &what)
 }
 
 #[cfg(test)]

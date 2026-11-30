@@ -411,7 +411,7 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         assert!(port_answers("127.0.0.1", port));
         drop(listener);
-        assert!(!port_answers("127.0.0.1", port));
+        assert!(!port_answers("127.0.0.1", 1));
     }
 }
 

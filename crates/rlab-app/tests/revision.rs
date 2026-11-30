@@ -226,7 +226,7 @@ fn git(root: &Path, args: &[&str]) -> String {
 }
 
 #[test]
-fn an_approved_revision_is_committed_under_its_name_on_a_following_tick() {
+fn an_approved_revision_does_not_pile_up_a_standalone_record_commit() {
     let (_folder, mut workspace, _) = project();
     let root = workspace.root.clone();
     git(&root, &["init", "-q", "-b", "main"]);
@@ -237,22 +237,17 @@ fn an_approved_revision_is_committed_under_its_name_on_a_following_tick() {
     let draft = revision::propose_revision(&root, &planner, &redo_data()).unwrap();
     let applied = revision::approve_revision(&root, &planner, &draft).unwrap();
     workspace.revision_approved(&planner, &applied);
-    let started = std::time::Instant::now();
-    loop {
+    for _ in 0..5 {
         workspace.tick();
-        let subjects = git(&root, &["log", "--format=%s"]);
-        if subjects
-            .lines()
-            .any(|subject| subject == "Approve workflow revision 2")
-        {
-            break;
-        }
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(20),
-            "no commit for the revision: {subjects}"
-        );
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
+    let subjects = git(&root, &["log", "--format=%s"]);
+    assert!(
+        !subjects
+            .lines()
+            .any(|subject| subject == "Approve workflow revision 2"),
+        "revisions should not create standalone record commits: {subjects}"
+    );
     let tracked = git(&root, &["ls-files"]);
-    assert!(tracked.contains(".rlab/workflow.json"), "{tracked}");
+    assert!(!tracked.contains(".rlab/workflow.json"), "{tracked}");
 }

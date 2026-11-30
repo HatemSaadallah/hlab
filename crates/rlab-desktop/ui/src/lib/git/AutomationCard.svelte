@@ -14,17 +14,17 @@
   const settings = $derived([
     {
       id: "auto-commit",
-      label: "Commit each substep that passes",
-      detail: "When a substep passes its check, Assay commits its files with a message saying what was done.",
+      label: "Commit each major step when finished",
+      detail: "When every substep in a major step passes its check, Assay commits its code and research outputs as one commit (internal .rlab/ metadata and raw runs stay out of git).",
       checked: repo.autoCommit,
       change: (on: boolean) => save(on, repo.autoPush),
     },
     {
       id: "auto-push",
-      label: "Push after each of those commits",
+      label: "Push after each milestone commit",
       detail: repo.autoCommit
-        ? "Puts every automatic commit on the remote straight away. Off, they wait for you to Sync."
-        : "Only matters while substeps are committed automatically.",
+        ? "Puts every automatic milestone commit on the remote straight away. Off, they wait for you to Sync."
+        : "Only matters while automatic milestone commits are on.",
       checked: repo.autoPush,
       change: (on: boolean) => save(repo.autoCommit, on),
     },
