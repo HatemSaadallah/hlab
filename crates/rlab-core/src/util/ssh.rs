@@ -3,13 +3,17 @@
 //! a run and polling its job log in once instead of every time: clusters rate-limit (or
 //! lock out) accounts that open many logins in a short time.
 
+// Connection sharing exists only where OpenSSH has ControlMaster (not Windows).
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
 
 /// How long the shared connection stays open after its last use.
+#[cfg(unix)]
 const PERSIST: &str = "10m";
 
 /// Where the connection sockets live: a folder only this user can open, under the
 /// per-user runtime folder when there is one.
+#[cfg(unix)]
 fn socket_dir() -> PathBuf {
     let base = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
@@ -21,11 +25,6 @@ fn socket_dir() -> PathBuf {
 fn user_id() -> u32 {
     // SAFETY: getuid has no preconditions and cannot fail.
     unsafe { libc::getuid() }
-}
-
-#[cfg(not(unix))]
-fn user_id() -> u32 {
-    0
 }
 
 #[cfg(unix)]
@@ -54,6 +53,7 @@ pub fn shared_connection_options() -> Vec<String> {
     Vec::new()
 }
 
+#[cfg(unix)]
 fn options_for(dir: &Path) -> Vec<String> {
     vec![
         "-o".to_string(),
@@ -67,9 +67,11 @@ fn options_for(dir: &Path) -> Vec<String> {
 
 /// Programs an agent's shell may use to reach other machines, which Assay wraps so they
 /// share connections too (`rsync` and `git` reach hosts through `ssh`).
+#[cfg(unix)]
 const WRAPPED: [&str; 2] = ["ssh", "scp"];
 
 /// The first `name` on `path_list` outside `skip`: the real program a wrapper calls.
+#[cfg(unix)]
 fn real_program(path_list: &std::ffi::OsStr, name: &str, skip: &Path) -> Option<PathBuf> {
     std::env::split_paths(path_list)
         .filter(|dir| dir != skip)
@@ -79,6 +81,7 @@ fn real_program(path_list: &std::ffi::OsStr, name: &str, skip: &Path) -> Option<
 
 /// A POSIX shell script that runs `program` with the shared-connection options first
 /// (ssh keeps the first value it gets for an option).
+#[cfg(unix)]
 fn wrapper_script(program: &Path, options: &[String]) -> String {
     let quote = |text: &str| format!("'{}'", text.replace('\'', "'\\''"));
     let options: Vec<String> = options.iter().map(|option| quote(option)).collect();
@@ -90,6 +93,7 @@ fn wrapper_script(program: &Path, options: &[String]) -> String {
 }
 
 /// Write the `ssh` and `scp` wrappers into `bin` for the programs on `path_list`.
+#[cfg(unix)]
 fn write_wrappers(bin: &Path, path_list: &std::ffi::OsStr, options: &[String]) -> bool {
     use std::os::unix::fs::PermissionsExt;
     if std::fs::create_dir_all(bin).is_err() {
@@ -159,6 +163,7 @@ pub fn rsync_shell() -> String {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn every_host_shares_one_connection_that_outlives_each_command() {
         let options = options_for(Path::new("/run/user/1000/rlab-ssh-1000")).join(" ");
