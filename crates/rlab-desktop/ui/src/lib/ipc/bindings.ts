@@ -223,7 +223,7 @@ export const commands = {
 	computeSelect: (key: string | null, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_select", { key }, options)),
 	/**  Read `key` again: a target's VPN and cluster or server, this computer, or a hub. */
 	computeRefresh: (key: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_refresh", { key }, options)),
-	/**  Check a target's VPN again. */
+	/**  Check a target's VPN again (and whether the host answers directly without it). */
 	computeCheckVpn: (name: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("compute_check_vpn", { name }, options)),
 	/**  Connect a target's VPN with its client, then read the target. */
 	computeConnectVpn: (name: string, options?: InvokeOptions) => typedError<string, string>(__TAURI_INVOKE("compute_connect_vpn", { name }, options)),
@@ -2568,7 +2568,7 @@ export type VerdictView = {
 
 export type VpnChoice = "none" | "global-protect" | "network-manager" | "interface";
 
-export type VpnStatus = "not-checked" | "checking" | "connecting" | "connected" | "elsewhere" | "disconnected";
+export type VpnStatus = "not-checked" | "checking" | "connecting" | "connected" | "direct" | "elsewhere" | "disconnected";
 
 export type VpnView = {
 	/**  "GlobalProtect", "NetworkManager", "Network interface". */

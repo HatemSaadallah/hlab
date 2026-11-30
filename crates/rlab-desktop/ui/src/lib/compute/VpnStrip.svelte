@@ -1,6 +1,6 @@
 <script lang="ts">
   // This connection's own VPN: whether it is up, and connecting it from here.
-  import { Copy, RotateCw, ShieldCheck, ShieldOff, ShieldQuestion } from "@lucide/svelte";
+  import { Copy, RotateCw, ShieldCheck, ShieldOff, ShieldQuestion, Wifi } from "@lucide/svelte";
   import { commands, type VpnStatus, type VpnView } from "$lib/ipc/bindings";
   import Button from "$lib/ui/Button.svelte";
   import { copy } from "./actions";
@@ -14,6 +14,7 @@
 
   const looks: Record<VpnStatus, { box: string; icon: string }> = {
     connected: { box: "border-success/25 bg-success/5", icon: "bg-success/15 text-success" },
+    direct: { box: "border-success/25 bg-success/5", icon: "bg-success/15 text-success" },
     elsewhere: { box: "border-warning/35 bg-warning/8", icon: "bg-warning/15 text-warning" },
     disconnected: { box: "border-warning/35 bg-warning/8", icon: "bg-warning/15 text-warning" },
     checking: { box: "border-line bg-surface", icon: "bg-info/12 text-info" },
@@ -39,6 +40,7 @@
 <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border px-4 py-3 {look.box}" aria-live="polite" aria-label="VPN">
   <span class="grid size-8 shrink-0 place-items-center rounded-lg {look.icon}">
     {#if vpn.status === "connected"}<ShieldCheck size={16} />
+    {:else if vpn.status === "direct"}<Wifi size={16} />
     {:else if busy}<RotateCw size={15} class="animate-spin" />
     {:else if vpn.status === "not-checked"}<ShieldQuestion size={16} />
     {:else}<ShieldOff size={16} />{/if}

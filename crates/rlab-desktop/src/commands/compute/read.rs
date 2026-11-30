@@ -2,7 +2,6 @@
 
 use rlab_core::compute::{self, local, slurm};
 use rlab_core::runs::targets::Target;
-use rlab_core::runs::vpn::{Vpn, VpnState};
 use rlab_core::types::TargetKind;
 
 use super::store::{Load, Outcome, ReadJob, TargetRead};
@@ -13,8 +12,8 @@ impl ReadJob {
     pub fn run(self) -> Outcome {
         match self {
             ReadJob::Target { name, target } => read_target(name, target),
-            ReadJob::Vpn { name, vpn } => {
-                let state = vpn.state();
+            ReadJob::Vpn { name, target, vpn } => {
+                let state = vpn.state_for(&target);
                 Outcome::Vpn { name, vpn, state }
             }
             ReadJob::Local { root } => Outcome::Local(Load::from(local::snapshot(&root))),
@@ -24,12 +23,12 @@ impl ReadJob {
     }
 }
 
-/// A closed VPN stops the read before ssh, so it reads as "connect the VPN".
+/// A closed VPN stops the read before ssh unless the host answers directly on this network.
 fn read_target(name: String, target: Box<Target>) -> Outcome {
-    let vpn = target.vpn.as_ref().map(Vpn::state);
+    let vpn = target.vpn.as_ref().map(|vpn| vpn.state_for(&target));
     let vpn_closed = vpn
         .as_ref()
-        .is_some_and(|state| !matches!(state, VpnState::Connected { .. }));
+        .is_some_and(|state| !state.allows_connection());
     let load = if vpn_closed {
         Load::NeedsVpn { at: now() }
     } else {

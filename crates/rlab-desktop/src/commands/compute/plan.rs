@@ -35,6 +35,7 @@ pub fn missing(reads: &Reads, catalog: &Catalog, selected: &Item, root: &Path) -
         {
             jobs.push(ReadJob::Vpn {
                 name: name.clone(),
+                target: Box::new(target.clone()),
                 vpn: vpn.clone(),
             });
         }

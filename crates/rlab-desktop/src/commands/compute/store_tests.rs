@@ -228,6 +228,12 @@ fn a_vpn_found_connected_reads_the_targets_that_waited_for_it() {
     assert!(still_down.is_empty());
     let up = reads.finish(Outcome::Vpn {
         name: "hpc".into(),
+        vpn: vpn.clone(),
+        state: VpnState::Direct,
+    });
+    assert_eq!(names(&up), ["target hpc"]);
+    let up = reads.finish(Outcome::Vpn {
+        name: "hpc".into(),
         vpn,
         state: VpnState::Connected { via: "gp0".into() },
     });

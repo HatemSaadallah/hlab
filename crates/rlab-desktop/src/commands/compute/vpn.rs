@@ -14,6 +14,7 @@ pub enum VpnStatus {
     Checking,
     Connecting,
     Connected,
+    Direct,
     Elsewhere,
     Disconnected,
 }
@@ -90,6 +91,13 @@ fn known(
             VpnStatus::Connected,
             "VPN connected".to_string(),
             Some(via.clone()),
+        ),
+        VpnState::Direct => (
+            VpnStatus::Direct,
+            "Reachable on this network".to_string(),
+            Some(format!(
+                "Direct connection — {client} VPN is not needed here."
+            )),
         ),
         VpnState::Elsewhere { gateway } => (
             VpnStatus::Elsewhere,
@@ -182,5 +190,18 @@ mod tests {
         let view = view("box", &vpn, Some(&load));
         assert!(!view.can_connect);
         assert!(view.detail.unwrap().contains("its own app"));
+    }
+
+    #[test]
+    fn a_directly_reachable_host_needs_no_vpn() {
+        let load = VpnLoad::Known {
+            state: VpnState::Direct,
+            at: 10.0,
+        };
+        let view = view("hpc", &globalprotect(), Some(&load));
+        assert_eq!(view.status, VpnStatus::Direct);
+        assert_eq!(view.headline, "Reachable on this network");
+        assert!(view.detail.unwrap().contains("GlobalProtect VPN is not needed"));
+        assert!(!view.can_connect);
     }
 }

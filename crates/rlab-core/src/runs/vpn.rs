@@ -74,6 +74,9 @@ pub enum VpnState {
     Connected {
         via: String,
     },
+    /// The VPN is not connected, but the target host answers directly on this network
+    /// (e.g. on campus where the VPN is not required).
+    Direct,
     /// The client is connected, but to another network's gateway.
     Elsewhere {
         gateway: String,
@@ -81,7 +84,24 @@ pub enum VpnState {
     Disconnected,
 }
 
+impl VpnState {
+    /// Whether the target can be reached without connecting the VPN first.
+    pub fn allows_connection(&self) -> bool {
+        matches!(self, VpnState::Connected { .. } | VpnState::Direct)
+    }
+}
+
 impl Vpn {
+    /// Whether `target` can be reached through this VPN, or directly on the current
+    /// network (for example, on campus where no VPN is needed).
+    pub fn state_for(&self, target: &Target) -> VpnState {
+        let state = self.state();
+        if !matches!(state, VpnState::Connected { .. }) && host_answers(target) {
+            return VpnState::Direct;
+        }
+        state
+    }
+
     /// Whether this VPN is up. GlobalProtect connects to one gateway at a time, so it only
     /// counts when its gateway is this connection's portal (or a gateway on the same site).
     pub fn state(&self) -> VpnState {
@@ -262,13 +282,9 @@ pub fn require(name: &str, target: &Target) -> Result<()> {
         .map_or("with its app".to_string(), |command| {
             format!("with `{}`", command.join(" "))
         });
-    let state = vpn.state();
-    // The VPN is only a means to reach the host: when the host answers, never refuse.
-    if matches!(state, VpnState::Connected { .. }) || host_answers(target) {
-        return Ok(());
-    }
-    match state {
-        VpnState::Connected { .. } => Ok(()),
+    // The VPN is only a means to reach the host: when the host answers directly, never refuse.
+    match vpn.state_for(target) {
+        VpnState::Connected { .. } | VpnState::Direct => Ok(()),
         VpnState::Elsewhere { gateway } => Err(Error::Config(format!(
             "{name} needs its VPN, but {} is connected to {gateway}; connect it {how}",
             vpn.client.label()
@@ -279,19 +295,23 @@ pub fn require(name: &str, target: &Target) -> Result<()> {
     }
 }
 
-/// Whether the target's ssh port accepts a connection within a few seconds. Hosts given as
-/// `~/.ssh/config` aliases that do not resolve count as not answering.
+/// Whether the target's ssh port accepts a connection within a couple of seconds. Hosts
+/// given as `~/.ssh/config` aliases that do not resolve count as not answering.
 fn host_answers(target: &Target) -> bool {
-    use std::net::{TcpStream, ToSocketAddrs};
     let Some(login) = target.host.as_deref() else {
         return false;
     };
     let machine = login.rsplit('@').next().unwrap_or(login);
-    let Ok(mut addresses) = (machine, 22).to_socket_addrs() else {
+    port_answers(machine, 22)
+}
+
+fn port_answers(machine: &str, port: u16) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let Ok(mut addresses) = (machine, port).to_socket_addrs() else {
         return false;
     };
     addresses.any(|address| {
-        TcpStream::connect_timeout(&address, std::time::Duration::from_secs(3)).is_ok()
+        TcpStream::connect_timeout(&address, std::time::Duration::from_secs(2)).is_ok()
     })
 }
 
@@ -381,6 +401,17 @@ mod tests {
         };
         // With the CLI unsure, the tunnel interface decides (`lo` is always up).
         assert!(matches!(vpn.state_from(None), VpnState::Connected { .. }));
+    }
+
+    #[test]
+    fn direct_reachability_allows_connection_without_vpn() {
+        assert!(VpnState::Direct.allows_connection());
+        assert!(!VpnState::Disconnected.allows_connection());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        assert!(port_answers("127.0.0.1", port));
+        drop(listener);
+        assert!(!port_answers("127.0.0.1", port));
     }
 }
 

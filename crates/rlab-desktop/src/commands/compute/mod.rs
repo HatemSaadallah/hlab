@@ -153,7 +153,7 @@ pub async fn compute_refresh(
     Ok(())
 }
 
-/// Check a target's VPN again.
+/// Check a target's VPN again (and whether the host answers directly without it).
 #[tauri::command]
 #[specta::specta]
 pub async fn compute_check_vpn(
@@ -162,8 +162,16 @@ pub async fn compute_check_vpn(
     name: String,
 ) -> Result<(), String> {
     let here = here(&engine).await?;
-    if let Some(vpn) = here.target(&name)?.vpn {
-        start(&app, vec![store::ReadJob::Vpn { name, vpn }]);
+    let target = here.target(&name)?;
+    if let Some(vpn) = target.vpn.clone() {
+        start(
+            &app,
+            vec![store::ReadJob::Vpn {
+                name,
+                target: Box::new(target),
+                vpn,
+            }],
+        );
     }
     Ok(())
 }
@@ -181,14 +189,15 @@ pub async fn compute_connect_vpn(
     name: String,
 ) -> Result<String, String> {
     let here = here(&engine).await?;
-    let vpn = here
-        .target(&name)?
+    let target = here.target(&name)?;
+    let vpn = target
         .vpn
+        .clone()
         .ok_or_else(|| format!("{name} has no VPN set."))?;
     store(&app).lock().set_vpn(&name, &vpn, VpnLoad::Connecting);
     notify(&app).await;
     let client = vpn.client.label();
-    let connecting = connect_vpn(app.clone(), name.clone(), vpn);
+    let connecting = connect_vpn(app.clone(), name.clone(), target, vpn);
     let connecting = tauri::async_runtime::spawn(connecting);
     let Ok(joined) = tokio::time::timeout(CONNECT_WAIT, connecting).await else {
         store(&app).lock().stop_waiting_for_vpn(&name);
@@ -212,10 +221,12 @@ pub async fn compute_connect_vpn(
 async fn connect_vpn(
     app: AppHandle,
     name: String,
+    target: Target,
     vpn: Vpn,
 ) -> Result<rlab_core::Result<String>, String> {
     let client = vpn.clone();
-    let (connected, state) = blocking(move || Ok((client.connect(), client.state()))).await?;
+    let (connected, state) =
+        blocking(move || Ok((client.connect(), client.state_for(&target)))).await?;
     let waiting = store(&app).lock().finish(Outcome::Vpn { name, vpn, state });
     start(&app, waiting);
     notify(&app).await;

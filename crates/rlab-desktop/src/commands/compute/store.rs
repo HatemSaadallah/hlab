@@ -203,7 +203,7 @@ impl Reads {
                     self.set_vpn(name, vpn, VpnLoad::Checking);
                 }
             }
-            ReadJob::Vpn { name, vpn } => self.set_vpn(name, vpn, VpnLoad::Checking),
+            ReadJob::Vpn { name, vpn, .. } => self.set_vpn(name, vpn, VpnLoad::Checking),
             ReadJob::Local { .. } => self.local = Some(Load::again(self.local.take())),
             ReadJob::Kaggle => self.kaggle = Some(Load::again(self.kaggle.take())),
             ReadJob::HuggingFace => {
@@ -256,7 +256,7 @@ impl Reads {
                 self.targets.insert(name, entry);
             }
             Outcome::Vpn { name, vpn, state } => {
-                let up = matches!(state, VpnState::Connected { .. });
+                let up = state.allows_connection();
                 let at = now();
                 self.set_vpn(&name, &vpn, VpnLoad::Known { state, at });
                 if up {
@@ -296,6 +296,7 @@ pub enum ReadJob {
     },
     Vpn {
         name: String,
+        target: Box<Target>,
         vpn: Vpn,
     },
     Local {

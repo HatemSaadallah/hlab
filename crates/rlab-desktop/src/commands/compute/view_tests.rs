@@ -159,3 +159,31 @@ fn this_computer_warns_when_disk_runs_low() {
     }));
     assert_eq!((text.as_str(), tone), ("2.0 GB disk free", Tone::Warn));
 }
+
+#[test]
+fn direct_network_reachability_shows_cluster_status_without_vpn_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let (catalog, files) = fixtures::catalog(dir.path());
+    let mut reads = Reads::default();
+    let hpc = catalog.get("hpc").unwrap().clone();
+    reads.selected = Some(Item::Target("hpc".into()));
+    reads.finish(Outcome::Target {
+        name: "hpc".into(),
+        target: Box::new(hpc.clone()),
+        vpn: Some(VpnState::Direct),
+        load: Load::Ready {
+            value: TargetRead::Cluster(Box::new(fixtures::snapshot())),
+            at: 12.0,
+        },
+    });
+    assert_eq!(
+        target_status("hpc", &hpc, &reads).0,
+        "3 GPUs free · 1 of your jobs running"
+    );
+    let overview = overview(&context(&catalog, &reads, &files));
+    let detail = overview.detail.target.unwrap();
+    assert_eq!(detail.read.state, ReadState::Ready);
+    let vpn = detail.vpn.unwrap();
+    assert_eq!(vpn.headline, "Reachable on this network");
+    assert!(!vpn.can_connect);
+}

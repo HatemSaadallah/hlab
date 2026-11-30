@@ -16,7 +16,7 @@
     <div class="min-w-0">
       <p class="text-[13.5px] font-medium">Connect the VPN to read {what}</p>
       <p class="mt-1 text-[12.5px] leading-relaxed text-muted">
-        It sits behind its {vpn ?? ""} VPN, which is not connected, so Assay did not try to reach it. Connect the VPN above; Assay reads it as soon as the VPN is up.
+        It sits behind its {vpn ?? ""} VPN, which is not connected, and the host did not answer directly. Connect the VPN above (or press Check again on a direct campus network); Assay reads it as soon as it is reachable.
       </p>
     </div>
   </div>
