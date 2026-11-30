@@ -440,6 +440,13 @@ pub fn block(root: &Path, card_id: &str, reason: &str) -> Result<()> {
             "a planner cannot be blocked; ask the researcher instead".to_string(),
         ));
     }
+    if let Some(waiting) = unfinished_prerequisites(root, &project, card_id)? {
+        return Err(Error::Config(format!(
+            "this substep waits on {} to pass their checks first. Waiting for a prerequisite \
+             is not a block: end your turn, and Assay starts you again when they pass.",
+            waiting.join(", ")
+        )));
+    }
     let going = runs_going(root, card_id)?;
     if !going.is_empty() {
         return Err(Error::Config(format!(

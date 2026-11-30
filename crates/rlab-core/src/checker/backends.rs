@@ -260,7 +260,7 @@ pub fn run(
     skills: &SessionSkills,
 ) -> Result<Verdict> {
     let answer = run_answer(name, config, root, card_id, files, skills)?;
-    serde_json::from_str(answer.trim()).map_err(|err| {
+    first_json(&answer).map_err(|err| {
         // Kept, so an answer Assay could not read can be looked at instead of guessed.
         let kept = files.dir.join(format!("{name}.unreadable.txt"));
         let _ = std::fs::write(&kept, &answer);
@@ -272,6 +272,16 @@ pub fn run(
             ),
         }
     })
+}
+
+/// The first JSON value in a checker's answer. Some programs print their answer twice
+/// (once per line); the first complete one is the answer.
+pub fn first_json<T: serde::de::DeserializeOwned>(answer: &str) -> serde_json::Result<T> {
+    let mut values = serde_json::Deserializer::from_str(answer.trim()).into_iter::<T>();
+    match values.next() {
+        Some(value) => value,
+        None => serde_json::from_str(answer.trim()),
+    }
 }
 
 /// Run one checker read-only to its answer, whatever schema `files` holds.
@@ -409,5 +419,13 @@ mod tests {
         command.arg("5");
         let outcome = run_with_timeout(&mut command, Duration::from_millis(300));
         assert!(outcome.unwrap_err().contains("timed out"));
+    }
+
+    #[test]
+    fn an_answer_printed_twice_is_read_once() {
+        let once = r#"{"verdict":"pass","summary":"ok","findings":[]}"#;
+        let verdict: Verdict = first_json(&format!("{once}\n{once}\n")).unwrap();
+        assert_eq!(verdict.summary, "ok");
+        assert!(first_json::<Verdict>("not json").is_err());
     }
 }

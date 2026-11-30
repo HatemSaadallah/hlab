@@ -29,6 +29,8 @@ pub enum SubstepStatus {
     WaitingForRuns(Vec<String>),
     /// Its agent ended its turn while the checker reviews its plan before a full run.
     WaitingForPlanReview,
+    /// Its agent ended its turn until the substeps it builds on pass their checks.
+    WaitingOnPrerequisites,
     /// Its agent ended its turn without finishing, even after Assay asked it to carry on.
     StoppedEarly,
     /// Queued for a session slot for a long time.
@@ -57,6 +59,8 @@ pub struct SubstepFacts<'a> {
     pub runs: Vec<String>,
     /// Its plan is being reviewed now.
     pub plan_review: bool,
+    /// Substeps it builds on have not all passed yet.
+    pub prerequisites_pending: bool,
     pub nudges: u32,
     /// How long it has waited for a session slot, while queued.
     pub queued_for: Option<std::time::Duration>,
@@ -76,6 +80,9 @@ pub fn substep_status(facts: SubstepFacts) -> SubstepStatus {
         }
         if facts.plan_review {
             return SubstepStatus::WaitingForPlanReview;
+        }
+        if facts.prerequisites_pending {
+            return SubstepStatus::WaitingOnPrerequisites;
         }
         if facts.nudges >= MAX_NUDGES {
             return SubstepStatus::StoppedEarly;
@@ -171,6 +178,7 @@ impl Workspace {
                 .monitor
                 .as_ref()
                 .is_some_and(|monitor| monitor.reviewing.iter().any(|card| card == task)),
+            prerequisites_pending: self.waiting_on_prerequisites.contains(task),
             nudges: self.agents.live.get(task).map_or(0, |live| live.nudges),
             queued_for: self.agents.queued_for(task),
             quiet_for: self.agents.quiet_for(task),

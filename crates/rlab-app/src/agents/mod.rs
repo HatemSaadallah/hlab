@@ -421,6 +421,15 @@ impl Agents {
         );
     }
 
+    /// Tell a card's agent that the substeps it waited on have passed their checks.
+    pub fn prerequisites_passed(&mut self, card_id: &str) {
+        let finished = "The substeps this one builds on have passed their checks.";
+        let message = format!(
+            "{finished} Carry on with your substep now; their outputs are listed in your card."
+        );
+        self.wake_after(card_id, finished, message, false);
+    }
+
     /// Wake a card's agent after something it waited for ended: a parked agent is queued
     /// to start again with `message`, a working one gets it when its turn allows, and an
     /// agent that is not running only shows `finished`.

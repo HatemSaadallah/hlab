@@ -30,6 +30,7 @@ fn facts(card: &Card, state: AgentState) -> SubstepFacts<'_> {
         worked_on: false,
         runs: Vec::new(),
         plan_review: false,
+        prerequisites_pending: false,
         nudges: 0,
         queued_for: None,
         quiet_for: None,
@@ -95,6 +96,19 @@ fn an_idle_agent_whose_plan_is_being_reviewed_waits_for_it_not_for_the_researche
     waiting.plan_review = true;
     waiting.nudges = MAX_NUDGES;
     assert_eq!(substep_status(waiting), SubstepStatus::WaitingForPlanReview);
+}
+
+#[test]
+fn an_idle_agent_whose_prerequisites_have_not_passed_waits_for_them() {
+    let card = card("implement", "");
+    let mut waiting = facts(&card, AgentState::Idle);
+    waiting.running = true;
+    waiting.prerequisites_pending = true;
+    waiting.nudges = MAX_NUDGES;
+    assert_eq!(
+        substep_status(waiting),
+        SubstepStatus::WaitingOnPrerequisites
+    );
 }
 
 #[test]

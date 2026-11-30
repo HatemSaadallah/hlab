@@ -57,6 +57,7 @@ impl Workspace {
         if changed {
             self.reload();
         }
+        changed |= self.wake_when_prerequisites_pass();
         self.nudge_idle_agents();
         changed |= self.free_slots();
         self.run_checks();
@@ -103,6 +104,7 @@ impl Workspace {
         // when the wait ends.
         let mut runs_going = self.cards_with_runs_going();
         runs_going.extend(self.cards_with_plan_reviews());
+        runs_going.extend(self.waiting_on_prerequisites.iter().cloned());
         if self.agents.release_inactive_slots(project, &runs_going) == 0 {
             return false;
         }
@@ -136,6 +138,38 @@ impl Workspace {
 
     /// Start agents for ready substeps that never had a session. The sessions file is
     /// only read for substeps not already known to have one, not on every tick.
+    /// Substeps being worked on whose prerequisites have not all passed: a revision can
+    /// make a started substep wait on another one.
+    fn at_work_waiting(&self) -> std::collections::HashSet<String> {
+        let (Some(project), Some(workflow)) = (&self.project, &self.workflow) else {
+            return Default::default();
+        };
+        workflow
+            .tasks
+            .iter()
+            .filter(|(substep, task)| {
+                project.card(task).is_some_and(super::nudge::at_work)
+                    && !workflow.waiting_on(project, substep).is_empty()
+            })
+            .map(|(_, task)| task.clone())
+            .collect()
+    }
+
+    /// Wake the agents of substeps whose prerequisites passed since the last tick.
+    fn wake_when_prerequisites_pass(&mut self) -> bool {
+        let now = self.at_work_waiting();
+        let passed: Vec<String> = self
+            .waiting_on_prerequisites
+            .difference(&now)
+            .cloned()
+            .collect();
+        for card in &passed {
+            self.agents.prerequisites_passed(card);
+        }
+        self.waiting_on_prerequisites = now;
+        !passed.is_empty()
+    }
+
     pub(super) fn start_ready_workflow_tasks(&mut self) {
         let mut candidates = self.ready_without_agent();
         candidates.retain(|card| !self.saved_sessions.contains(card));

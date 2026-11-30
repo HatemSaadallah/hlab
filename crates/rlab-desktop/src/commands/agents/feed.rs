@@ -159,7 +159,9 @@ pub fn substep_feed(workspace: &Workspace, task: &str, all: bool) -> Result<Feed
         can_continue: state == AgentState::Idle
             && !matches!(
                 substep_status,
-                SubstepStatus::WaitingForRuns(_) | SubstepStatus::WaitingForPlanReview
+                SubstepStatus::WaitingForRuns(_)
+                    | SubstepStatus::WaitingForPlanReview
+                    | SubstepStatus::WaitingOnPrerequisites
             ),
         can_interrupt: running && live.is_some_and(|live| live.busy_since.is_some()),
         toggle: workspace.substep_toggle(task).map(ToggleView::from),

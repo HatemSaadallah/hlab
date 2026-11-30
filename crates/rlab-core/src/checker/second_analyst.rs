@@ -166,7 +166,7 @@ pub fn analyse(
         backends::CheckFiles::write_with(&work_dir, &prompt(card_id, &found, &tested), &schema())?;
     let skills = skill_flags::checker_skills(root, &checks, homes)?;
     let text = backends::run_answer(&name, &config, root, card_id, &files, &skills)?;
-    let answer: Answer = serde_json::from_str(text.trim()).map_err(|err| Error::Checker {
+    let answer: Answer = backends::first_json(&text).map_err(|err| Error::Checker {
         name: name.clone(),
         reason: format!("answer is not valid JSON: {err}"),
     })?;

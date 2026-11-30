@@ -361,6 +361,18 @@ mod workflow_tasks {
     }
 
     #[test]
+    fn waiting_for_a_prerequisite_is_not_a_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = approved(dir.path());
+        let refused =
+            rlab_core::workflow::block(dir.path(), &manifest.tasks["train"], "waits on data")
+                .unwrap_err()
+                .to_string();
+        assert!(refused.contains("end your turn"), "{refused}");
+        assert!(rlab_core::workflow::block(dir.path(), &manifest.tasks["data"], "no data").is_ok());
+    }
+
+    #[test]
     fn a_task_without_prerequisites_can_finish_its_work() {
         let dir = tempfile::tempdir().unwrap();
         let manifest = approved(dir.path());

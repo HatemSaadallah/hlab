@@ -2250,7 +2250,9 @@ export type StatusGroup =
 
 export type StatusKind = "not-started" | "queued" | "working" | "needs-you" | "limit-reached" | "snoozed" | "idle" | "stopped" | "done" | "done-unchecked" | "being-checked" | "waiting-for-check" | "blocked" | "needs-decision" | "abandoned" | "paused" | "waiting-for-runs" | 
 /**  The checker is reviewing its plan before a full run. */
-"waiting-for-plan-review" | "stopped-early" | 
+"waiting-for-plan-review" | 
+/**  The substeps it builds on have not all passed. */
+"waiting-on-prerequisites" | "stopped-early" | 
 /**  Waiting long for a session slot. */
 "queued-long" | 
 /**  Working but silent for long. */

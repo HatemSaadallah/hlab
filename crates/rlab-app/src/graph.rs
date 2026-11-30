@@ -144,6 +144,7 @@ pub fn status_of(facts: &StatusFacts) -> SubstepStatus {
             // Assay wakes the agent when its run ends: nothing waits on the researcher.
             AgentState::Idle if facts.run_going => SubstepStatus::RunGoing,
             AgentState::Idle if facts.review_going => SubstepStatus::PlanReview,
+            AgentState::Idle if facts.prerequisites_pending => SubstepStatus::Waiting,
             AgentState::Idle | AgentState::Snoozed { .. } => SubstepStatus::Paused,
             AgentState::NotStarted | AgentState::Stopped if facts.prerequisites_pending => {
                 SubstepStatus::Waiting

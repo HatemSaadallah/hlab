@@ -29,6 +29,8 @@ pub enum StatusKind {
     WaitingForRuns,
     /// The checker is reviewing its plan before a full run.
     WaitingForPlanReview,
+    /// The substeps it builds on have not all passed.
+    WaitingOnPrerequisites,
     StoppedEarly,
     /// Waiting long for a session slot.
     QueuedLong,
@@ -69,6 +71,7 @@ fn card(kind: StatusKind, headline: impl Into<String>, hint: impl Into<String>) 
             | StatusKind::BeingChecked
             | StatusKind::WaitingForRuns
             | StatusKind::WaitingForPlanReview
+            | StatusKind::WaitingOnPrerequisites
     );
     StatusCard {
         kind,
@@ -192,6 +195,11 @@ pub fn substep_card(status: &SubstepStatus) -> StatusCard {
             StatusKind::WaitingForPlanReview,
             "Waiting for its plan review",
             "The checker is reviewing the plan before the full run starts, so problems are caught before compute is spent. Assay tells its agent the result, and it carries on.",
+        ),
+        SubstepStatus::WaitingOnPrerequisites => card(
+            StatusKind::WaitingOnPrerequisites,
+            "Waiting on the substeps it builds on",
+            "Its agent paused until they pass their checks; Assay starts it again then, with their results.",
         ),
         SubstepStatus::QueuedLong { minutes } => card(
             StatusKind::QueuedLong,

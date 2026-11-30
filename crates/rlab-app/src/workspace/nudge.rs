@@ -63,6 +63,7 @@ impl Workspace {
         let waits_on_run = self.monitor.as_ref().is_some_and(|monitor| {
             !monitor.running_runs(id).is_empty() || monitor.reviewing.iter().any(|card| card == id)
         });
-        (stopped_early && !waits_on_run).then(|| card.meta.step.clone())
+        let waits_on_prerequisites = self.waiting_on_prerequisites.contains(id);
+        (stopped_early && !waits_on_run && !waits_on_prerequisites).then(|| card.meta.step.clone())
     }
 }

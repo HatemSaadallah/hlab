@@ -67,6 +67,8 @@ pub struct Workspace {
     pub error: Option<String>,
     pub agents: Agents,
     pub checks: Checks,
+    /// Substeps at work whose prerequisites had not all passed at the last tick.
+    pub waiting_on_prerequisites: std::collections::HashSet<String>,
     /// Second analyses of substeps' results, running or failed.
     pub second_opinions: crate::second_opinions::SecondOpinions,
     pub monitor: Option<crate::monitor::Monitor>,
@@ -101,6 +103,7 @@ impl Workspace {
             agents: Agents::default(),
             checks: Checks::default(),
             second_opinions: Default::default(),
+            waiting_on_prerequisites: Default::default(),
             monitor: None,
             interrupted: Default::default(),
             saved_sessions: Default::default(),
