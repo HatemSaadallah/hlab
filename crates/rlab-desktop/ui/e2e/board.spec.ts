@@ -256,3 +256,52 @@ test("Shift-drag on the graph's background selects the tiles it covers", async (
   await expect(page.getByRole("toolbar", { name: "Selected substeps" })).toBeVisible();
   await page.screenshot({ path: "e2e/screenshots/board-graph-box-select.png", animations: "disabled" });
 });
+
+test("both side panels can be dragged wider or narrower and remember their widths", async ({ page }) => {
+  await page.goto("/");
+  const leftAside = page.locator("aside").first();
+  const rightAside = page.locator("aside").last();
+  const leftHandle = page.getByRole("separator", { name: "Workflow panel width" });
+  const rightHandle = page.getByRole("separator", { name: "Project chat width" });
+
+  const leftBefore = (await leftAside.boundingBox())!.width;
+  const rightBefore = (await rightAside.boundingBox())!.width;
+
+  // Drag left sidebar wider (+80px right)
+  const lb = (await leftHandle.boundingBox())!;
+  await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(lb.x + lb.width / 2 + 80, lb.y + lb.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const leftWider = Math.round((await leftAside.boundingBox())!.width);
+  expect(leftWider).toBeGreaterThan(leftBefore + 60);
+
+  // Drag right sidebar wider (-100px left)
+  const rb = (await rightHandle.boundingBox())!;
+  await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rb.x + rb.width / 2 - 100, rb.y + rb.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const rightWider = Math.round((await rightAside.boundingBox())!.width);
+  expect(rightWider).toBeGreaterThan(rightBefore + 80);
+
+  // Drag right sidebar narrower (+180px right)
+  const rb2 = (await rightHandle.boundingBox())!;
+  await page.mouse.move(rb2.x + rb2.width / 2, rb2.y + rb2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rb2.x + rb2.width / 2 + 180, rb2.y + rb2.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const rightNarrower = Math.round((await rightAside.boundingBox())!.width);
+  expect(rightNarrower).toBeLessThan(rightBefore - 50);
+
+  // Both resized widths persist across reload
+  await page.reload();
+  await expect.poll(async () => Math.round((await leftAside.boundingBox())!.width)).toBe(leftWider);
+  await expect.poll(async () => Math.round((await rightAside.boundingBox())!.width)).toBe(rightNarrower);
+
+  // Double-clicking resets each panel to its default width
+  await leftHandle.dblclick();
+  await rightHandle.dblclick();
+  await expect.poll(async () => Math.round((await leftAside.boundingBox())!.width)).toBe(Math.round(leftBefore));
+  await expect.poll(async () => Math.round((await rightAside.boundingBox())!.width)).toBe(Math.round(rightBefore));
+});
