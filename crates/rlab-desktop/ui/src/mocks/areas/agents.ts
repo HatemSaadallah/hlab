@@ -262,7 +262,7 @@ export const handlers: Record<string, Handler> = {
   substep_feed: ({ cardId, all }) => {
     const feed = feedOf(cardId as string);
     if (!all || feed.earlier === 0) return feed;
-    const older: ChatEntry[] = Array.from({ length: feed.earlier }, (_, n) => ({ kind: "tool", description: `Reading notes ${n + 1}.md`, detail: `notes/${n + 1}.md`, state: "done", nested: false }));
+    const older: ChatEntry[] = Array.from({ length: feed.earlier }, (_, n) => ({ kind: "tool", description: `Reading notes ${n + 1}.md`, detail: `notes/${n + 1}.md`, input: null, output: null, state: "done", nested: false }));
     return { ...feed, earlier: 0, entries: [...older, ...feed.entries] };
   },
   chat_panel: () => panel,

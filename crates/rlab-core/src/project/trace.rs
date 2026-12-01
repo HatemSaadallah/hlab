@@ -48,8 +48,28 @@ pub enum TraceKind {
     ToolCall {
         session: String,
         uuid: String,
+        /// Tool call id from the agent backend, used to pair with [`TraceKind::ToolResult`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
         tool: String,
         summary: String,
+    },
+    /// The outcome of a tool call, recorded so rejections and outputs stay readable after reload.
+    ToolResult {
+        tool_use_id: String,
+        output: String,
+        is_error: bool,
+    },
+    /// Token usage recorded for one agent turn on this step.
+    Tokens {
+        input: u64,
+        output: u64,
+        #[serde(default)]
+        cache_read: u64,
+        #[serde(default)]
+        cache_write: u64,
+        #[serde(default)]
+        cost_usd: f64,
     },
     FileProduced {
         path: String,
@@ -108,6 +128,20 @@ impl TraceEvent {
             TraceKind::StepDone => format!("finished {}", self.step),
             TraceKind::Message { role, summary, .. } => format!("{role:?}: {summary}"),
             TraceKind::ToolCall { tool, summary, .. } => format!("{tool} {summary}"),
+            TraceKind::ToolResult { is_error, .. } => {
+                if *is_error {
+                    "tool failed".to_string()
+                } else {
+                    "tool finished".to_string()
+                }
+            }
+            TraceKind::Tokens {
+                input,
+                output,
+                cache_read,
+                cache_write,
+                ..
+            } => format!("{} tokens", input + output + cache_read + cache_write),
             TraceKind::FileProduced { path, .. } => format!("wrote {path}"),
             TraceKind::Gate { gate, passed, .. } => format!("{gate} {}", pass_word(*passed)),
             TraceKind::Verdict { number, passed, .. } => {

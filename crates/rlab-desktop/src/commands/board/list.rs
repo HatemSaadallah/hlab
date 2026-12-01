@@ -13,7 +13,8 @@ use rlab_core::types::AgentBackend;
 use serde::Serialize;
 
 use super::status::{
-    AgentMarker, StatusGroup, SubstepState, activity_of, backend_badge, group_of, marker_of,
+    AgentMarker, StatusGroup, SubstepState, TokenView, activity_of, backend_badge, group_of,
+    marker_of, token_view,
 };
 
 /// How much of the workflow summary shows before "More".
@@ -70,6 +71,8 @@ pub struct BoardSubstep {
     pub backend: Option<String>,
     /// Its own ETA; `None` once it is finished.
     pub eta: Option<super::eta::StepEta>,
+    /// Tokens spent on this substep across its turns, when recorded.
+    pub tokens: Option<TokenView>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, specta::Type)]
@@ -206,6 +209,10 @@ impl Rows<'_> {
             activity: activity_of(&state),
             backend: backend_badge(backend, self.settings.runs_on),
             eta: self.etas.get(substep_id).cloned(),
+            tokens: token_view(rlab_core::agent::tokens::card_tokens_from_files(
+                &self.workspace.root,
+                card_id,
+            )),
         })
     }
 }

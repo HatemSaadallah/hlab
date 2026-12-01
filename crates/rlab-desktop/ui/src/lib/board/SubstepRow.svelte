@@ -50,6 +50,8 @@
       {/if}
       {#if eta && row.eta}
         <span class="ml-auto shrink-0 pl-1 tabular-nums {row.eta.overdue ? 'text-warning' : 'text-faint'}" title={etaSentence(row.eta)}>{eta}</span>
+      {:else if row.tokens}
+        <span class="ml-auto shrink-0 pl-1 text-[11px] text-faint tabular-nums" title="{row.tokens.label} tokens ({row.tokens.detail})">{row.tokens.label} tok</span>
       {/if}
     </span>
   </span>

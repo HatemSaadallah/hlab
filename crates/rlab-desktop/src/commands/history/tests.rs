@@ -44,6 +44,7 @@ fn the_timeline_titles_steps_from_the_playbook_and_counts_each_filter() {
         let call = TraceKind::ToolCall {
             session: "s".into(),
             uuid: "u".into(),
+            id: None,
             tool: "Bash".into(),
             summary: command.into(),
         };
@@ -96,6 +97,7 @@ fn a_step_with_only_file_reads_says_so_instead_of_nothing() {
     let read = TraceKind::ToolCall {
         session: "s".into(),
         uuid: "u".into(),
+        id: None,
         tool: "Read".into(),
         summary: "src/train.py".into(),
     };

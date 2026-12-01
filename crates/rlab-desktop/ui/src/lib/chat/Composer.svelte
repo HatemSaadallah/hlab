@@ -3,11 +3,20 @@
   // Enter sends, Shift+Enter starts a new line.
   import { Paperclip, SendHorizontal } from "@lucide/svelte";
   import type { Snippet } from "svelte";
+  import { tick } from "svelte";
   import { commands, type ChatAttachment } from "$lib/ipc/bindings";
   import Button from "$lib/ui/Button.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
   import { pickMore } from "./attachments";
-  import { isSubmitKey, mayPasteImage, type SubmitOutcome } from "./composer";
+  import {
+    caretOnFirstLine,
+    caretOnLastLine,
+    isSubmitKey,
+    mayPasteImage,
+    stepHistory,
+    type HistoryCursor,
+    type SubmitOutcome,
+  } from "./composer";
 
   type Props = {
     placeholder: string;
@@ -20,14 +29,26 @@
     label?: string;
     /** Each change puts the cursor in the box (0 leaves it alone). */
     focusOn?: number;
+    /** Previously sent messages (oldest first) for Up/Down arrow recall. */
+    history?: readonly string[];
   };
-  let { placeholder, submitLabel = "Send", hint, allowEmpty = false, onsubmit, actions, label = "Message", focusOn = 0 }: Props = $props();
+  let { placeholder, submitLabel = "Send", hint, allowEmpty = false, onsubmit, actions, label = "Message", focusOn = 0, history = [] }: Props = $props();
 
   let text = $state("");
   let attachments = $state<ChatAttachment[]>([]);
   let busy = $state(false);
   let error = $state<string>();
   let box: HTMLTextAreaElement | undefined = $state();
+  let recentSent = $state<string[]>([]);
+  let cursor = $state<HistoryCursor>({ index: null, draft: "" });
+
+  const combinedHistory = $derived.by(() => {
+    const out = history.filter((item) => item.trim() !== "");
+    for (const item of recentSent) {
+      if (out[out.length - 1] !== item) out.push(item);
+    }
+    return out;
+  });
 
   const empty = $derived(text.trim() === "" && attachments.length === 0);
 
@@ -35,21 +56,30 @@
     if (focusOn > 0) box?.focus();
   });
 
-  /** Forget the draft, e.g. when the conversation changes. */
-  export function clear() {
+  function clearDraft() {
     text = "";
     attachments = [];
     error = undefined;
+    cursor = { index: null, draft: "" };
+  }
+
+  /** Forget the draft and session history, e.g. when the conversation changes. */
+  export function clear() {
+    clearDraft();
+    recentSent = [];
   }
 
   async function submit() {
     if (busy || (empty && !allowEmpty)) return;
+    const sent = text.trim();
     busy = true;
     error = undefined;
     const outcome = await onsubmit(text, attachments.map((file) => file.path));
     busy = false;
-    if (outcome === "sent") clear();
-    else if (outcome !== "kept") error = outcome.error;
+    if (outcome === "sent") {
+      if (sent !== "" && recentSent[recentSent.length - 1] !== sent) recentSent = [...recentSent, sent];
+      clearDraft();
+    } else if (outcome !== "kept") error = outcome.error;
     box?.focus();
   }
 
@@ -77,9 +107,31 @@
   }
 
   function onkeydown(event: KeyboardEvent) {
-    if (!isSubmitKey(event)) return;
-    event.preventDefault();
-    void submit();
+    if (isSubmitKey(event)) {
+      event.preventDefault();
+      void submit();
+      return;
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || !box) return;
+    if (event.key === "ArrowUp" && caretOnFirstLine(text, box.selectionStart, box.selectionEnd)) {
+      const next = stepHistory(combinedHistory, cursor, text, "up");
+      if (!next) return;
+      event.preventDefault();
+      cursor = next.cursor;
+      text = next.text;
+      void tick().then(() => box?.setSelectionRange(text.length, text.length));
+    } else if (event.key === "ArrowDown" && cursor.index !== null && caretOnLastLine(text, box.selectionStart, box.selectionEnd)) {
+      const next = stepHistory(combinedHistory, cursor, text, "down");
+      if (!next) return;
+      event.preventDefault();
+      cursor = next.cursor;
+      text = next.text;
+      void tick().then(() => box?.setSelectionRange(text.length, text.length));
+    }
+  }
+
+  function oninput() {
+    if (cursor.index !== null) cursor = { index: null, draft: "" };
   }
 
   function grow() {
@@ -102,6 +154,7 @@
     bind:this={box}
     bind:value={text}
     {onkeydown}
+    {oninput}
     {onpaste}
     {placeholder}
     aria-label={label}

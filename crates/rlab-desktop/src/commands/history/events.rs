@@ -268,8 +268,10 @@ fn present(
             uuid,
             tool,
             summary,
+            ..
         } => tools::present(event, tool, summary, later, context, lookahead)?
             .with_session(session, uuid),
+        TraceKind::ToolResult { .. } | TraceKind::Tokens { .. } => return None,
         TraceKind::FileProduced { path, sha256 } => file_produced(path, sha256, context),
         TraceKind::Gate {
             gate,

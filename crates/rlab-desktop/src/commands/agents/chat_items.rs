@@ -49,6 +49,10 @@ pub enum ChatEntry {
         description: String,
         /// The command or file it works on, for a closer look.
         detail: String,
+        /// Full tool input when it does not fit on one line, shown when expanded.
+        input: Option<String>,
+        /// Full tool output or rejection error when finished, shown when expanded.
+        output: Option<String>,
         state: ToolState,
         /// Made by a subagent rather than the agent itself.
         nested: bool,
@@ -77,12 +81,18 @@ pub fn chat_entry(item: &ChatItem) -> Option<ChatEntry> {
         ChatItem::Tool {
             name,
             summary,
+            input,
             result,
             nested,
             ..
         } => ChatEntry::Tool {
             description: describe_tool(name, summary),
             detail: first_line(summary, TOOL_DETAIL_CHARS),
+            input: input.clone(),
+            output: result
+                .as_ref()
+                .map(|(text, _)| text.clone())
+                .filter(|text| !text.trim().is_empty()),
             state: match result {
                 None => ToolState::Running,
                 Some((_, true)) => ToolState::Failed,
@@ -94,6 +104,8 @@ pub fn chat_entry(item: &ChatItem) -> Option<ChatEntry> {
         ChatItem::RecordedTool { name, summary } => ChatEntry::Tool {
             description: describe_tool(name, summary),
             detail: first_line(summary, TOOL_DETAIL_CHARS),
+            input: None,
+            output: None,
             state: ToolState::Recorded,
             nested: false,
         },
@@ -255,6 +267,7 @@ mod tests {
             id: "t1".to_string(),
             name: name.to_string(),
             summary: "src/train.py".to_string(),
+            input: None,
             result,
             nested: false,
         }

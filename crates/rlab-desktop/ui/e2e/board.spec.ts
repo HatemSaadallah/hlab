@@ -305,3 +305,10 @@ test("both side panels can be dragged wider or narrower and remember their width
   await expect.poll(async () => Math.round((await leftAside.boundingBox())!.width)).toBe(Math.round(leftBefore));
   await expect.poll(async () => Math.round((await rightAside.boundingBox())!.width)).toBe(Math.round(rightBefore));
 });
+
+test("working graph tiles stay absolutely positioned and done steps show token counts", async ({ page }) => {
+  await page.goto("/");
+  const workingTile = page.locator("button[data-substep].working").first();
+  await expect(workingTile).toHaveCSS("position", "absolute");
+  await expect(board(page).getByText("1.4M tok").first()).toBeVisible();
+});

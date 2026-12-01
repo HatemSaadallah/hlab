@@ -10,7 +10,7 @@ use rlab_core::project::plan::{Proposal, WorkflowManifest, is_planner};
 use serde::Serialize;
 
 use super::graph::{GraphInput, WorkflowGraph, graph_of};
-use super::status::{PlaybookStepKind, SubstepState, step_label};
+use super::status::{PlaybookStepKind, SubstepState, TokenView, step_label, token_view};
 use crate::commands::shell::StepState;
 
 /// What the tab is showing.
@@ -67,6 +67,8 @@ pub struct SubstepHeader {
     pub waiting_on: Vec<String>,
     /// Its own ETA; `None` once it is finished.
     pub eta: Option<super::eta::StepEta>,
+    /// Tokens spent on this substep across its turns, when recorded.
+    pub tokens: Option<TokenView>,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -78,6 +80,8 @@ pub struct PlaybookStep {
     pub state: StepState,
     pub state_label: String,
     pub event_count: u32,
+    /// Tokens recorded specifically on this playbook step.
+    pub tokens: Option<TokenView>,
 }
 
 /// What the workspace thread hands over; the graph is laid out afterwards, off it.
@@ -169,10 +173,16 @@ pub fn playbook_of(workspace: &Workspace) -> PlaybookParts {
         &workspace.cards_with_plan_reviews(),
     );
     let etas = super::eta::step_etas(workspace);
+    let card_tokens = token_view(rlab_core::agent::tokens::card_tokens(
+        &workspace.root,
+        &card_id,
+        &card_view.trace,
+    ));
     let parts = WorkflowParts {
         title: workflow.proposal.title.clone(),
         substep: header_of(workflow, project, &statuses, &card_id).map(|mut header| {
             header.eta = etas.get(&header.substep_id).cloned();
+            header.tokens = card_tokens;
             header
         }),
         proposal: workflow.proposal.clone(),
@@ -190,16 +200,21 @@ pub fn playbook_of(workspace: &Workspace) -> PlaybookParts {
 }
 
 fn steps_of(card_view: &rlab_app::workspace::CardView) -> Vec<PlaybookStep> {
+    let (_, by_step) = rlab_core::agent::tokens::from_trace(&card_view.trace);
     card_view
         .nodes
         .iter()
-        .map(|node| PlaybookStep {
-            step_id: node.step_id.clone(),
-            title: node.title.clone(),
-            kind: node.kind.into(),
-            state: node.state.into(),
-            state_label: step_label(node.state).to_string(),
-            event_count: node.events.len() as u32,
+        .map(|node| {
+            let usage = by_step.get(&node.step_id).copied().unwrap_or_default();
+            PlaybookStep {
+                step_id: node.step_id.clone(),
+                title: node.title.clone(),
+                kind: node.kind.into(),
+                state: node.state.into(),
+                state_label: step_label(node.state).to_string(),
+                event_count: node.events.len() as u32,
+                tokens: token_view(usage),
+            }
         })
         .collect()
 }
@@ -241,6 +256,7 @@ fn header_of(
             .map(title_of)
             .collect(),
         eta: None,
+        tokens: None,
     })
 }
 

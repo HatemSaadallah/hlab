@@ -65,6 +65,7 @@ pub fn tool(seconds: u64, name: &str, summary: &str) -> TraceEvent {
         TraceKind::ToolCall {
             session: "s1".into(),
             uuid: format!("u{seconds}"),
+            id: None,
             tool: name.into(),
             summary: summary.into(),
         },

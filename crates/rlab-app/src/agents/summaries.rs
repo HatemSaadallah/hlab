@@ -21,6 +21,35 @@ pub fn first_line(text: &str, max: usize) -> String {
     format!("{cut}…")
 }
 
+/// Keep up to `max` characters, preserving line breaks so error messages and commands stay readable.
+pub fn clip_text(text: &str, max: usize) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= max {
+        return trimmed.to_string();
+    }
+    let cut: String = trimmed.chars().take(max).collect();
+    format!("{cut}\n…")
+}
+
+/// Full input to show when a tool row is expanded, or `None` when the one-line summary says it all.
+pub fn tool_input_detail(name: &str, input: &Value, summary: &str) -> Option<String> {
+    match name {
+        "Bash" => {
+            let cmd = input["command"].as_str().unwrap_or_default().trim();
+            (cmd.contains('\n') || cmd.chars().count() > 80).then(|| clip_text(cmd, 4000))
+        }
+        "Read" | "Write" | "Edit" | "MultiEdit" | "NotebookEdit" | "Grep" | "Glob" | "Task"
+        | "Agent" | ASK_TOOL | COMPLETE_TOOL | ETA_TOOL | DECISION_TOOL | BLOCKED_TOOL => {
+            (summary.contains('\n') || summary.chars().count() > 200)
+                .then(|| clip_text(summary, 4000))
+        }
+        _ => serde_json::to_string_pretty(input)
+            .ok()
+            .filter(|pretty| pretty != "{}" && pretty != "null")
+            .map(|pretty| clip_text(&pretty, 4000)),
+    }
+}
+
 /// One line describing a tool call, e.g. the command or the file it touches.
 pub fn tool_summary(name: &str, input: &Value, root: &Path) -> String {
     let field = |key: &str| input[key].as_str().unwrap_or_default().to_string();

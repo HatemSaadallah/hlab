@@ -110,6 +110,28 @@ pub fn activity_of(state: &AgentState) -> Option<String> {
     }
 }
 
+/// Compact token usage summary for a substep or playbook step.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenView {
+    /// Short count like "142k" or "2.4M".
+    pub label: String,
+    /// Full breakdown like "136k in · 2.2M cached · 21k out".
+    pub detail: String,
+    pub total: f64,
+}
+
+pub fn token_view(usage: rlab_core::agent::TokenUsage) -> Option<TokenView> {
+    if usage.is_empty() {
+        return None;
+    }
+    Some(TokenView {
+        label: rlab_core::agent::tokens::format_compact(usage.total()),
+        detail: rlab_core::agent::tokens::format_breakdown(usage),
+        total: usage.total() as f64,
+    })
+}
+
 /// The backend to name next to a substep, only when it is not the project's default.
 pub fn backend_badge(on: AgentBackend, project_default: AgentBackend) -> Option<String> {
     (on != project_default).then(|| on.label().to_string())

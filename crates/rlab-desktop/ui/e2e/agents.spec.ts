@@ -384,4 +384,20 @@ test.describe("substep feed", () => {
     await page.keyboard.press("Enter");
     await expect(page.locator("[data-entry=question]").last()).toContainText("You answered: Random");
   });
+
+  test("tool calls expand to show output and Up arrow recalls prior messages", async ({ page }) => {
+    await page.goto(feedPage("r0010-smoke-run-and-vram-time"));
+    const toolButton = page.locator("[data-entry=tool] button", { hasText: "uv run python -m train" });
+    await expect(toolButton).toHaveAttribute("aria-expanded", "false");
+    await toolButton.click();
+    await expect(toolButton).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText("peak_vram=6.1GiB")).toBeVisible();
+
+    const box = page.getByRole("textbox", { name: "Note to this substep's agent" });
+    await box.fill("draft in progress");
+    await box.press("ArrowUp");
+    await expect(box).toHaveValue("Keep the batch at 64 and log peak VRAM every 50 steps.");
+    await box.press("ArrowDown");
+    await expect(box).toHaveValue("draft in progress");
+  });
 });

@@ -126,6 +126,7 @@
             hint={view.composerHint}
             onsubmit={send}
             label="Note to this substep's agent"
+            history={view.entries.filter((entry) => entry.kind === "user").map((entry) => entry.text)}
           >
             {#snippet actions()}<AgentModelChip role="work" />{/snippet}
           </Composer>

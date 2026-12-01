@@ -550,6 +550,8 @@ export type BoardSubstep = {
 	backend: string | null,
 	/**  Its own ETA; `None` once it is finished. */
 	eta: StepEta | null,
+	/**  Tokens spent on this substep across its turns, when recorded. */
+	tokens: TokenView | null,
 };
 
 export type BoardView = {
@@ -686,7 +688,11 @@ export type ChatEntry =
 /**  "Reading train.py", never the tool's internal name. */
 description: string; 
 /**  The command or file it works on, for a closer look. */
-detail: string; state: ToolState; 
+detail: string; 
+/**  Full tool input when it does not fit on one line, shown when expanded. */
+input: string | null; 
+/**  Full tool output or rejection error when finished, shown when expanded. */
+output: string | null; state: ToolState; 
 /**  Made by a subagent rather than the agent itself. */
 nested: boolean };
 
@@ -1738,6 +1744,8 @@ export type PlaybookStep = {
 	state: StepState,
 	stateLabel: string,
 	eventCount: number,
+	/**  Tokens recorded specifically on this playbook step. */
+	tokens: TokenView | null,
 };
 
 export type PlaybookStepKind = "work" | "ask" | "run" | "gate" | "check";
@@ -2345,6 +2353,8 @@ export type SubstepHeader = {
 	waitingOn: string[],
 	/**  Its own ETA; `None` once it is finished. */
 	eta: StepEta | null,
+	/**  Tokens spent on this substep across its turns, when recorded. */
+	tokens: TokenView | null,
 };
 
 export type SubstepRunsOn = {
@@ -2445,6 +2455,15 @@ export type TimelineView = {
 };
 
 export type ToggleView = "cancel" | "stop" | "start";
+
+/**  Compact token usage summary for a substep or playbook step. */
+export type TokenView = {
+	/**  Short count like "142k" or "2.4M". */
+	label: string,
+	/**  Full breakdown like "136k in · 2.2M cached · 21k out". */
+	detail: string,
+	total: number | null,
+};
 
 /**  Where a parse failed, for showing next to the editor. */
 export type TomlProblem = {

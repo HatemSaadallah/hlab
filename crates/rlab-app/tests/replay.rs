@@ -10,6 +10,7 @@ fn saved_tool_call(step: &str) -> TraceEvent {
         TraceKind::ToolCall {
             session: "s1".into(),
             uuid: "u1".into(),
+            id: None,
             tool: "Bash".into(),
             summary: "pytest".into(),
         },
@@ -39,4 +40,38 @@ fn restored_history_does_not_name_steps_by_their_ids() {
             .iter()
             .any(|item| matches!(item, ChatItem::Notice { .. }))
     );
+}
+
+#[test]
+fn a_tool_call_with_a_saved_result_keeps_its_failure_output() {
+    let trace = [
+        TraceEvent::now(
+            "e1",
+            "work",
+            TraceKind::ToolCall {
+                session: "s1".into(),
+                uuid: "u1".into(),
+                id: Some("call-1".into()),
+                tool: "mcp__rlab__submit_revision".into(),
+                summary: "rev 4".into(),
+            },
+        ),
+        TraceEvent::now(
+            "e1",
+            "work",
+            TraceKind::ToolResult {
+                tool_use_id: "call-1".into(),
+                output: "kept substep toy-model differs from approved definition".into(),
+                is_error: true,
+            },
+        ),
+    ];
+    let items = LiveSession::replay_items(&trace);
+    assert!(matches!(
+        items.as_slice(),
+        [ChatItem::Tool {
+            result: Some((msg, true)),
+            ..
+        }] if msg.contains("toy-model")
+    ));
 }

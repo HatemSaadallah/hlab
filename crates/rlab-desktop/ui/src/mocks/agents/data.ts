@@ -21,15 +21,23 @@ const working: ChatEntry[] = [
   { kind: "notice", text: "Resumed this card's Claude session.", error: false },
   { kind: "user", text: "Keep the batch at 64 and log peak VRAM every 50 steps." },
   { kind: "agent", text: "Understood. I'll run a **200-step smoke run** first and record `torch.cuda.max_memory_allocated()`." },
-  { kind: "tool", description: "Reading train.py", detail: "src/train.py", state: "done", nested: false },
-  { kind: "tool", description: "Editing config.yaml", detail: "configs/smoke.yaml", state: "done", nested: false },
-  { kind: "tool", description: "Running a command", detail: "uv run python -m train --config configs/smoke.yaml --steps 200", state: "done", nested: false },
-  { kind: "tool", description: "Updating its time estimate", detail: "25 min left: smoke run, then the budget table", state: "done", nested: false },
+  { kind: "tool", description: "Reading train.py", detail: "src/train.py", input: null, output: null, state: "done", nested: false },
+  { kind: "tool", description: "Editing config.yaml", detail: "configs/smoke.yaml", input: null, output: null, state: "done", nested: false },
+  {
+    kind: "tool",
+    description: "Running a command",
+    detail: "uv run python -m train --config configs/smoke.yaml --steps 200",
+    input: "uv run python -m train --config configs/smoke.yaml --steps 200",
+    output: "step 200/200  loss=0.412  peak_vram=6.1GiB  0.42s/step",
+    state: "done",
+    nested: false,
+  },
+  { kind: "tool", description: "Updating its time estimate", detail: "25 min left: smoke run, then the budget table", input: null, output: null, state: "done", nested: false },
   {
     kind: "agent",
     text: "The smoke run finished cleanly.\n\n| steps | peak VRAM | time/step |\n|---|---|---|\n| 200 | 6.1 GiB | 0.42 s |\n\nNext I'll extrapolate the full run's budget.",
   },
-  { kind: "tool", description: "Running a command", detail: "uv run python scripts/budget.py --steps 60000", state: "running", nested: false },
+  { kind: "tool", description: "Running a command", detail: "uv run python scripts/budget.py --steps 60000", input: null, output: null, state: "running", nested: false },
 ];
 
 // The feed's empty-state text, as substep_feed words it.
@@ -83,7 +91,7 @@ export function initialFeeds(): Record<string, SubstepFeed> {
       emptyHint: SETTLED_HINT,
       composerHint: "It answers without changing its files. To change the work, reopen it.",
       entries: [
-        { kind: "tool", description: "Completing the step", detail: "step work", state: "done", nested: false },
+        { kind: "tool", description: "Completing the step", detail: "step work", input: null, output: null, state: "done", nested: false },
         { kind: "agent", text: "Implemented the LPL layer with the Hebbian and predictive terms; unit tests pass (`pytest -q`, 14 passed)." },
         { kind: "notice", text: "Independent check #1 passed: no findings.", error: false },
       ],
@@ -141,8 +149,8 @@ export function initialPanel(): ChatPanel {
     entries: [
       { kind: "notice", text: "Resumed this card's Claude session.", error: false },
       { kind: "user", text: "Where are we on the ConvNet reproduction? Anything blocking?" },
-      { kind: "tool", description: "Checking the workflow's progress", detail: "", state: "done", nested: false },
-      { kind: "tool", description: "Reading a substep's details", detail: "r0013-ablate-decorrelation", state: "done", nested: false },
+      { kind: "tool", description: "Checking the workflow's progress", detail: "", input: null, output: null, state: "done", nested: false },
+      { kind: "tool", description: "Reading a substep's details", detail: "r0013-ablate-decorrelation", input: null, output: null, state: "done", nested: false },
       {
         kind: "agent",
         text: "Two of six substeps are done.\n\n- **Smoke run** is measuring the VRAM budget now (about 25 min left).\n- **Ablate the decorrelation term** waits for its independent check: Codex hit its usage limit, so the check could not run. You can retry after 18:40 or skip it from that substep.\n\nNothing else is blocked. See the [STL-10 paper](https://cs.stanford.edu/~acoates/stl10/) for the split I used.",

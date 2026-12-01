@@ -69,12 +69,10 @@
   /*
    * A working tile breathes softly, so live work is easy to find in a large graph. The
    * glow is a ring whose opacity changes in a few steps: animating the shadow itself
-   * repainted the tile on every frame.
+   * repainted the tile on every frame. The button is already `position: absolute`, so it
+   * must not switch to `position: relative` (which would shift later working tiles down
+   * in flow, out of alignment with their SVG arrows).
    */
-  .working {
-    position: relative;
-  }
-
   .working::after {
     content: "";
     position: absolute;

@@ -58,6 +58,8 @@ pub enum ChatItem {
         id: String,
         name: String,
         summary: String,
+        /// Full input shown when the researcher expands the tool row.
+        input: Option<String>,
         result: Option<(String, bool)>,
         /// Made by a subagent rather than the card's agent.
         nested: bool,

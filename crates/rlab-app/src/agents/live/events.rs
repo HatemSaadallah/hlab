@@ -7,7 +7,7 @@ use rlab_core::project::trace::{Role, TraceEvent, TraceKind};
 use rlab_core::types::AgentBackend;
 
 use super::{BLOCKED_TOOL, COMPLETE_TOOL, ChatItem, LiveSession, PROPOSE_TOOL};
-use crate::agents::summaries::{first_line, tool_summary};
+use crate::agents::summaries::{clip_text, first_line, tool_input_detail, tool_summary};
 
 /// What Claude Code prints when asked to resume a conversation it does not have.
 const NO_CONVERSATION: &str = "No conversation found with session ID";
@@ -81,13 +81,15 @@ impl LiveSession {
                 parent,
             } => {
                 let summary = tool_summary(&name, &input, root);
+                let full_input = tool_input_detail(&name, &input, &summary);
                 if name == SHELL_TOOL {
                     self.shell_started.insert(id.clone(), unix_ms());
                 }
                 self.chat.push(ChatItem::Tool {
-                    id,
+                    id: id.clone(),
                     name: name.clone(),
                     summary: summary.clone(),
+                    input: full_input,
                     result: None,
                     nested: parent.is_some(),
                 });
@@ -98,6 +100,7 @@ impl LiveSession {
                     TraceKind::ToolCall {
                         session,
                         uuid,
+                        id: Some(id),
                         tool: name,
                         summary,
                     },
@@ -131,6 +134,21 @@ impl LiveSession {
             AgentEvent::Usage(usage) => {
                 self.limit_hit |= usage.status == LimitStatus::Rejected;
                 self.usage = Some(usage);
+            }
+            AgentEvent::Tokens(tokens) => {
+                if !tokens.is_empty() {
+                    self.record(
+                        trace_path,
+                        step,
+                        TraceKind::Tokens {
+                            input: tokens.input,
+                            output: tokens.output,
+                            cache_read: tokens.cache_read,
+                            cache_write: tokens.cache_write,
+                            cost_usd: 0.0,
+                        },
+                    );
+                }
             }
             AgentEvent::TurnDone {
                 is_error,
@@ -183,16 +201,28 @@ impl LiveSession {
         step: &str,
     ) -> bool {
         let mut tool_name = String::new();
+        let clipped = clip_text(&text, 4000);
         for item in self.chat.iter_mut().rev() {
             if let ChatItem::Tool {
                 id, name, result, ..
             } = item
                 && id == tool_use_id
             {
-                *result = Some((first_line(&text, 400), is_error));
+                *result = Some((clipped.clone(), is_error));
                 tool_name = name.clone();
                 break;
             }
+        }
+        if !tool_use_id.is_empty() && (is_error || !clipped.is_empty()) {
+            self.record(
+                trace_path,
+                step,
+                TraceKind::ToolResult {
+                    tool_use_id: tool_use_id.to_string(),
+                    output: clip_text(&text, 2000),
+                    is_error,
+                },
+            );
         }
         if let Some(path) = file_path.filter(|_| !is_error) {
             self.record_file(Path::new(&path), root, trace_path, step);
@@ -315,10 +345,37 @@ impl LiveSession {
                         },
                     }
                 }
-                TraceKind::ToolCall { tool, summary, .. } => ChatItem::RecordedTool {
-                    name: tool.clone(),
-                    summary: summary.clone(),
+                TraceKind::ToolCall {
+                    id, tool, summary, ..
+                } => match id {
+                    Some(id) if !id.is_empty() => ChatItem::Tool {
+                        id: id.clone(),
+                        name: tool.clone(),
+                        summary: summary.clone(),
+                        input: None,
+                        result: None,
+                        nested: false,
+                    },
+                    _ => ChatItem::RecordedTool {
+                        name: tool.clone(),
+                        summary: summary.clone(),
+                    },
                 },
+                TraceKind::ToolResult {
+                    tool_use_id,
+                    output,
+                    is_error,
+                } => {
+                    for prev in history.iter_mut().rev() {
+                        if let ChatItem::Tool { id, result, .. } = prev
+                            && id == tool_use_id
+                        {
+                            *result = Some((output.clone(), *is_error));
+                            break;
+                        }
+                    }
+                    continue;
+                }
                 TraceKind::Question { text, answer } => ChatItem::Question {
                     text: text.clone(),
                     answer: answer.clone().unwrap_or_default(),
@@ -328,6 +385,21 @@ impl LiveSession {
                 _ => continue,
             };
             history.push(item);
+        }
+        // Any replayed tool call without a recorded outcome is historical, not still running.
+        for item in &mut history {
+            if let ChatItem::Tool {
+                name,
+                summary,
+                result: None,
+                ..
+            } = item
+            {
+                *item = ChatItem::RecordedTool {
+                    name: std::mem::take(name),
+                    summary: std::mem::take(summary),
+                };
+            }
         }
         history
     }

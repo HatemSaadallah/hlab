@@ -125,6 +125,7 @@ function row(step: Substep): BoardSubstep {
     activity: step.activity ?? null,
     backend: step.backend ?? null,
     eta: etaOf(step),
+    tokens: step.status === "done" ? { label: "1.4M", detail: "120k in · 1.2M cached · 45k out", total: 1_365_000 } : null,
   };
 }
 
@@ -184,9 +185,9 @@ function graph(current: string | null) {
 function stepsFor(status: SubstepState | "prior"): PlaybookStep[] {
   const workDone = status === "done" || status === "checking" || status === "prior";
   return [
-    { stepId: "work", title: "Do the work", kind: "work", state: workDone ? "done" : status === "needs-you" ? "needs-you" : status === "waiting" ? "pending" : "active", stateLabel: workDone ? "Done" : status === "needs-you" ? "Needs you" : status === "waiting" ? "Not started" : "Current step", eventCount: workDone ? 14 : 6 },
-    { stepId: "gates", title: "Automatic checks on the outputs", kind: "gate", state: workDone ? "done" : "pending", stateLabel: workDone ? "Done" : "Not started", eventCount: workDone ? 2 : 0 },
-    { stepId: "check", title: "Independent check", kind: "check", state: status === "done" || status === "prior" ? "done" : status === "checking" ? "active" : "pending", stateLabel: status === "done" || status === "prior" ? "Done" : status === "checking" ? "Current step" : "Not started", eventCount: status === "done" ? 3 : 1 },
+    { stepId: "work", title: "Do the work", kind: "work", state: workDone ? "done" : status === "needs-you" ? "needs-you" : status === "waiting" ? "pending" : "active", stateLabel: workDone ? "Done" : status === "needs-you" ? "Needs you" : status === "waiting" ? "Not started" : "Current step", eventCount: workDone ? 14 : 6, tokens: workDone ? { label: "1.2M", detail: "100k in · 1.1M cached · 40k out", total: 1_240_000 } : null },
+    { stepId: "gates", title: "Automatic checks on the outputs", kind: "gate", state: workDone ? "done" : "pending", stateLabel: workDone ? "Done" : "Not started", eventCount: workDone ? 2 : 0, tokens: null },
+    { stepId: "check", title: "Independent check", kind: "check", state: status === "done" || status === "prior" ? "done" : status === "checking" ? "active" : "pending", stateLabel: status === "done" || status === "prior" ? "Done" : status === "checking" ? "Current step" : "Not started", eventCount: status === "done" ? 3 : 1, tokens: status === "done" ? { label: "125k", detail: "20k in · 100k cached · 5k out", total: 125_000 } : null },
   ];
 }
 
@@ -225,6 +226,7 @@ function playbook(): PlaybookView {
         after: step.deps.map(titleOf),
         waitingOn: waitingOn.map(titleOf),
         eta: etaOf(step),
+        tokens: step.status === "done" ? { label: "1.4M", detail: "120k in · 1.2M cached · 45k out", total: 1_365_000 } : null,
       },
     },
     steps: stepsFor(step.status),

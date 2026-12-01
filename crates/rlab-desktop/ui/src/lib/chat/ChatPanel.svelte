@@ -162,6 +162,7 @@
           onsubmit={submit}
           label={view.target === "lead" ? "Message the lead" : "Message the planner"}
           focusOn={ui.focusChat}
+          history={view.entries.filter((entry) => entry.kind === "user").map((entry) => entry.text)}
         >
           {#snippet actions()}
             {#if view.target === "lead"}<AgentModelChip role="lead" />{/if}

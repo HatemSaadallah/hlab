@@ -51,6 +51,14 @@
               <span class="flex items-center gap-1 text-[11.5px] text-faint"><kind.icon size={11} />{kind.label}</span>
             </span>
             <Badge {tone}>{step.stateLabel}</Badge>
+            {#if step.tokens}
+              <span
+                class="shrink-0 text-right text-[11.5px] text-muted tabular-nums"
+                title="{step.tokens.label} tokens ({step.tokens.detail})"
+              >
+                {step.tokens.label} tok
+              </span>
+            {/if}
             <span class="w-16 shrink-0 text-right text-[12px] text-faint tabular-nums">
               {step.eventCount === 0 ? "No events" : step.eventCount === 1 ? "1 event" : `${step.eventCount} events`}
             </span>

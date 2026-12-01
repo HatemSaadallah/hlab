@@ -114,6 +114,7 @@ fn trace_miner_aggregates_gate_failures_and_checker_findings() {
     let tool = TraceKind::ToolCall {
         session: "s1".into(),
         uuid: "u1".into(),
+        id: None,
         tool: "Bash".into(),
         summary: "pytest".into(),
     };

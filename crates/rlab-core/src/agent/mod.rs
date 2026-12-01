@@ -10,11 +10,12 @@ pub mod protocol;
 pub mod registry;
 pub mod session;
 pub mod subagents;
+pub mod tokens;
 pub mod tools;
 
 pub use agy::AgySession;
 pub use codex::CodexSession;
-pub use protocol::{AgentEvent, LimitStatus, PermissionRequest, Usage};
+pub use protocol::{AgentEvent, LimitStatus, PermissionRequest, TokenUsage, Usage};
 pub use session::{AgentSession, ClaudeSession, SessionConfig};
 
 /// The agent id of the project lead, the agent behind the project chat. Its session and

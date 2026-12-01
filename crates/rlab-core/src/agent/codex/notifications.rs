@@ -10,7 +10,8 @@ use super::items::{item_completed, item_started};
 use super::models::ModelState;
 use super::rate_limits::{limit_reached, usage_from_rate_limits};
 use super::text_field;
-use crate::agent::protocol::{AgentEvent, Usage};
+use crate::agent::protocol::{AgentEvent, TokenUsage, Usage};
+use crate::agent::tokens::parse_codex_breakdown;
 
 /// `codexErrorInfo` values that mean a usage or rate limit stopped the turn.
 const LIMIT_ERRORS: [&str; 3] = [
@@ -27,6 +28,7 @@ const MODEL_NOT_FOUND: &str = "modelNotFound";
 #[derive(Debug, Default)]
 pub(super) struct NotificationMapper {
     last_usage: Option<Usage>,
+    last_tokens: TokenUsage,
     turn_errors: HashMap<String, String>,
 }
 
@@ -41,6 +43,7 @@ impl NotificationMapper {
             "item/started" => item_started(&params["item"]),
             "item/completed" => item_completed(&params["item"]),
             "turn/completed" => self.turn_completed(&params["turn"], models),
+            "thread/tokenUsage/updated" => self.token_usage_updated(params),
             "account/rateLimits/updated" => {
                 let usage = usage_from_rate_limits(&params["rateLimits"]);
                 self.last_usage = Some(usage);
@@ -49,6 +52,21 @@ impl NotificationMapper {
             "error" => self.error(params),
             _ => Vec::new(),
         }
+    }
+
+    fn token_usage_updated(&mut self, params: &Value) -> Vec<AgentEvent> {
+        let Some(total) = params
+            .pointer("/tokenUsage/total")
+            .and_then(parse_codex_breakdown)
+        else {
+            return Vec::new();
+        };
+        let delta = total.saturating_sub(self.last_tokens);
+        self.last_tokens = total;
+        if delta.is_empty() {
+            return Vec::new();
+        }
+        vec![AgentEvent::Tokens(delta)]
     }
 
     /// A retried error needs nothing; a final one is kept for its turn's completion, or

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The selected substep above its feed: major step, title, status, summary and what it
   // waits for.
-  import { Clock, CornerDownRight, Hourglass } from "@lucide/svelte";
+  import { Clock, Coins, CornerDownRight, Hourglass } from "@lucide/svelte";
   import type { SubstepHeader } from "$lib/ipc/bindings";
   import { theme } from "$lib/shell/theme.svelte";
   import { etaSentence } from "./eta";
@@ -28,6 +28,17 @@
     <p class="flex items-start gap-1.5 text-[12.5px] {substep.eta.overdue ? 'text-warning' : 'text-muted'}" aria-label="Time left for this step">
       <Clock size={13} class="mt-0.5 shrink-0" />
       <span class="tabular-nums">{etaSentence(substep.eta)}</span>
+    </p>
+  {/if}
+  {#if substep.tokens}
+    <p class="flex items-start gap-1.5 text-[12.5px] text-muted" aria-label="Tokens used on this step">
+      <Coins size={13} class="mt-0.5 shrink-0 text-faint" />
+      <span class="tabular-nums">
+        <span class="font-medium text-text">{substep.tokens.label} tokens</span>
+        {#if substep.tokens.detail}
+          <span class="text-faint"> ({substep.tokens.detail})</span>
+        {/if}
+      </span>
     </p>
   {/if}
   {#if waiting}

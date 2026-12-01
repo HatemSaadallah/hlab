@@ -35,6 +35,8 @@ pub enum AgentEvent {
         subtype: String,
     },
     Usage(Usage),
+    /// Token counts used by the agent in a turn (incremental, not cumulative).
+    Tokens(TokenUsage),
     TurnDone {
         is_error: bool,
         text: String,
@@ -76,6 +78,54 @@ pub struct Usage {
     pub seven_day: Option<f64>,
 }
 
+/// Token counts for a turn or summed over a step/card.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TokenUsage {
+    pub input: u64,
+    pub output: u64,
+    #[serde(default)]
+    pub cache_read: u64,
+    #[serde(default)]
+    pub cache_write: u64,
+}
+
+impl TokenUsage {
+    pub fn total(self) -> u64 {
+        self.input + self.output + self.cache_read + self.cache_write
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.total() == 0
+    }
+
+    pub fn add(&mut self, other: TokenUsage) {
+        self.input = self.input.saturating_add(other.input);
+        self.output = self.output.saturating_add(other.output);
+        self.cache_read = self.cache_read.saturating_add(other.cache_read);
+        self.cache_write = self.cache_write.saturating_add(other.cache_write);
+    }
+
+    pub fn saturating_sub(self, earlier: TokenUsage) -> TokenUsage {
+        TokenUsage {
+            input: self.input.saturating_sub(earlier.input),
+            output: self.output.saturating_sub(earlier.output),
+            cache_read: self.cache_read.saturating_sub(earlier.cache_read),
+            cache_write: self.cache_write.saturating_sub(earlier.cache_write),
+        }
+    }
+}
+
+/// Parse Claude's `usage` object (`input_tokens`, `output_tokens`, cache fields).
+pub fn parse_claude_tokens(usage: &Value) -> Option<TokenUsage> {
+    let tokens = TokenUsage {
+        input: usage["input_tokens"].as_u64().unwrap_or(0),
+        output: usage["output_tokens"].as_u64().unwrap_or(0),
+        cache_read: usage["cache_read_input_tokens"].as_u64().unwrap_or(0),
+        cache_write: usage["cache_creation_input_tokens"].as_u64().unwrap_or(0),
+    };
+    (!tokens.is_empty()).then_some(tokens)
+}
+
 /// Parse one stdout line. Lines the studio has no use for give `None`.
 pub fn parse_line(line: &str) -> Result<Vec<AgentEvent>, serde_json::Error> {
     let message: Value = serde_json::from_str(line)?;
@@ -90,11 +140,18 @@ pub fn parse_line(line: &str) -> Result<Vec<AgentEvent>, serde_json::Error> {
         "user" => tool_results(&message),
         "control_request" => vec![control_request(&message)],
         "rate_limit_event" => vec![AgentEvent::Usage(usage(&message["rate_limit_info"]))],
-        "result" => vec![AgentEvent::TurnDone {
-            is_error: message["is_error"].as_bool().unwrap_or(false),
-            text: string(&message["result"]),
-            cost_usd: message["total_cost_usd"].as_f64().unwrap_or(0.0),
-        }],
+        "result" => {
+            let mut events = Vec::new();
+            if let Some(tokens) = parse_claude_tokens(&message["usage"]) {
+                events.push(AgentEvent::Tokens(tokens));
+            }
+            events.push(AgentEvent::TurnDone {
+                is_error: message["is_error"].as_bool().unwrap_or(false),
+                text: string(&message["result"]),
+                cost_usd: message["total_cost_usd"].as_f64().unwrap_or(0.0),
+            });
+            events
+        }
         _ => Vec::new(),
     };
     Ok(events)
@@ -301,5 +358,22 @@ mod tests {
             "blue"
         );
         assert_eq!(value["response"]["request_id"], "r1");
+    }
+
+    #[test]
+    fn result_line_emits_turn_tokens_before_turn_done() {
+        let line = r#"{"type":"result","is_error":false,"result":"done","total_cost_usd":0.12,"usage":{"input_tokens":120,"output_tokens":45,"cache_read_input_tokens":5000,"cache_creation_input_tokens":300}}"#;
+        let events = parse_line(line).unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(
+            events[0],
+            AgentEvent::Tokens(TokenUsage {
+                input: 120,
+                output: 45,
+                cache_read: 5000,
+                cache_write: 300,
+            })
+        );
+        assert!(matches!(events[1], AgentEvent::TurnDone { is_error: false, .. }));
     }
 }

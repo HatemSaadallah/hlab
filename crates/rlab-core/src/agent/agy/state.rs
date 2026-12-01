@@ -14,7 +14,7 @@ use serde_json::Value;
 use super::bridge::{BridgeReply, StudioCall};
 use super::form::QuestionForm;
 use super::protocol::{self, OpenMethod};
-use crate::agent::protocol::{AgentEvent, PermissionRequest};
+use crate::agent::protocol::{AgentEvent, PermissionRequest, TokenUsage};
 use crate::agent::session::{ASK_USER_TOOL, SessionConfig};
 
 /// What a studio tool call hears when its turn was cancelled.
@@ -109,6 +109,8 @@ pub struct AgyState {
     /// cancelled turn are answered as cancelled instead of reaching the studio.
     pub cancelling: bool,
     pub studio_socket: Option<PathBuf>,
+    /// Cumulative tokens already emitted for this AGY session, so each turn emits a delta.
+    pub reported_tokens: TokenUsage,
 }
 
 impl AgyState {
@@ -131,6 +133,7 @@ impl AgyState {
             next_form: 0,
             cancelling: false,
             studio_socket: None,
+            reported_tokens: TokenUsage::default(),
         }
     }
 

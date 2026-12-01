@@ -152,6 +152,7 @@ fn session_ready(
         );
     };
     state.session_id = Some(sid.clone());
+    state.reported_tokens = crate::agent::tokens::agy_session_tokens(&sid);
     let current = result["models"]["currentModelId"]
         .as_str()
         .unwrap_or_default();
@@ -219,9 +220,10 @@ fn model_set(model: &str, outcome: Result<&Value, RpcError>) -> Vec<AgentEvent> 
 }
 
 fn prompt_done(outcome: Result<&Value, RpcError>, state: &mut AgyState) -> Vec<AgentEvent> {
-    if let Err(err) = outcome {
-        return state.fail_turn(format!("AGY error: {}", err.message));
-    }
+    let result = match outcome {
+        Ok(result) => result,
+        Err(err) => return state.fail_turn(format!("AGY error: {}", err.message)),
+    };
     state.active_prompt = None;
     let mut events: Vec<AgentEvent> = state.take_buffered_text().into_iter().collect();
     let quota = events.iter().find_map(|event| match event {
@@ -229,6 +231,17 @@ fn prompt_done(outcome: Result<&Value, RpcError>, state: &mut AgyState) -> Vec<A
         _ => None,
     });
     events.extend(quota);
+    if let Some(tokens) = crate::agent::tokens::parse_acp_usage(&result["usage"]) {
+        state.reported_tokens.add(tokens);
+        events.push(AgentEvent::Tokens(tokens));
+    } else if let Some(sid) = state.session_id.as_deref() {
+        let cumulative = crate::agent::tokens::agy_session_tokens(sid);
+        let delta = cumulative.saturating_sub(state.reported_tokens);
+        if !delta.is_empty() {
+            state.reported_tokens = cumulative;
+            events.push(AgentEvent::Tokens(delta));
+        }
+    }
     events.push(AgentEvent::TurnDone {
         is_error: false,
         text: String::new(),
