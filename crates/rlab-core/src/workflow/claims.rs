@@ -9,6 +9,8 @@
 //!     value: 0.42
 //!     tol: 0.01
 //!     run: r3           # optional; default: the newest successful full run
+//! excluded:             # optional; why a same-config run is not cited in `claims:`
+//!   r2: "diagnostic run before fixing the data loader"
 //! ---
 //! ```
 //!
@@ -64,6 +66,9 @@ pub struct PaperClaim {
 struct Frontmatter {
     #[serde(default)]
     claims: Vec<Claim>,
+    /// Runs with the same config intentionally omitted from `claims:`, mapped to why.
+    #[serde(default)]
+    excluded: std::collections::BTreeMap<String, String>,
     /// The agent's verdict on each hypothesis the card tests, by hypothesis id.
     #[serde(default)]
     verdicts: std::collections::BTreeMap<String, Verdict>,
@@ -130,6 +135,16 @@ fn read_result(root: &Path, card_id: &str) -> Result<Option<Frontmatter>> {
 
 /// Recompute one claim. `Ok(None)` means it holds; `Ok(Some(reason))` means it does not.
 pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String>> {
+    let front = read_result(root, card_id)?.unwrap_or_default();
+    verify_in(root, card_id, claim, &front)
+}
+
+fn verify_in(
+    root: &Path,
+    card_id: &str,
+    claim: &Claim,
+    front: &Frontmatter,
+) -> Result<Option<String>> {
     // Runs from before the substep was redone or made out of date never back a claim.
     let counts_from = crate::project::plan::load_manifest(root)?
         .map_or(1, |manifest| manifest.results_count_from(card_id));
@@ -151,7 +166,7 @@ pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String
             claim.id, run.run, run.workflow_revision
         )));
     }
-    if let Some(reason) = picked_among_repeats(root, card_id, claim, &run, counts_from)? {
+    if let Some(reason) = picked_among_repeats(root, card_id, claim, &run, counts_from, front)? {
         return Ok(Some(reason));
     }
     let path = run.dir(root).join("metrics.jsonl");
@@ -197,30 +212,49 @@ pub fn verify(root: &Path, card_id: &str, claim: &Claim) -> Result<Option<String
 }
 
 /// A claim that cites one hand-picked run while other successful runs used the same
-/// config is cherry-picking a seed: it must report all of them (`rlab metrics ci`).
+/// config is cherry-picking unless those runs are also cited in `result.md` or listed
+/// with a non-empty reason under `excluded:`.
 fn picked_among_repeats(
     root: &Path,
     card_id: &str,
     claim: &Claim,
     run: &record::RunRecord,
     counts_from: u32,
+    front: &Frontmatter,
 ) -> Result<Option<String>> {
     if claim.run.is_none() || run.config_hash.is_none() {
         return Ok(None);
+    }
+    let mut accounted: std::collections::BTreeSet<String> = front
+        .claims
+        .iter()
+        .filter_map(|other| other.run.clone())
+        .collect();
+    if front.claims.iter().any(|other| other.run.is_none())
+        && let Some(latest) = record::latest_success(root, card_id, RunKind::Full, counts_from)?
+    {
+        accounted.insert(latest.run);
+    }
+    for (run_id, reason) in &front.excluded {
+        if !reason.trim().is_empty() {
+            accounted.insert(run_id.clone());
+        }
     }
     let repeats: Vec<String> = record::list(root, card_id)?
         .into_iter()
         .filter(|other| other.run != run.run && other.kind == RunKind::Full)
         .filter(|other| other.workflow_revision >= counts_from)
         .filter(|other| other.config_hash == run.config_hash)
+        .filter(|other| !accounted.contains(&other.run))
         .filter(|other| other.local_state(root) == crate::types::RunState::Finished(0))
         .map(|other| other.run)
         .collect();
     if repeats.is_empty() {
         return Ok(None);
     }
+    let example = &repeats[0];
     Ok(Some(format!(
-        "claim {} cites only {} but {} ran the same config; report all of them (rlab metrics ci) or say why they are excluded",
+        "claim {} cites only {} but {} ran the same config; report all of them in `claims:` (or `rlab metrics ci`) or say why under frontmatter `excluded:` (e.g. `excluded: {{ {example}: \"reason\" }}`)",
         claim.id,
         run.run,
         repeats.join(", ")
@@ -230,14 +264,14 @@ fn picked_among_repeats(
 /// Every reason the card's claims fail, empty if they all hold.
 pub fn check_card(root: &Path, card_id: &str, kind: Kind) -> Result<Vec<String>> {
     let mut reasons = Vec::new();
-    match read_claims(root, card_id)? {
+    match read_result(root, card_id)? {
         None => {}
-        Some(claims) if claims.is_empty() && MUST_CLAIM.contains(&kind) => {
+        Some(front) if front.claims.is_empty() && MUST_CLAIM.contains(&kind) => {
             reasons.push("result.md has no `claims:` in its frontmatter".to_string());
         }
-        Some(claims) => {
-            for claim in &claims {
-                reasons.extend(verify(root, card_id, claim)?);
+        Some(front) => {
+            for claim in &front.claims {
+                reasons.extend(verify_in(root, card_id, claim, &front)?);
             }
         }
     }
@@ -248,13 +282,13 @@ pub fn check_card(root: &Path, card_id: &str, kind: Kind) -> Result<Vec<String>>
 /// Every reason the claims the card states fail, without requiring any: a substep that
 /// reports no numbers has nothing to recompute. A result.md Assay cannot read is a reason.
 pub fn check_stated(root: &Path, card_id: &str) -> Result<Vec<String>> {
-    let claims = match read_claims(root, card_id) {
-        Ok(claims) => claims.unwrap_or_default(),
+    let front = match read_result(root, card_id) {
+        Ok(front) => front.unwrap_or_default(),
         Err(error) => return Ok(vec![format!("result.md cannot be read: {error}")]),
     };
     let mut reasons = Vec::new();
-    for claim in &claims {
-        reasons.extend(verify(root, card_id, claim)?);
+    for claim in &front.claims {
+        reasons.extend(verify_in(root, card_id, claim, &front)?);
     }
     Ok(reasons)
 }
@@ -422,29 +456,129 @@ mod tests {
         );
     }
 
+    fn add_same_config_run(root: &Path, id: &str, metrics: &str) {
+        let first = root.join("research/experiments/e1/runs/r1/run.json");
+        let mut next: RunRecord =
+            serde_json::from_str(&std::fs::read_to_string(first).unwrap()).unwrap();
+        next.run = id.into();
+        next.save(root).unwrap();
+        write(
+            root,
+            &format!("research/experiments/e1/runs/{id}/exit_code"),
+            "0\n",
+        );
+        write(
+            root,
+            &format!("research/experiments/e1/runs/{id}/metrics.jsonl"),
+            metrics,
+        );
+        crate::runs::fingerprint::seal(root, &next).unwrap();
+    }
+
     #[test]
     fn citing_one_of_several_identical_runs_is_cherry_picking() {
         let dir = tempfile::tempdir().unwrap();
         finished_run(dir.path(), "{\"step\":1,\"loss\":0.4}\n");
-        let first = dir.path().join("research/experiments/e1/runs/r1/run.json");
-        let mut second: RunRecord =
-            serde_json::from_str(&std::fs::read_to_string(first).unwrap()).unwrap();
-        second.run = "r2".into();
-        second.save(dir.path()).unwrap();
-        write(
-            dir.path(),
-            "research/experiments/e1/runs/r2/exit_code",
-            "0\n",
-        );
-        write(
-            dir.path(),
-            "research/experiments/e1/runs/r2/metrics.jsonl",
-            "{\"step\":1,\"loss\":0.9}\n",
-        );
+        add_same_config_run(dir.path(), "r2", "{\"step\":1,\"loss\":0.9}\n");
         let text = "---\nclaims:\n  - id: c1\n    metric: loss\n    agg: min\n    value: 0.4\n    tol: 0.001\n    run: r1\n---\n";
         write(dir.path(), "research/experiments/e1/result.md", text);
         let reasons = check_card(dir.path(), "e1", Kind::Experiment).unwrap();
-        assert!(reasons[0].contains("r2 ran the same config"));
+        assert!(reasons[0].contains("r2 ran the same config"), "{reasons:?}");
+    }
+
+    #[test]
+    fn reporting_all_same_config_runs_is_not_cherry_picking() {
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(dir.path(), "{\"step\":1,\"loss\":0.4}\n");
+        add_same_config_run(dir.path(), "r2", "{\"step\":1,\"pixels_acc\":0.2}\n");
+        add_same_config_run(dir.path(), "r3", "{\"step\":1,\"loss\":0.1}\n");
+        let text = "\
+---
+claims:
+  - id: c1
+    metric: loss
+    agg: min
+    value: 0.4
+    tol: 0.001
+    run: r1
+  - id: c2
+    metric: pixels_acc
+    agg: last
+    value: 0.2
+    tol: 0.001
+    run: r2
+  - id: c3
+    metric: loss
+    agg: min
+    value: 0.1
+    tol: 0.001
+    run: r3
+---
+";
+        write(dir.path(), "research/experiments/e1/result.md", text);
+        assert!(
+            check_card(dir.path(), "e1", Kind::Experiment)
+                .unwrap()
+                .is_empty()
+        );
+        let claims = read_claims(dir.path(), "e1").unwrap().unwrap();
+        for claim in &claims {
+            assert_eq!(verify(dir.path(), "e1", claim).unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn excluding_a_same_config_run_with_a_reason_is_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(dir.path(), "{\"step\":1,\"loss\":0.4}\n");
+        add_same_config_run(dir.path(), "r2", "{\"step\":1,\"loss\":0.9}\n");
+        let text = "\
+---
+claims:
+  - id: c1
+    metric: loss
+    agg: min
+    value: 0.4
+    tol: 0.001
+    run: r1
+excluded:
+  r2: diagnostic run before fixing data loader
+---
+";
+        write(dir.path(), "research/experiments/e1/result.md", text);
+        assert!(
+            check_card(dir.path(), "e1", Kind::Experiment)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn excluding_a_same_config_run_with_a_blank_reason_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        finished_run(dir.path(), "{\"step\":1,\"loss\":0.4}\n");
+        add_same_config_run(dir.path(), "r2", "{\"step\":1,\"loss\":0.9}\n");
+        let text = "\
+---
+claims:
+  - id: c1
+    metric: loss
+    agg: min
+    value: 0.4
+    tol: 0.001
+    run: r1
+excluded:
+  r2: \"   \"
+---
+";
+        write(dir.path(), "research/experiments/e1/result.md", text);
+        let reasons = check_card(dir.path(), "e1", Kind::Experiment).unwrap();
+        assert!(
+            reasons
+                .first()
+                .is_some_and(|r| r.contains("r2 ran the same config")),
+            "{reasons:?}"
+        );
     }
 
     #[test]
