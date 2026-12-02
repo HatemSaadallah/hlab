@@ -41,7 +41,7 @@ gate = "G1"
 id = "run"
 title = "Run"
 kind = "run"
-tools = ["rlab run --detach"]
+tools = ["hlab run --detach"]
 gate = "G2"
 
 [[steps]]
@@ -56,7 +56,7 @@ id = "lint"
 title = "Lint"
 kind = "gate"
 gate = "G3"
-tools = ["rlab submit"]
+tools = ["hlab submit"]
 
 [[steps]]
 id = "review"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print a version's release notes from CHANGELOG.md:  scripts/release-notes.sh <version>
 # The notes are the lines under "## <version>" up to the next "## " heading. They become
-# the GitHub release text and the notes rlab's update badge shows. Fails when the section
+# the GitHub release text and the notes hlab's update badge shows. Fails when the section
 # is missing or empty, so no release ships without notes.
 set -euo pipefail
 

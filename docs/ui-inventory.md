@@ -1,17 +1,17 @@
-# rlab-studio UI inventory (GPUI → Tauri 2 + Svelte 5 port)
+# hlab-studio UI inventory (GPUI → Tauri 2 + Svelte 5 port)
 
-Base path for every `file:line`: `crates/rlab-studio/src/` (removed since; see git history). `ws` = `Studio.workspace` (`rlab_app::workspace::Workspace`).
+Base path for every `file:line`: `crates/hlab-studio/src/` (removed since; see git history). `ws` = `Studio.workspace` (`hlab_app::workspace::Workspace`).
 
 ## 0. Startup, Workspace wiring, global state
 
 **main() (main.rs:708)**
-- `extend_path()` (main.rs:687) adds `~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin` and `/usr/local/bin` to PATH if they exist. It uses an unsafe `set_var` before any thread starts, so `claude`, `codex` and `uv` are found when Assay is launched from a desktop menu.
-- Project root (main.rs:710-714): `argv[1]`, else `rlab_app::projects::recent().first()`, else `"."`.
-- Window: `app_id = "rlab"` (APP_ID, main.rs:51) matches `rlab.desktop`. `build.rs` embeds `assets/brand/rlab.ico` on Windows. `windows_subsystem = "windows"` (main.rs:3).
+- `extend_path()` (main.rs:687) adds `~/.local/bin`, `~/.cargo/bin`, `/opt/homebrew/bin` and `/usr/local/bin` to PATH if they exist. It uses an unsafe `set_var` before any thread starts, so `claude`, `codex` and `uv` are found when hlab is launched from a desktop menu.
+- Project root (main.rs:710-714): `argv[1]`, else `hlab_app::projects::recent().first()`, else `"."`.
+- Window: `app_id = "hlab"` (APP_ID, main.rs:51) matches `hlab.desktop`. `build.rs` embeds `assets/brand/hlab.ico` on Windows. `windows_subsystem = "windows"` (main.rs:3).
 - Tray (main.rs:729-745): calls `tray::host_available()` then `tray::create(sender)` over `async_channel::bounded(16)`.
   - On success: `studio.tray_icon = Some(icon)`.
-  - On failure: `eprintln!("rlab runs without a tray icon: …")`.
-- Window close (main.rs:748-756): with a tray, the window minimizes and is not closed; without one, Assay quits.
+  - On failure: `eprintln!("hlab runs without a tray icon: …")`.
+- Window close (main.rs:748-756): with a tray, the window minimizes and is not closed; without one, hlab quits.
 - Tray action loop (main.rs:757-771): `Show` calls `window.activate_window()`; `Quit` calls `cx.quit()`.
 
 **Studio::new (main.rs:83)**
@@ -22,9 +22,9 @@ Base path for every `file:line`: `crates/rlab-studio/src/` (removed since; see g
 - Composer `InputState`, placeholder "Message, paste a link, or attach files". Enter without Shift calls `submit_composer` (main.rs:140-148).
 - Initial `refresh_status_bar()` (main.rs:174).
 
-**What rlab-app does with this**
-- `Workspace::open` (rlab-app/src/workspace/mod.rs:81) reloads the project and loads `Interrupted` and `BackendState`.
-- `Workspace::tick` (rlab-app/src/workspace/tasks.rs:18) does, in order:
+**What hlab-app does with this**
+- `Workspace::open` (hlab-app/src/workspace/mod.rs:81) reloads the project and loads `Interrupted` and `BackendState`.
+- `Workspace::tick` (hlab-app/src/workspace/tasks.rs:18) does, in order:
   - starts or drains the `Monitor`;
   - `run_finished`, then pumps agents and drains the queue;
   - collects finished checks and runs autocommit;
@@ -74,7 +74,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - `section_header()` (collapse.rs:86): ▸/▾ toggle with hover background. Used for Graph, Activity (feed) and each major-step group.
 
 ## 2. Top bar (main.rs:496-571)
-- "rlab" label, the in-window menu bar (`menus::install`), and the project name from `projects::display_name(&ws.root)`.
+- "hlab" label, the in-window menu bar (`menus::install`), and the project name from `projects::display_name(&ws.root)`.
   - If that fails, it falls back to `projects::folder_name` and adds "Project name: {err}" to the status text.
 - "Plan from prompt" primary button (create.rs:57), shown when `ws.has_project() && !empty_project()`; sets mode to Prompt.
 - Activity button (§9).
@@ -91,12 +91,12 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - 270px wide, header "Workflow" plus a collapse button. With no project, only the header shows.
 - With `ws.workflow`:
   - `proposal.title`, and `proposal.summary` cut to 120 chars (SUMMARY_PREVIEW) with a "More"/"Less" toggle;
-  - statuses from `rlab_app::graph::substep_statuses(workflow, project, &ws.agents)` (main.rs:237);
+  - statuses from `hlab_app::graph::substep_statuses(workflow, project, &ws.agents)` (main.rs:237);
   - each major step is a foldable header with a colour square `graph::major_color(i)`, folding tracked in `panels.groups`;
   - each substep: `workflow.task_of(step.id)`, skipped if the card is missing. The row shows the title, `activity::card_marker(ws.agents.state(id))`, `status.label()` (or "Unknown") and a backend badge when it differs from the project default (status_bar/badge.rs:66). The selected row (`ws.selection.card`) gets the accent background. Click → `ws.select_card(&id)` and clears the composer.
 - Without a workflow: "Start with one prompt to create a workflow."
 - Extra cards below:
-  - planner cards (`rlab_core::project::plan::is_planner`), labelled "Planning";
+  - planner cards (`hlab_core::project::plan::is_planner`), labelled "Planning";
   - cards with no parent that are not the workflow card, labelled "Prior task".
   - Click → `ws.select_card`.
 
@@ -116,7 +116,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
   - Expanded: one line per `view.trace[i].label()`, or "No recorded events".
 
 ## 6. Graph (graph.rs)
-- `rlab_app::graph::layout(proposal)` (graph.rs:236). Nodes are 200×78 with 52/16 gaps; the viewport scrolls above 460px.
+- `hlab_app::graph::layout(proposal)` (graph.rs:236). Nodes are 200×78 with 52/16 gaps; the viewport scrolls above 460px.
 - Tile positions:
   - `load_positions(root)` when the root changes (graph.rs:58);
   - `save_positions` when a drag ends (graph.rs:126);
@@ -165,7 +165,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
   - Check: "Waiting for its check";
   - Blocked, NeedsYou, Abandoned: their own cards;
   - NotStarted and `ws.worked_on.contains(task)`: "Paused".
-- Idle and `rlab_app::workspace::at_work(card)`:
+- Idle and `hlab_app::workspace::at_work(card)`:
   - runs from `ws.monitor.running_runs(task)`: "Waiting for run {runs} to finish";
   - `live.nudges >= MAX_NUDGES`: "Stopped before finishing its step".
 - Otherwise the generic status card.
@@ -225,10 +225,10 @@ None of this UI state is persisted, except appearance and graph tile positions.
   - substeps: title, summary, "Starts right away, alongside other ready substeps" or "After X, Y", "Produces …", "Gate {g}: {title}", and a ✓ checkbox.
 - Sticky note, floating over the list while something is selected (the list gets 300px of bottom padding):
   - heading "Note on 1 step" or "Shared note on N steps";
-  - chips from `rlab_app::review::label(proposal, step)` with "×" to remove;
+  - chips from `hlab_app::review::label(proposal, step)` with "×" to remove;
   - textarea, placeholder "Your suggestion for the selected steps";
   - "Clear selection";
-  - "Send to planner" (plan_review.rs:355): empty note → error "Write a note before sending it."; otherwise `rlab_app::review::note_message(proposal, &selected, &note)`, sent as `Send` if the planner is running, else `StartWith`. Then clears.
+  - "Send to planner" (plan_review.rs:355): empty note → error "Write a note before sending it."; otherwise `hlab_app::review::note_message(proposal, &selected, &note)`, sent as `Send` if the planner is running, else `StartWith`. Then clears.
 
 ## 12. Lead chat / agent panel (agent.rs, chat.rs, limit.rs)
 - `chat_target()` (agent.rs:16): the selected planner card, otherwise `LEAD_ID`. Substep agents never show in this panel; they show in the feed.
@@ -309,7 +309,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 ## 15. Runs tab (inspect.rs:54-129)
 - `refresh_runs()` is called from render. The cache is keyed by (root, card) and kept for 4 seconds or while loading.
 - Background `run_rows()`:
-  - `rlab_core::runs::record::list(root, card)`, newest first;
+  - `hlab_core::runs::record::list(root, card)`, newest first;
   - state from `run.local_state(root)`: "Running", "Succeeded" or "Failed (exit N)";
   - row "{run} · {kind:?} · {target} · {state}";
   - if `metrics.jsonl` exists: `metrics::read` and `metrics::summary`, one line per metric "{name} {last} · min · max · N samples".
@@ -321,7 +321,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Gates: "{gate} · {state}" from `card.meta.gates`.
 - "Review in progress…" while `ws.checks.is_running`. Otherwise, if the status is Check: "Run checker" → `ws.start_check(&id)`.
 - Shows `ws.checks.last_error`.
-- Verdict from `rlab_core::checker::latest_record(&ws.root, id)`, read from disk on every render:
+- Verdict from `hlab_core::checker::latest_record(&ws.root, id)`, read from disk on every render:
   - "Verdict #{n} · {summary}";
   - per checker result, then findings "{severity:?} · file:line\nmessage" with `suggested_fix`;
   - none: "No checker verdict recorded."
@@ -365,15 +365,15 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Commit button: "✓ Commit {n} staged" or "✓ Commit all ({n})", disabled when there are no changes.
   - Empty message: "Write a commit message first."
   - Commits with `git::commit` if anything is staged, else `git::commit_everything`.
-  - Then writes `rlab_core::project::decisions::by_researcher(root, None, "Committed {hash}: {msg}")` (changes.rs:293).
+  - Then writes `hlab_core::project::decisions::by_researcher(root, None, "Committed {hash}: {msg}")` (changes.rs:293).
   - Message: "Committed {hash}.", or a note that the decision log write failed.
 - "Commit & Sync": disabled with no changes or no remote. Commits, then background `git::sync`, "Committed and synced."
 - "Write the message with the lead": sends LEAD_COMMIT_REQUEST (changes.rs:17) to `LEAD_ID` as `Send`/`StartWith`, opens the chat, and shows "Asked the lead to write the commit; follow it in the project chat."
 
 **Changes card**
-- `is_record()` (changes.rs:22) puts `.rlab/*` and `research/decision-log.md` into the records group.
+- `is_record()` (changes.rs:22) puts `.hlab/*` and `research/decision-log.md` into the records group.
 - "Your work" with a count, or "Nothing to commit."
-- Folded "Assay records" group with the hint "cards, traces and checks; Assay commits them as substeps finish".
+- Folded "hlab records" group with the hint "cards, traces and checks; hlab commits them as substeps finish".
 - Row: file name, folder, "staged" tag, and a U/A/D/R/M letter from `change.describe()`.
 - Click toggles the selection and runs `git::diff(root, change)` synchronously; shown monospace, max 360px.
 - Actions on the selected row:
@@ -406,7 +406,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Default selection: the first non-`LOCAL` target, else This computer.
 - `ensure_loaded()` (mod.rs:145) runs on every render. It starts any missing read, including other Slurm accounts on the same machine (`same_cluster`: host after "@").
 - `refresh_compute()` (mod.rs:200):
-  - Target: `recheck_vpn`, then background `rlab_core::runs::vpn::require(&name, &target)?` and `compute::slurm::snapshot(&target, &name)`;
+  - Target: `recheck_vpn`, then background `hlab_core::runs::vpn::require(&name, &target)?` and `compute::slurm::snapshot(&target, &name)`;
   - Local: `compute::local::snapshot(root)`;
   - Kaggle: `compute::hubs::kaggle_account`;
   - Hugging Face: `compute::hubs::hugging_face`.
@@ -432,11 +432,11 @@ None of this UI state is persisted, except appearance and graph tile positions.
   - Jobs (jobs.rs):
     - "Your jobs" with a "Recent ▸/▾" toggle; empty: "No jobs running or waiting.";
     - row: state pill, name, id;
-    - "→ {card title}" when the job name starts with a card id (click → `ws.select_card`), else "outside rlab";
+    - "→ {card title}" when the job name starts with a card id (click → `ws.select_card`), else "outside hlab";
     - detail for running or waiting jobs;
-    - "Cancel" → confirm "Cancel job"/"Keep" → background `rlab_core::compute::files::cancel_job(host, id)` → "Cancelled the job." This drops the snapshot, so `ensure_loaded` reads again;
+    - "Cancel" → confirm "Cancel job"/"Keep" → background `hlab_core::compute::files::cancel_job(host, id)` → "Cancelled the job." This drops the snapshot, so `ensure_loaded` reads again;
     - Recent list: state (COMPLETED green, else red), name, "id · elapsed".
-  - Storage: mount bar "{used} of {size} used", "Your Assay folder: X" or "The Assay work folder is not there yet.", and a note that per-user quotas aren't read.
+  - Storage: mount bar "{used} of {size} used", "Your hlab folder: X" or "The hlab work folder is not there yet.", and a note that per-user quotas aren't read.
 
 **Files (remote_files.rs)**
 - Breadcrumbs start at `workdir` (or "~"). "Copy SSH command" copies `ssh {host}`.
@@ -454,8 +454,8 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Title "Add compute" or "Edit compute". Kind: Slurm cluster or SSH server.
 - 11 fields (form.rs:17-44): name, label, host, workdir, env_setup, plus Slurm-only partition, qos, gres, time, mem, cpus.
 - VPN client: No VPN, GlobalProtect (Portal field), NetworkManager (connection field), Interface (tunnel interface field, shown for all clients).
-- Scope: "Save for: All my projects | This project only". Note: "Assay connects with your SSH key through the system ssh; it never stores passwords or keys."
-- "Test connection": empty host → "Enter the SSH login first."; otherwise "Connecting to {host}…" and background `rlab_core::compute::ssh(&host, "hostname")` → "Connected: {name}".
+- Scope: "Save for: All my projects | This project only". Note: "hlab connects with your SSH key through the system ssh; it never stores passwords or keys."
+- "Test connection": empty host → "Enter the SSH login first."; otherwise "Connecting to {host}…" and background `hlab_core::compute::ssh(&host, "hostname")` → "Connected: {name}".
 - "Save":
   - cpus must parse as a whole number ("CPUs must be a whole number.");
   - path from scope: `targets::targets_path()` or `project_targets_path(root)`; neither available → "Neither XDG_CONFIG_HOME nor HOME is set.";
@@ -482,12 +482,12 @@ None of this UI state is persisted, except appearance and graph tile positions.
 **Formatting helpers**: `size_kb`, `ago` ("just now", "N min ago", "N h ago"), `human` bytes.
 
 ## 19. Decision log tab (decision_log_view.rs)
-- `rlab_app::decision_log::read(root)` runs in render when the data is older than 3 seconds or was invalidated (synchronous).
+- `hlab_app::decision_log::read(root)` runs in render when the data is older than 3 seconds or was invalidated (synchronous).
 - Header: "Decision log" and "research/decision-log.md · committed with the project · newest first".
-- "Open file" → `cx.open_with_system(rlab_core::project::decisions::path(root))` if the file exists.
+- "Open file" → `cx.open_with_system(hlab_core::project::decisions::path(root))` if the file exists.
 - Filters (`LogFilter::ALL`): Everything, Decisions, Your choices, Checks.
 - Errors in danger colour. Empty: "Nothing recorded yet. Plans, approvals, checks and decisions appear here as the work happens."
-- Entries grouped by `entry.day`. Row: time; author badge (researcher → "you", "lead", "agent", anything else → "rlab"); task title from the card; `what`; "Because {why}".
+- Entries grouped by `entry.day`. Row: time; author badge (researcher → "you", "lead", "agent", anything else → "hlab"); task title from the card; `what`; "Because {why}".
 
 ## 20. Status bar and ETA chip (status_bar/)
 **Cache (status_bar/mod.rs:87)**
@@ -563,7 +563,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Tabs: Agent, Core checker, Claude MCP, Project, Compute targets, Appearance.
 
 **Agent tab (settings/agents.rs)**
-- Intro: project defaults in `.rlab/rlab.toml`, personal settings in `~/.config/rlab`.
+- Intro: project defaults in `.hlab/hlab.toml`, personal settings in `~/.config/hlab`.
 - "Runs on" backend buttons (local state until saved), explanation, "Codex model (optional)" and "AGY model (optional)" inputs.
 - "Core model · Claude Code": alias buttons that fill the model input, plus the free input.
 - "Accounts & sign-in" with "Refresh all" ("Refreshed account status for all backends.") and the account rows.
@@ -598,14 +598,14 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Explanations and a JSON textarea.
 - "Save MCP servers":
   - parse as `BTreeMap<String, Value>` ("Invalid MCP JSON: …");
-  - `validate_servers` (mcp.rs:19): name not empty and not "rlab"; value is an object with a string `command` or `url`;
+  - `validate_servers` (mcp.rs:19): name not empty and not "hlab"; value is an object with a string `command` or `url`;
   - `settings::save_prefs`, reverting on error → "Saved personal Claude MCP settings."
-- Preview "Assay's generated session configuration", built in the UI: `rlab_app::agents::live::rlab_binary()`, args `["mcp"]`, env `RLAB_PROJECT` and `RLAB_CARD` (selected card, or "selected-substep").
+- Preview "hlab's generated session configuration", built in the UI: `hlab_app::agents::live::hlab_binary()`, args `["mcp"]`, env `HLAB_PROJECT` and `HLAB_CARD` (selected card, or "selected-substep").
 
 **Project tab (settings/project.rs)**
 - No project: "Open a research project to edit project settings."
 - Config path. "Project display name (folder unchanged)" input plus "Save project name": reads the file, `settings::with_project_name(source, name)`, `save_toml` → "Saved project display name."
-- Full `rlab.toml` textarea plus "Save project config": `save_toml`, then reloads the agent, checker and name fields.
+- Full `hlab.toml` textarea plus "Save project config": `save_toml`, then reloads the agent, checker and name fields.
 
 **Compute targets tab (settings/targets.rs)**
 - Project path, textarea, "Save project targets"; personal path, textarea, "Save personal targets".
@@ -613,7 +613,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Saves with `save_toml`. The Compute tab's cache is not reset, so it stays stale.
 
 **`save_toml` (settings/mod.rs:245)**
-- `settings::validate_toml` ("Not saved: invalid TOML: …"), `fs::create_dir_all(parent)`, `rlab_core::util::fs::write_atomic` → "Saved {path}."
+- `settings::validate_toml` ("Not saved: invalid TOML: …"), `fs::create_dir_all(parent)`, `hlab_core::util::fs::write_atomic` → "Saved {path}."
 
 ## 23. Accounts module (accounts.rs): runs processes itself
 - `read_claude_account`: `claude auth status` JSON (`loggedIn`, `email`, `orgName`, `planTier`, `authMethod`, `subscriptionType`). Falls back to `~/.claude.json` `oauthAccount.emailAddress` for the email.
@@ -624,8 +624,8 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Unit tests at accounts.rs:331.
 
 ## 24. Appearance and themes (appearance.rs)
-- Stored in `rlab_core::project::settings::prefs_path().with_file_name("appearance.json")`. JSON: `{preset, palettes: {preset: {background, surface, text, accent}}, font: 16, zoom: 100, density: 12, radius: 8}`.
-- Loaded at startup (an error is shown in the panel). Saved with `rlab_core::util::fs::write_atomic` after every change ("Could not save appearance: …").
+- Stored in `hlab_core::project::settings::prefs_path().with_file_name("appearance.json")`. JSON: `{preset, palettes: {preset: {background, surface, text, accent}}, font: 16, zoom: 100, density: 12, radius: 8}`.
+- Loaded at startup (an error is shown in the panel). Saved with `hlab_core::util::fs::write_atomic` after every change ("Could not save appearance: …").
 - Presets (appearance.rs:34-47): Graphite (default), Nord, Light (the only light-mode theme), High contrast.
 - `apply()` (appearance.rs:164): `Theme::change(mode)`, then overrides about 25 tokens derived from the palette with blend formulas. High contrast has special cases. `primary_foreground` is black or white depending on accent lightness > 0.55. Radius clamped 0-18 and scaled.
 - `layout()`: `set_rem_size(font clamped 12-24 × zoom 75-150%)`. `padding()` = density 4-24 × scale.
@@ -653,7 +653,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Agents:
   - Resume All Agents → `ws.resume_all_agents()`, then a notification from `resume_message` (menus.rs:169): "No stopped or ready agents to resume." or "Resumed N agent(s). M more wait because X is at its usage limit.";
   - Stop All Agents → `Stop` to every key of `ws.agents.live`, including the lead and planner, with no confirmation.
-- Help: About Assay → notification "Assay {CARGO_PKG_VERSION}: a studio for running coding agents on AI research."
+- Help: About hlab → notification "hlab {CARGO_PKG_VERSION}: a studio for running coding agents on AI research."
 
 ## 26. Keyboard shortcuts (complete list)
 - Ctrl/Cmd+= and Ctrl/Cmd+Shift+=: larger text. Ctrl/Cmd+-: smaller text. Ctrl/Cmd+0: reset (main.rs:84-98).
@@ -663,15 +663,15 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Not wired: Escape anywhere (popovers, menus and the popup close only by clicking outside); Ctrl+Enter to commit (only the placeholder mentions it); Enter in the question popup, the git inputs or the compute form.
 
 ## 27. Notifications
-- Desktop notification (Linux only), `question_popup::announce` (question_popup.rs:283): `gdbus call --session … org.freedesktop.Notifications.Notify "rlab" 0 "rlab" "{asker} asks" "{question}" [] {} 10000`. Sent once per `request_id` (the `announced` set), called from render. Failure goes to stderr only. On other OSes it does nothing.
+- Desktop notification (Linux only), `question_popup::announce` (question_popup.rs:283): `gdbus call --session … org.freedesktop.Notifications.Notify "hlab" 0 "hlab" "{asker} asks" "{question}" [] {} 10000`. Sent once per `request_id` (the `announced` set), called from render. Failure goes to stderr only. On other OSes it does nothing.
 - In-window toasts via `window.push_notification` (menus.rs:128, 141).
 - Global error bar: `ws.error` with "Dismiss".
 - Per-area message lines: `git.message`, `compute.message`, `settings.message`, `appearance.error`, `log_view.error`, `status_bar.settings_error`.
 
 ## 28. Tray (tray.rs)
 - `host_available()`: on Linux, runs `gdbus call … org.freedesktop.DBus.NameHasOwner org.kde.StatusNotifierWatcher` and checks the output contains "true". Always true on other OSes.
-- `create()`: menu "Show rlab" and "Quit"; icon `include_bytes!("../../../assets/brand/rlab-32.rgba")` (32×32 RGBA); tooltip "rlab"; the menu does not open on left click.
-- Two std threads, "rlab-tray-menu" and "rlab-tray-icon", forward menu events and left clicks (Show) into the async channel.
+- `create()`: menu "Show hlab" and "Quit"; icon `include_bytes!("../../../assets/brand/hlab-32.rgba")` (32×32 RGBA); tooltip "hlab"; the menu does not open on left click.
+- Two std threads, "hlab-tray-menu" and "hlab-tray-icon", forward menu events and left clicks (Show) into the async channel.
 
 ## 29. Pickers (pickers.rs)
 - `cx.prompt_for_paths`, an asynchronous native dialog. Files mode allows multiple files; Folder mode picks one folder. The confirm button uses the given label.
@@ -679,7 +679,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - Used by: chat composer attachments, plan prompt attachments, new-project Browse, Open Project.
 
 ## 30. Resume banner (resume_banner.rs)
-- Shown when `ws.interrupted.pending` is not empty. Headline: "“{title}” was working when Assay closed." or "{n} agents were working when Assay closed."; names joined with " · ".
+- Shown when `ws.interrupted.pending` is not empty. Headline: "“{title}” was working when hlab closed." or "{n} agents were working when hlab closed."; names joined with " · ".
 - "Choose…"/"Hide" expands one row per agent with "Resume" → `ws.resume_interrupted(&[card])`.
 - "Dismiss" → `ws.dismiss_interrupted()`. "Resume all" → `ws.resume_interrupted(&all)`.
 
@@ -701,8 +701,8 @@ None of this UI state is persisted, except appearance and graph tile positions.
 ## 32. Places the studio writes files or runs processes itself
 **Writes**
 - `appearance.json` (appearance.rs:98-102).
-- Raw TOML text with `create_dir_all` and `write_atomic` (settings/mod.rs:245-274): `.rlab/rlab.toml` (full config and the project name), `research/targets.toml`, `~/.config/rlab/targets.toml`.
-- Direct rlab-core settings saves from UI code:
+- Raw TOML text with `create_dir_all` and `write_atomic` (settings/mod.rs:245-274): `.hlab/hlab.toml` (full config and the project name), `research/targets.toml`, `~/.config/hlab/targets.toml`.
+- Direct hlab-core settings saves from UI code:
   - `save_agents`: settings/agents.rs:296, footer_popover/mod.rs:274;
   - `save_prefs`: agents.rs:302, mcp.rs:111;
   - `save_lead_models`: footer_popover/lead.rs:79;
@@ -712,13 +712,13 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - `target_edit::save` / `remove` (compute_view/form.rs:262, 285).
 - Decision log entry after a commit (git_view/changes.rs:293).
 - Git operations called directly from the UI: `init_if_needed`, `stage`, `unstage`, `discard`, `commit`, `commit_everything`, `set_remote`, `github::remove_remote`, `sync`, `pull`, `push`, `fetch`, `create_github_repo`, `github::start_sign_in` / `finish` / `sign_out`.
-- Graph positions go through `rlab_app::graph::save_positions` / `clear_positions`, which is already in rlab-app.
+- Graph positions go through `hlab_app::graph::save_positions` / `clear_positions`, which is already in hlab-app.
 
 **Process spawns written in the studio**
 - `gdbus` (question_popup.rs:288; tray.rs:23).
 - `claude auth status|login|logout`, `codex login status|login|logout`, `agy --version` (accounts.rs:69, 136, 211, 264, 275).
 
-**Process spawns indirectly through rlab-core calls made by the UI**
+**Process spawns indirectly through hlab-core calls made by the UI**
 - `git`, `gh`, `ssh` (compute `ssh`, slurm snapshot, `files::list` / `tail` / `cancel_job`), nvidia-smi (local snapshot), the kaggle CLI, VPN state and connect.
 - `cx.open_url` (GitHub, Kaggle, HF, device page) and `cx.open_with_system` (decision log).
 
@@ -738,8 +738,8 @@ None of this UI state is persisted, except appearance and graph tile positions.
 - View > Appearance… doesn't select the Appearance tab.
 - None of these are persisted: panel collapse, inspector tab, the question popup's "Later" set, the selected Compute item.
 
-## 34. Logic living in the UI crate (move to rlab-app before or during the port)
-1. **accounts.rs, whole file**: CLI auth parsing, JWT/base64url decoding, login/logout spawns. Move to `rlab_app::accounts`.
+## 34. Logic living in the UI crate (move to hlab-app before or during the port)
+1. **accounts.rs, whole file**: CLI auth parsing, JWT/base64url decoding, login/logout spawns. Move to `hlab_app::accounts`.
 2. **Settings persistence and validation**:
    - `save_toml` / `read_optional` (settings/mod.rs:245-283);
    - the project-name rewrite flow (settings/project.rs:88);
@@ -748,7 +748,7 @@ None of this UI state is persisted, except appearance and graph tile positions.
    - `apply_work_model` / `apply_lead_model`, which save and then pick SwitchModel vs SwitchBackendModel (footer_popover/work.rs:119, lead.rs:67);
    - effort save + SwitchEffort (work.rs:175);
    - the checker backend-switch model rule (footer_popover/checker.rs:118).
-3. **MCP**: `validate_servers` and the `session_config` preview (settings/mcp.rs:19, 77). This should come from what rlab-app actually builds for sessions.
+3. **MCP**: `validate_servers` and the `session_config` preview (settings/mcp.rs:19, 77). This should come from what hlab-app actually builds for sessions.
 4. **Model catalogues**: `CODEX_MODELS` / `AGY_MODELS` / `model_presets` (footer_popover/mod.rs:22-52); MAX_SESSIONS_LIMIT = 8 (settings/agents.rs:16).
 5. **Footer derivations**: `CheckerSummary::read`, `model_label`, `unverified_default` (status_bar/checker.rs); `agent_badge`, `work_summary`, `backend_to_start`, `backend_badge`, `live_model`, `configured_model` (status_bar/badge.rs); `work_detail` (status_bar/mod.rs:207); `usage_summary`.
 6. **Messaging rules**: the submit matrix and pending-request routing (agent.rs:194-230). The "Send if running else StartWith" pattern is repeated at plan_review.rs:375, substep_feed.rs:356, git_view/changes.rs:320; it should become one `Workspace::message(card, text)`. Also `chat_target` (agent.rs:16).
@@ -763,6 +763,6 @@ None of this UI state is persisted, except appearance and graph tile positions.
 15. **Bulk actions**: `resume_message` (menus.rs:169); the Stop All loop (menus.rs:132) should become `Workspace::stop_all`.
 16. **Validation**: `create_project` (create.rs:282); `create_plan` empty check (create.rs:268); `is_image` (agent.rs:375).
 17. **Startup**: `extend_path` (main.rs:687). The Tauri app needs the same PATH fix.
-18. **Polling policy**: decision log 3 s, runs 4 s, status bar 5 s. Move it into rlab-app as events or snapshots so the Svelte side subscribes instead of polling disk.
-19. **Appearance**: the prefs schema and file (appearance.rs). It can stay UI-side, but rlab-app or a Tauri store should own the file. Its theme-token derivation becomes CSS variables.
+18. **Polling policy**: decision log 3 s, runs 4 s, status bar 5 s. Move it into hlab-app as events or snapshots so the Svelte side subscribes instead of polling disk.
+19. **Appearance**: the prefs schema and file (appearance.rs). It can stay UI-side, but hlab-app or a Tauri store should own the file. Its theme-token derivation becomes CSS variables.
 20. **Drop**: tray host detection with `gdbus` (tray.rs:21); Tauri provides its own tray.

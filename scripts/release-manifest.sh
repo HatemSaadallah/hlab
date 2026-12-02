@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Write latest.json, the update manifest rlab checks (Tauri's static updater format):
+# Write latest.json, the update manifest hlab checks (Tauri's static updater format):
 #   scripts/release-manifest.sh <version> <dist folder> <notes file> <download base URL>
 # Each platform key names one release file and the contents of its .sig (from
 # `tauri signer sign`). The keys match InstallKind::manifest_key in
-# crates/rlab-desktop/src/commands/updates/plan.rs. Fails when a file or signature is
+# crates/hlab-desktop/src/commands/updates/plan.rs. Fails when a file or signature is
 # missing, so a release never offers an update it cannot deliver.
 set -euo pipefail
 
@@ -16,13 +16,13 @@ pkg_version="${version//-/_}"
 
 # key|file pattern (a glob inside dist)
 entries=(
-    "darwin-aarch64-app|rlab-$version-macos-aarch64.app.tar.gz"
-    "windows-x86_64-nsis|rlab-$version-windows-x86_64-setup.exe"
-    "linux-x86_64-appimage|rlab-$version-linux-x86_64.AppImage"
-    "linux-x86_64-tarball|rlab-$version-linux-x86_64.tar.gz"
-    "linux-x86_64-deb|rlab_${deb_version}_amd64.deb"
-    "linux-x86_64-rpm|rlab-${deb_version}-*.x86_64.rpm"
-    "linux-x86_64-arch|rlab-$pkg_version-*-x86_64.pkg.tar.zst"
+    "darwin-aarch64-app|hlab-$version-macos-aarch64.app.tar.gz"
+    "windows-x86_64-nsis|hlab-$version-windows-x86_64-setup.exe"
+    "linux-x86_64-appimage|hlab-$version-linux-x86_64.AppImage"
+    "linux-x86_64-tarball|hlab-$version-linux-x86_64.tar.gz"
+    "linux-x86_64-deb|hlab_${deb_version}_amd64.deb"
+    "linux-x86_64-rpm|hlab-${deb_version}-*.x86_64.rpm"
+    "linux-x86_64-arch|hlab-$pkg_version-*-x86_64.pkg.tar.zst"
 )
 
 platforms='{}'

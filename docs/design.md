@@ -1,4 +1,4 @@
-# Assay studio design system
+# hlab studio design system
 
 The studio is a dark, dense developer tool, closer to Linear, Zed or GitHub's dark theme
 than to a consumer app. These rules follow common dark-theme guidance (Material's dark

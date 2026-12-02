@@ -29,7 +29,7 @@ title = "Baseline"
 kind = "work"
 summary = "Name the baseline (a done card, or a standard method) and why it is the fair comparison; or `none: <reason>`."
 produces = ["research/experiments/{id}/baseline.md"]
-tools = ["rlab status"]
+tools = ["hlab status"]
 
 [[steps]]
 id = "config"
@@ -37,7 +37,7 @@ title = "Config and seed"
 kind = "work"
 summary = "Pydantic-validated config.yaml with seed and data splits; run.sh as the only entry point."
 produces = ["research/experiments/{id}/config.yaml", "research/experiments/{id}/run.sh"]
-tools = ["rlab lint"]
+tools = ["hlab lint"]
 
 [[steps]]
 id = "approve"
@@ -59,14 +59,14 @@ id = "smoke"
 title = "Smoke run"
 kind = "run"
 summary = "A few steps to prove the pipeline runs end to end before spending the budget."
-tools = ["rlab run --smoke --detach"]
+tools = ["hlab run --smoke --detach"]
 
 [[steps]]
 id = "run"
 title = "Full run"
 kind = "run"
 summary = "The pre-registered run, locally or on a remote target."
-tools = ["rlab run --detach", "rlab logs"]
+tools = ["hlab run --detach", "hlab logs"]
 gate = "G2"
 
 [[steps]]
@@ -75,7 +75,7 @@ title = "Analyze"
 kind = "work"
 summary = "Write result.md with machine-checkable claims recomputed from metrics.jsonl."
 produces = ["research/experiments/{id}/result.md"]
-tools = ["rlab metrics summary", "rlab metrics ci"]
+tools = ["hlab metrics summary", "hlab metrics ci"]
 
 [[steps]]
 id = "lint"
@@ -83,7 +83,7 @@ title = "Lint and code gate"
 kind = "gate"
 summary = "Frozen files unchanged, claims recompute, ruff, pyright and pytest pass."
 gate = "G3"
-tools = ["rlab submit"]
+tools = ["hlab submit"]
 
 [[steps]]
 id = "review"

@@ -15,7 +15,7 @@ title = "Dataset card"
 kind = "work"
 summary = "Provenance, licence, dedup and a contamination check against the eval sets."
 produces = ["research/datasets/{id}/datacard.md"]
-tools = ["rlab data hash", "rlab data split-check"]
+tools = ["hlab data hash", "hlab data split-check"]
 subagent = "data-auditor"
 
 [[steps]]
@@ -30,7 +30,7 @@ id = "fit"
 title = "Memory fit"
 kind = "work"
 summary = "Estimate VRAM for the chosen method, batch size and sequence length on the target GPU."
-tools = ["rlab vram-estimate"]
+tools = ["hlab vram-estimate"]
 subagent = "vram-planner"
 
 [[steps]]
@@ -59,14 +59,14 @@ id = "smoke"
 title = "Smoke run"
 kind = "run"
 summary = "At most 50 optimizer steps: loss goes down and checkpoints save."
-tools = ["rlab run --smoke --detach"]
+tools = ["hlab run --smoke --detach"]
 
 [[steps]]
 id = "train"
 title = "Train"
 kind = "run"
 summary = "The full fine-tune, locally or on a remote target."
-tools = ["rlab run --detach", "rlab logs"]
+tools = ["hlab run --detach", "hlab logs"]
 gate = "G2"
 
 [[steps]]
@@ -74,7 +74,7 @@ id = "evaluate"
 title = "Evaluate"
 kind = "run"
 summary = "Run the pre-registered eval on the base and the fine-tuned model."
-tools = ["rlab run --detach"]
+tools = ["hlab run --detach"]
 subagent = "eval-runner"
 
 [[steps]]
@@ -90,7 +90,7 @@ title = "Lint and code gate"
 kind = "gate"
 summary = "Claims recompute, frozen files unchanged, ruff, pyright and pytest pass."
 gate = "G3"
-tools = ["rlab submit"]
+tools = ["hlab submit"]
 
 [[steps]]
 id = "review"

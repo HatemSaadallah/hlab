@@ -22,7 +22,7 @@ title = "Lint"
 kind = "gate"
 summary = "Every reference to our experiments resolves and quotes the right number."
 gate = "G3"
-tools = ["rlab submit"]
+tools = ["hlab submit"]
 
 [[steps]]
 id = "review"

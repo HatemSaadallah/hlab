@@ -1,4 +1,4 @@
-"""Build a PPTX deck from rlab's slide JSON with python-pptx.
+"""Build a PPTX deck from hlab's slide JSON with python-pptx.
 
 Usage: render_pptx.py SLIDES_JSON OUT_PPTX
 """

@@ -1,31 +1,31 @@
 # Roadmap
 
-What Assay needs next, in order, and why. Each item lists what "done" means. Built from
-running Assay on a real reproduction study (logs, failures, the researcher's requests),
+What hlab needs next, in order, and why. Each item lists what "done" means. Built from
+running hlab on a real reproduction study (logs, failures, the researcher's requests),
 from published findings on research agents, and from profiling the app.
 
 ## Principles
 
 - **Results must be traceable and hard to fake.** Published benchmarks find coding agents
   often report invalid or invented results after a failure. Every number that reaches a
-  report should trace to a run that Assay started, with untouched outputs.
+  report should trace to a run that hlab started, with untouched outputs.
 - **The researcher decides; agents never wait silently.** A question, a full queue or a
   stalled agent is visible at once, and an answer always reaches its agent.
 - **Compute is shared and limited.** Respect per-user job limits, quotas and login rate
   limits; never overwrite another run's files.
-- **Running projects keep working.** Machine-facing names (`rlab` command, `.rlab/`,
-  `RLAB_*`) change only with a migration.
+- **Running projects keep working.** Machine-facing names (`hlab` command, `.hlab/`,
+  `HLAB_*`) change only with a migration.
 
 ## A. Reliability while research runs
 
 1. ~~Cluster submission queue~~ (done). When `sbatch` refuses a job for a per-user limit
    (`QOSMaxSubmitJobPerUserLimit` and the like), the run is kept as *waiting to submit*
-   instead of failing. Assay submits it when the target has room (it already polls the
+   instead of failing. hlab submits it when the target has room (it already polls the
    queue) and tells the agent when it starts.
    *Done:* agents no longer report "blocked" over a full queue; the Compute tab counts
    these runs as waiting.
 2. ~~One login per host for agents too~~ (done). Agents' own `ssh`/`scp`/`rsync` calls get the
-   same shared connection as Assay's, through an `ssh` shim on the agent's `PATH`.
+   same shared connection as hlab's, through an `ssh` shim on the agent's `PATH`.
    *Done:* repeated agent logins to a cluster reuse one connection.
 3. ~~Stall warnings~~ (done). A substep queued for a slot, or working with no new event, for too
    long shows as needing attention, with what it is waiting for.
@@ -38,10 +38,10 @@ from published findings on research agents, and from profiling the app.
    the personal config) of the files the run wrote. Gates and the checker treat metrics
    whose fingerprint is missing or wrong as unverified.
    *Done:* a metrics file written or edited by an agent cannot back a claim.
-2. ~~Claims into the write-up~~ (done). `rlab claims export` writes the checked claims as LaTeX
-   macros (`\assayclaim{card}{claim}`) and JSON, with the run, seed count and spread.
+2. ~~Claims into the write-up~~ (done). `hlab claims export` writes the checked claims as LaTeX
+   macros (`\hlabclaim{card}{claim}`) and JSON, with the run, seed count and spread.
    *Done:* every number in the thesis text can come from a checked claim.
-3. ~~Reproducibility package~~ (done). `rlab package` bundles the commit, lock file, configs,
+3. ~~Reproducibility package~~ (done). `hlab package` bundles the commit, lock file, configs,
    run records, metrics, figures, decision log and claim table, with a filled-in
    reproducibility checklist (REFORMS / NeurIPS items the records can answer).
    *Done:* one archive answers "how was this number produced".
@@ -52,7 +52,7 @@ Benchmarks (EXP-Bench, ResearchGym, PaperBench) find end-to-end autonomous resea
 rarely succeeds; human-guided work does better, automated reviewers overrate quality and
 miss flawed experiments, agents can search thousands of analyses (p-hacking at scale),
 results depend on which model did the analysis, and long studies need inspectable,
-branchable records. Assay's answers:
+branchable records. hlab's answers:
 
 1. ~~Review the plan before the first full run~~ (done). The checker reads an experiment's
    config, run script, hypothesis, budget, target and hardware (and the smoke run's
@@ -91,8 +91,8 @@ branchable records. Assay's answers:
 
 ## F. Publishing
 
-1. **README** for Assay: what it is, screenshots, install, the research workflow.
+1. **README** for hlab: what it is, screenshots, install, the research workflow.
 2. **History cleanup** (generic test data in every past commit) before the repository
    goes public; needs a force-push the researcher approves.
-3. **Full rename** of machine-facing names (`assay` command, folder migration) after
+3. **Full rename** of machine-facing names (`hlab` command, folder migration) after
    current studies finish.

@@ -1,4 +1,4 @@
-"""Metrics as JSON lines, one object per logged step, in the file rlab gives each run."""
+"""Metrics as JSON lines, one object per logged step, in the file hlab gives each run."""
 
 import json
 import os
@@ -8,10 +8,10 @@ from types import TracebackType
 
 
 class MetricsWriter:
-    """Append metrics to `$RLAB_METRICS` (or `path`), flushing every line."""
+    """Append metrics to `$HLAB_METRICS` (or `path`), flushing every line."""
 
     def __init__(self, path: Path | None = None) -> None:
-        target = path or Path(os.environ.get("RLAB_METRICS", "metrics.jsonl"))
+        target = path or Path(os.environ.get("HLAB_METRICS", "metrics.jsonl"))
         target.parent.mkdir(parents=True, exist_ok=True)
         self._file = target.open("a")
 

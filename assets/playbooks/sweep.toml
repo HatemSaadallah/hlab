@@ -14,7 +14,7 @@ id = "children"
 title = "Create child cards"
 kind = "work"
 summary = "One experiment card per variant, all sharing the parent's baseline."
-tools = ["rlab new experiment --parent {id}"]
+tools = ["hlab new experiment --parent {id}"]
 
 [[steps]]
 id = "runs"
@@ -28,14 +28,14 @@ title = "Aggregate"
 kind = "work"
 summary = "Mean and standard deviation across seeds per variant."
 produces = ["research/experiments/{id}/result.md"]
-tools = ["rlab metrics aggregate"]
+tools = ["hlab metrics aggregate"]
 
 [[steps]]
 id = "lint"
 title = "Lint"
 kind = "gate"
 gate = "G3"
-tools = ["rlab submit"]
+tools = ["hlab submit"]
 
 [[steps]]
 id = "review"

@@ -1,4 +1,4 @@
-# Build rlab for Linux (a tarball, an AppImage, a Debian/Ubuntu .deb, a Fedora .rpm and an
+# Build hlab for Linux (a tarball, an AppImage, a Debian/Ubuntu .deb, a Fedora .rpm and an
 # Arch Linux package), macOS and Windows, and publish a GitHub Release with the update
 # manifest (latest.json) the desktop app checks. Each Linux package is installed and
 # started on its own distribution before anything is published.
@@ -11,7 +11,7 @@
 #
 # Updates are signed with the minisign key in the TAURI_SIGNING_PRIVATE_KEY and
 # TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets; the public half is in
-# crates/rlab-desktop/tauri.conf.json (plugins.updater.pubkey).
+# crates/hlab-desktop/tauri.conf.json (plugins.updater.pubkey).
 name: Release
 
 on:
@@ -47,25 +47,25 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: crates/rlab-desktop/ui/package-lock.json
+          cache-dependency-path: crates/hlab-desktop/ui/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build UI
         run: |
-          npm --prefix crates/rlab-desktop/ui ci
-          npm --prefix crates/rlab-desktop/ui run build
+          npm --prefix crates/hlab-desktop/ui ci
+          npm --prefix crates/hlab-desktop/ui run build
       - name: Test
         run: |
-          npm --prefix crates/rlab-desktop/ui run check
-          npm --prefix crates/rlab-desktop/ui test
+          npm --prefix crates/hlab-desktop/ui run check
+          npm --prefix crates/hlab-desktop/ui test
           cargo test --workspace --locked
       - name: Package
         run: ./scripts/package-linux.sh "$VERSION"
       - name: Package for Debian and Ubuntu (.deb, from the same binaries)
-        run: RLAB_PREBUILT=1 ./scripts/package-deb.sh "$VERSION"
+        run: HLAB_PREBUILT=1 ./scripts/package-deb.sh "$VERSION"
       - name: Package for Fedora (.rpm, from the same binaries)
-        run: RLAB_PREBUILT=1 ./scripts/package-rpm.sh "$VERSION"
-      # Last: Tauri's bundler marks the rlab-desktop it bundles as an AppImage build.
+        run: HLAB_PREBUILT=1 ./scripts/package-rpm.sh "$VERSION"
+      # Last: Tauri's bundler marks the hlab-desktop it bundles as an AppImage build.
       - name: Package the AppImage (with its update signature)
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -73,10 +73,10 @@ jobs:
         run: ./scripts/package-appimage.sh "$VERSION"
       - name: Start the AppImage
         run: |
-          APPIMAGE_EXTRACT_AND_RUN=1 "dist/rlab-$VERSION-linux-x86_64.AppImage" --version
+          APPIMAGE_EXTRACT_AND_RUN=1 "dist/hlab-$VERSION-linux-x86_64.AppImage" --version
       - uses: actions/upload-artifact@v4
         with:
-          name: rlab-linux
+          name: hlab-linux
           path: |
             dist/*.tar.gz
             dist/*.AppImage
@@ -95,15 +95,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: rlab-linux
+          name: hlab-linux
           path: dist
       - name: Install and run
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y ./dist/*.deb
-          if ldd /usr/bin/rlab-desktop /usr/bin/rlab | grep "not found"; then exit 1; fi
-          rlab --version
-          rlab-desktop --version
+          if ldd /usr/bin/hlab-desktop /usr/bin/hlab | grep "not found"; then exit 1; fi
+          hlab --version
+          hlab-desktop --version
 
   # Install the RPM on a real Fedora before it is published: dnf must resolve every
   # library it needs, and the binaries must start.
@@ -115,14 +115,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: rlab-linux
+          name: hlab-linux
           path: dist
       - name: Install and run
         run: |
           dnf install -y dist/*.rpm
-          if ldd /usr/bin/rlab-desktop /usr/bin/rlab | grep "not found"; then exit 1; fi
-          rlab --version
-          rlab-desktop --version
+          if ldd /usr/bin/hlab-desktop /usr/bin/hlab | grep "not found"; then exit 1; fi
+          hlab --version
+          hlab-desktop --version
 
   # Build the Arch Linux package from the release tarball with makepkg, then install it
   # with pacman (which must resolve every dependency) and start the binaries.
@@ -135,23 +135,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: rlab-linux
+          name: hlab-linux
           path: dist
       - name: Build the package
         run: |
           pacman -Syu --noconfirm --needed base-devel
           useradd -m builder
           chown -R builder .
-          su builder -c "./scripts/package-arch.sh dist/rlab-*-linux-x86_64.tar.gz"
+          su builder -c "./scripts/package-arch.sh dist/hlab-*-linux-x86_64.tar.gz"
       - name: Install and run
         run: |
-          pacman -U --noconfirm dist/rlab-*.pkg.tar.zst
-          if ldd /usr/bin/rlab-desktop /usr/bin/rlab | grep "not found"; then exit 1; fi
-          rlab --version
-          rlab-desktop --version
+          pacman -U --noconfirm dist/hlab-*.pkg.tar.zst
+          if ldd /usr/bin/hlab-desktop /usr/bin/hlab | grep "not found"; then exit 1; fi
+          hlab --version
+          hlab-desktop --version
       - uses: actions/upload-artifact@v4
         with:
-          name: rlab-arch
+          name: hlab-arch
           path: dist/*.pkg.tar.zst
           if-no-files-found: error
 
@@ -165,7 +165,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: crates/rlab-desktop/ui/package-lock.json
+          cache-dependency-path: crates/hlab-desktop/ui/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Package (.app, .dmg and the signed update archive)
@@ -175,7 +175,7 @@ jobs:
         run: ./scripts/package-macos.sh "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
-          name: rlab-macos
+          name: hlab-macos
           path: |
             dist/*.dmg
             dist/*.app.tar.gz
@@ -193,7 +193,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: crates/rlab-desktop/ui/package-lock.json
+          cache-dependency-path: crates/hlab-desktop/ui/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Package (setup program with its update signature, and a portable zip)
@@ -204,7 +204,7 @@ jobs:
         run: ./scripts/package-windows.ps1 -Version $env:VERSION
       - uses: actions/upload-artifact@v4
         with:
-          name: rlab-windows
+          name: hlab-windows
           path: |
             dist/*.exe
             dist/*.exe.sig
@@ -226,14 +226,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      # rlab updates these itself (tarball installs) or through the package manager, and
+      # hlab updates these itself (tarball installs) or through the package manager, and
       # checks each against the same key as Tauri's own update files.
       - name: Sign the tarball and the Linux packages
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          cli_version="$(jq -r '.devDependencies["@tauri-apps/cli"]' crates/rlab-desktop/ui/package.json)"
+          cli_version="$(jq -r '.devDependencies["@tauri-apps/cli"]' crates/hlab-desktop/ui/package.json)"
           for file in dist/*.tar.gz dist/*.deb dist/*.rpm dist/*.pkg.tar.zst; do
             case "$file" in *.app.tar.gz) continue ;; esac
             npx --yes "@tauri-apps/cli@$cli_version" signer sign --app-version "$VERSION" "$file"
@@ -253,7 +253,7 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Assay $VERSION" \
+            --title "hlab $VERSION" \
             --notes-file notes.md \
             --draft
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest

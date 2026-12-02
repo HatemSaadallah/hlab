@@ -10,6 +10,6 @@
 {"ts_ms":1795700600000,"card":"e0001-lr-warmup","step":"baseline","event":"message","session":"s1","uuid":"m6","role":"agent","summary":"Using v0003-baseline-eval as the baseline"}
 {"ts_ms":1795700660000,"card":"e0001-lr-warmup","step":"baseline","event":"step-done"}
 {"ts_ms":1795700840000,"card":"e0001-lr-warmup","step":"config","event":"tool-call","session":"s1","uuid":"m8","tool":"Write","summary":"config.yaml"}
-{"ts_ms":1795700900000,"card":"e0001-lr-warmup","step":"config","event":"tool-call","session":"s1","uuid":"m9","tool":"Bash","summary":"rlab lint"}
+{"ts_ms":1795700900000,"card":"e0001-lr-warmup","step":"config","event":"tool-call","session":"s1","uuid":"m9","tool":"Bash","summary":"hlab lint"}
 {"ts_ms":1795700960000,"card":"e0001-lr-warmup","step":"config","event":"step-done"}
 {"ts_ms":1795701020000,"card":"e0001-lr-warmup","step":"prereg","event":"gate","gate":"G1","passed":false,"reasons":["config.yaml has no seed","run.sh missing"]}

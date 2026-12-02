@@ -42,7 +42,7 @@ id = "run"
 title = "Run"
 kind = "run"
 summary = "All models, all seeds."
-tools = ["rlab run --detach"]
+tools = ["hlab run --detach"]
 gate = "G2"
 
 [[steps]]
@@ -51,14 +51,14 @@ title = "Report with CIs"
 kind = "work"
 summary = "Bootstrap confidence intervals; no claim of a difference inside the noise."
 produces = ["research/experiments/{id}/result.md"]
-tools = ["rlab metrics ci"]
+tools = ["hlab metrics ci"]
 
 [[steps]]
 id = "lint"
 title = "Lint"
 kind = "gate"
 gate = "G3"
-tools = ["rlab submit"]
+tools = ["hlab submit"]
 
 [[steps]]
 id = "review"

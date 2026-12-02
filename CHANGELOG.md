@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each Assay release, in plain words. The release page and the in-app
+What changed in each hlab release, in plain words. The release page and the in-app
 update notes are taken from the section for that version.
 
 ## 0.4.1
@@ -9,14 +9,14 @@ update notes are taken from the section for that version.
 
 ### Fixes from running a real study
 
-- Agents and planners on Codex can use Assay's own tools again. Newer Codex asked to
-  approve each call and Assay's answer turned into "user rejected MCP tool call", so a
+- Agents and planners on Codex can use hlab's own tools again. Newer Codex asked to
+  approve each call and hlab's answer turned into "user rejected MCP tool call", so a
   workflow change could not be saved.
 - "Reply in the chat" (was "Open the chat") puts the cursor in the message box, also when
   the chat is already open.
 - A checker finding without a severity counts as major instead of making the whole answer
-  unreadable; an answer Assay cannot read is kept beside the review.
-- `rlab accept-run <card> <run> --reason "…"` accepts a run's changed files from the
+  unreadable; an answer hlab cannot read is kept beside the review.
+- `hlab accept-run <card> <run> --reason "…"` accepts a run's changed files from the
   terminal (researcher only), the same as Accept in the Runs tab.
 
 ### Findings: from hypothesis to evidence
@@ -24,46 +24,46 @@ update notes are taken from the section for that version.
 - New **Findings** tab: each hypothesis from the plan's table with where it stands, the
   experiments testing it (plan review, what was tried, the check, the second analyst) and
   every claim with its checks and sign-off.
-- **Sign off claims** yourself after seeing what Assay checked; values you have not signed
+- **Sign off claims** yourself after seeing what hlab checked; values you have not signed
   off print marked in `claims.tex`. Agents cannot sign.
 - **Second analyst:** another model computes each claim from the raw runs without seeing
   the first analysis, and gives its own verdict per hypothesis.
 - **Plan review before full runs** (Settings → Core checker): the checker reads the
   config, run script, budget and smoke run before compute is spent.
-  Assay starts the review itself when an agent asks for a full run; the substep shows
+  hlab starts the review itself when an agent asks for a full run; the substep shows
   "Waiting for its plan review" and its agent is told the result, with no Continue loop.
-- Claims now say how many configurations and runs were tried (`\assaytried`).
+- Claims now say how many configurations and runs were tried (`\hlabtried`).
 - Fixed: a workflow substep's claims were never recomputed before its check, so one could
   pass with claims that did not hold. A `result.md` whose claims have no ids no longer
   breaks the claims export.
 - Fixed: the checker was pointed at the old `research/cards` and `research/traces`
-  folders instead of `.rlab/`.
+  folders instead of `.hlab/`.
 
 ### New
-- **Automatic updates.** Assay checks for a new version at startup and every 6 hours and
+- **Automatic updates.** hlab checks for a new version at startup and every 6 hours and
   installs it when no agent is working (or when you quit): macOS app, Windows setup
   program, AppImage and `~/.local` installs update themselves; .deb, .rpm and Arch
   packages download in the background and install when you click Install. Settings has
-  the switches and Check now. Every download is checked against Assay's signing key.
+  the switches and Check now. Every download is checked against hlab's signing key.
   Windows now installs with a new setup program: uninstall the old one first.
 - **Change a working agent's model right away.** The Work menu asks whether a new model
   applies now or after the agent's turn. Claude switches from its next step without
   stopping; Codex and AGY stop the current step and carry on with the new model.
 - **Cluster submission queue.** A run the cluster refuses only because your per-user job
-  limit is reached waits to be submitted instead of failing; Assay submits it when a
+  limit is reached waits to be submitted instead of failing; hlab submits it when a
   slot frees, and agents no longer report "blocked" over a full queue.
 - **Stall warnings.** A substep queued for a session slot for more than 10 minutes, or
   whose working agent has reported nothing for 20 minutes, says so on its status card,
   with what to do about it.
-- **Reproducibility package.** `rlab package --out study.tar.gz` bundles the tracked
+- **Reproducibility package.** `hlab package --out study.tar.gz` bundles the tracked
   code, every run's records and outputs (without model weights or files over 20 MB), the
   checked claims as LaTeX and JSON, and a REPRODUCIBILITY.md written from the records:
   the commit, recorded GPUs, each run's fingerprint, each claim's state, and a checklist.
-- **Claims into the write-up.** `rlab claims export --out claims.tex` writes every claim,
-  checked again, as LaTeX macros: `\assayclaim{card}{claim}` prints the value (with the
-  decimals its tolerance warrants) and `\assayrun{card}{claim}` its run; a claim that no
+- **Claims into the write-up.** `hlab claims export --out claims.tex` writes every claim,
+  checked again, as LaTeX macros: `\hlabclaim{card}{claim}` prints the value (with the
+  decimals its tolerance warrants) and `\hlabrun{card}{claim}` its run; a claim that no
   longer holds prints "??". `--format json` gives the same as data.
-- **Run fingerprints.** When Assay first sees a run finished, it records a keyed hash of
+- **Run fingerprints.** When hlab first sees a run finished, it records a keyed hash of
   the files the run wrote. A claim citing a run whose metrics, log or exit code changed
   afterwards is refused, the Runs tab flags the run, and only the researcher can accept
   the new files, with a reason that goes into the decision log.
@@ -77,7 +77,7 @@ update notes are taken from the section for that version.
 - **Open files from the Timeline.** A file an agent wrote or read opens in VS Code,
   Cursor or the default app, or shows in its folder; the last choice becomes the
   default, and double-clicking a file's line uses it.
-- **Runs on Hugging Face Jobs.** `rlab run --target hf --flavor <gpu> --max-hours <h>`
+- **Runs on Hugging Face Jobs.** `hlab run --target hf --flavor <gpu> --max-hours <h>`
   syncs the project to a private storage bucket, runs the card's run.sh there and brings
   its log, metrics and exit code back. A hard job timeout keeps every run under the
   "stop at" amount, and a run that could cost more than the "ask above" amount needs the
@@ -115,16 +115,16 @@ update notes are taken from the section for that version.
 ### Fixed
 - An answer to a question whose agent had already ended its turn is no longer lost.
   Codex lets an agent ask and keep working, and cancels the open question when its turn
-  ends; Assay now records the answer and sends it to the agent as a new message.
+  ends; hlab now records the answer and sends it to the agent as a new message.
 - **Starting a cluster run no longer overwrites the output of runs still going there.**
-  Assay copied the project to the cluster including every run folder, so the laptop's
+  hlab copied the project to the cluster including every run folder, so the laptop's
   older copies replaced the log and metrics files of jobs that were running; they kept
   writing to the replaced files. Only the run being launched is copied now.
 - An agent that is only waiting for its runs gives its session slot to a substep queued
   for one, and starts again when a run ends. Two agents waiting hours on cluster jobs
   used to keep every other substep from starting.
 - An agent can no longer report its substep "blocked" while its own runs are still going
-  (waiting for runs or cluster slots is not a block); it ends its turn and Assay wakes it
+  (waiting for runs or cluster slots is not a block); it ends its turn and hlab wakes it
   when each run ends.
 - A remote run whose folder on the machine was deleted is settled with Slurm's exit
   code, or recorded as lost, instead of counting as running and being re-synced forever.
@@ -135,8 +135,8 @@ update notes are taken from the section for that version.
 - Why an independent check could not run (usage limit, timeout, unreadable answer) is
   written to the decision log, so it is still there after a restart.
 - Agents' own `ssh`, `scp`, `rsync` and `git` commands share one connection per host too,
-  through small wrappers Assay puts first on their PATH.
-- Assay opens one SSH connection per host and reuses it for every read, sync and poll,
+  through small wrappers hlab puts first on their PATH.
+- hlab opens one SSH connection per host and reuses it for every read, sync and poll,
   instead of logging in for each command (clusters rate-limit repeated logins).
 
 ## 0.3.0
@@ -151,7 +151,7 @@ update notes are taken from the section for that version.
   or out of date, and approve it as one change recorded in the decision log.
 - **Paste images** from the clipboard into the chat or a new plan's prompt.
 - **VPN per connection.** Each compute target can name the VPN it needs (GlobalProtect
-  and others); Assay checks it before using that target and can connect it on demand.
+  and others); hlab checks it before using that target and can connect it on demand.
 - **Packages for Debian (.deb), Fedora (.rpm) and Arch Linux**, each install-tested in CI,
   next to the Linux tarball, macOS and Windows builds.
 - Usage limits are remembered per backend until they reset, and AGY's used-up quota is
@@ -164,4 +164,4 @@ update notes are taken from the section for that version.
   with non-ASCII names are handled safely, and commits never pick up unrelated staged work.
 - A restarted substep shows as working rather than blocked, and a stopped substep stays
   stopped across restarts.
-- A second launch shows the running window instead of starting another rlab.
+- A second launch shows the running window instead of starting another hlab.

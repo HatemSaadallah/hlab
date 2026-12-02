@@ -16,7 +16,7 @@ title = "Gather results"
 kind = "work"
 summary = "Collect the claims, figures and conclusions of the included cards; only done cards are used unless the brief says otherwise."
 produces = ["research/decks/{id}/sources.md"]
-tools = ["rlab metrics summary", "rlab metrics ci"]
+tools = ["hlab metrics summary", "hlab metrics ci"]
 
 [[steps]]
 id = "outline"
@@ -36,16 +36,16 @@ ask = ["Approve this outline, or say what to change"]
 id = "slides"
 title = "Write slides"
 kind = "work"
-summary = "slides.md in rlab's slide format, following the brief; speaker notes if asked for."
+summary = "slides.md in hlab's slide format, following the brief; speaker notes if asked for."
 produces = ["research/decks/{id}/slides.md"]
 
 [[steps]]
 id = "render"
 title = "Render"
 kind = "gate"
-summary = "rlab renders the formats in the brief (PPTX, PDF, HTML) and checks every slide fits."
+summary = "hlab renders the formats in the brief (PPTX, PDF, HTML) and checks every slide fits."
 gate = "G3"
-tools = ["rlab deck render {id}"]
+tools = ["hlab deck render {id}"]
 
 [[steps]]
 id = "review"

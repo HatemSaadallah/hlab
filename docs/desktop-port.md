@@ -1,13 +1,13 @@
 # Porting the studio to Tauri 2 + Svelte 5
 
-`crates/rlab-desktop` is Assay's desktop app: a Tauri 2 window whose screens are
-Svelte 5 + TypeScript. The logic crates (`rlab-core`, `rlab-app`) stay; the old GPUI
-studio (`crates/rlab-studio`) has been removed.
+`crates/hlab-desktop` is hlab's desktop app: a Tauri 2 window whose screens are
+Svelte 5 + TypeScript. The logic crates (`hlab-core`, `hlab-app`) stay; the old GPUI
+studio (`crates/hlab-studio`) has been removed.
 
 ## How it fits together
 
 ```
-crates/rlab-desktop/
+crates/hlab-desktop/
   src/engine.rs          the workspace's own thread: jobs, wake-ups, 1 s tick, `changed` event
   src/commands/<area>.rs one module per area: view models + #[tauri::command]s
   src/commands/mod.rs    registers every command (your area's block only)
@@ -35,10 +35,10 @@ crates/rlab-desktop/
 - **Commands** return `Result<T, String>`; the string is shown to the researcher, so it
   says what went wrong in their words. Arguments arrive camelCase in TS
   (`commands.selectCard(cardId)`).
-- **Bindings.** `cargo test -p rlab-desktop` regenerates `ui/src/lib/ipc/bindings.ts` and
+- **Bindings.** `cargo test -p hlab-desktop` regenerates `ui/src/lib/ipc/bindings.ts` and
   fails once when they changed ("commit it"); run it again and it passes.
 - **Logic.** Rules that decide behaviour (which message to send, what a status means,
-  validation, settings saves) go in Rust, not Svelte: in `rlab-app` when the workspace or
+  validation, settings saves) go in Rust, not Svelte: in `hlab-app` when the workspace or
   another frontend needs them, otherwise in your command module. `docs/ui-inventory.md`
   §34 lists the logic that lives in the GPUI crate today; port your area's items into
   Rust, with tests. Svelte only shows data and calls commands.
@@ -46,7 +46,7 @@ crates/rlab-desktop/
 ## Your area
 
 Each area owns its Rust module, its `ui/src/lib/<area>/` folder, its mock file and its e2e
-spec. It may add commands to rlab-app or rlab-core when needed (small, tested, and without
+spec. It may add commands to hlab-app or hlab-core when needed (small, tested, and without
 changing behaviour the GPUI studio relies on). Outside its own files an area may only:
 - add its commands in its block of `src/commands/mod.rs`;
 - add new files to `ui/src/lib/ui/` (never change existing shared components; ask for a
@@ -66,7 +66,7 @@ and light both work. Icons: `@lucide/svelte`. Primitives (dialogs, popovers, men
 tooltips, selects): `bits-ui`. Charts: `uplot`.
 
 - Say things in plain language: "Independent check #1 failed: 2 findings", not
-  `checker #1 failed`; never show internal names (`mcp__rlab__update_eta`) or Debug output.
+  `checker #1 failed`; never show internal names (`mcp__hlab__update_eta`) or Debug output.
 - Every async view has loading (Skeleton), empty (EmptyState with a next step) and error
   states. Destructive actions confirm. Long text truncates with the full text on hover.
 - Keyboard: Enter submits single-line inputs, Ctrl+Enter multi-line ones, Escape closes
@@ -79,16 +79,16 @@ tooltips, selects): `bits-ui`. Charts: `uplot`.
 ## Testing (all must pass before you report)
 
 ```
-cargo test -p rlab-desktop            # twice if the bindings changed
-cargo clippy -p rlab-desktop --all-targets -- -D warnings
-cd crates/rlab-desktop/ui
+cargo test -p hlab-desktop            # twice if the bindings changed
+cargo clippy -p hlab-desktop --all-targets -- -D warnings
+cd crates/hlab-desktop/ui
 npm run check                         # svelte-check, zero warnings
 npm test                              # vitest: your pure TS helpers
 E2E_PORT=<your port> npx playwright test e2e/<area>.spec.ts
 ```
 
 - Rust: unit-test every view-model builder and every rule you port, against real
-  `rlab-core` types (temp projects via `tempfile`), not mocks.
+  `hlab-core` types (temp projects via `tempfile`), not mocks.
 - Playwright runs the screens with your fake handlers (`npm run dev:mock`). Write tests
   for the main flows, and save screenshots of each state to
   `ui/e2e/screenshots/<area>-<state>.png` (dark; add light for one key screen).

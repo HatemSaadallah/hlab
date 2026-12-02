@@ -1,45 +1,45 @@
-; Hooks for the Tauri NSIS installer (crates/rlab-desktop/tauri.release.conf.json).
-; The installer puts rlab-desktop.exe and the rlab CLI in $INSTDIR; these put $INSTDIR on
-; the user's PATH so agents can call `rlab`, and take it off again on uninstall. Updates
+; Hooks for the Tauri NSIS installer (crates/hlab-desktop/tauri.release.conf.json).
+; The installer puts hlab-desktop.exe and the hlab CLI in $INSTDIR; these put $INSTDIR on
+; the user's PATH so agents can call `hlab`, and take it off again on uninstall. Updates
 ; run the installer again, so adding checks first that the folder is not there already.
 
-Var RlabHaystack
-Var RlabNeedle
-Var RlabFound
-Var RlabPart
-Var RlabLength
-Var RlabPath
+Var HlabHaystack
+Var HlabNeedle
+Var HlabFound
+Var HlabPart
+Var HlabLength
+Var HlabPath
 
-; Sets $RlabFound to where $RlabNeedle starts in $RlabHaystack, or -1. StrCmp ignores
+; Sets $HlabFound to where $HlabNeedle starts in $HlabHaystack, or -1. StrCmp ignores
 ; case, as Windows paths do.
-!macro RLAB_FIND_FUNCTION PREFIX
-Function ${PREFIX}RlabFind
-  StrLen $RlabLength $RlabNeedle
-  StrCpy $RlabFound 0
-  rlab_find_next:
-    StrCpy $RlabPart $RlabHaystack $RlabLength $RlabFound
-    StrCmp $RlabPart "" rlab_find_none
-    StrCmp $RlabPart $RlabNeedle rlab_find_done
-    IntOp $RlabFound $RlabFound + 1
-    Goto rlab_find_next
-  rlab_find_none:
-    StrCpy $RlabFound -1
-  rlab_find_done:
+!macro HLAB_FIND_FUNCTION PREFIX
+Function ${PREFIX}HlabFind
+  StrLen $HlabLength $HlabNeedle
+  StrCpy $HlabFound 0
+  hlab_find_next:
+    StrCpy $HlabPart $HlabHaystack $HlabLength $HlabFound
+    StrCmp $HlabPart "" hlab_find_none
+    StrCmp $HlabPart $HlabNeedle hlab_find_done
+    IntOp $HlabFound $HlabFound + 1
+    Goto hlab_find_next
+  hlab_find_none:
+    StrCpy $HlabFound -1
+  hlab_find_done:
 FunctionEnd
 !macroend
-!insertmacro RLAB_FIND_FUNCTION ""
-!insertmacro RLAB_FIND_FUNCTION "un."
+!insertmacro HLAB_FIND_FUNCTION ""
+!insertmacro HLAB_FIND_FUNCTION "un."
 
 !macro NSIS_HOOK_POSTINSTALL
-  ReadRegStr $RlabPath HKCU "Environment" "Path"
-  StrCpy $RlabHaystack ";$RlabPath;"
-  StrCpy $RlabNeedle ";$INSTDIR;"
-  Call RlabFind
-  ${If} $RlabFound == -1
-    ${If} $RlabPath == ""
+  ReadRegStr $HlabPath HKCU "Environment" "Path"
+  StrCpy $HlabHaystack ";$HlabPath;"
+  StrCpy $HlabNeedle ";$INSTDIR;"
+  Call HlabFind
+  ${If} $HlabFound == -1
+    ${If} $HlabPath == ""
       WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR"
     ${Else}
-      WriteRegExpandStr HKCU "Environment" "Path" "$RlabPath;$INSTDIR"
+      WriteRegExpandStr HKCU "Environment" "Path" "$HlabPath;$INSTDIR"
     ${EndIf}
     ; HWND_BROADCAST, WM_SETTINGCHANGE: new terminals see the new PATH.
     SendMessage 0xFFFF 0x001A 0 "STR:Environment" /TIMEOUT=500
@@ -47,20 +47,20 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  ReadRegStr $RlabPath HKCU "Environment" "Path"
-  StrCpy $RlabHaystack ";$RlabPath;"
-  StrCpy $RlabNeedle ";$INSTDIR;"
-  Call un.RlabFind
-  ${If} $RlabFound != -1
+  ReadRegStr $HlabPath HKCU "Environment" "Path"
+  StrCpy $HlabHaystack ";$HlabPath;"
+  StrCpy $HlabNeedle ";$INSTDIR;"
+  Call un.HlabFind
+  ${If} $HlabFound != -1
     ; Keep what comes before and after ";$INSTDIR;", joined by one ";", then drop the
     ; ";" added at both ends.
-    StrCpy $RlabPart $RlabHaystack $RlabFound
-    IntOp $RlabFound $RlabFound + $RlabLength
-    StrCpy $RlabPath $RlabHaystack "" $RlabFound
-    StrCpy $RlabPath "$RlabPart;$RlabPath"
-    StrCpy $RlabPath $RlabPath "" 1
-    StrCpy $RlabPath $RlabPath -1
-    WriteRegExpandStr HKCU "Environment" "Path" "$RlabPath"
+    StrCpy $HlabPart $HlabHaystack $HlabFound
+    IntOp $HlabFound $HlabFound + $HlabLength
+    StrCpy $HlabPath $HlabHaystack "" $HlabFound
+    StrCpy $HlabPath "$HlabPart;$HlabPath"
+    StrCpy $HlabPath $HlabPath "" 1
+    StrCpy $HlabPath $HlabPath -1
+    WriteRegExpandStr HKCU "Environment" "Path" "$HlabPath"
     SendMessage 0xFFFF 0x001A 0 "STR:Environment" /TIMEOUT=500
   ${EndIf}
 !macroend

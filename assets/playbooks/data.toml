@@ -27,7 +27,7 @@ id = "split"
 title = "Split"
 kind = "work"
 summary = "Split by group or time where needed; hashes of each split recorded."
-tools = ["rlab data hash", "rlab data split-check"]
+tools = ["hlab data hash", "hlab data split-check"]
 
 [[steps]]
 id = "datacard"
@@ -42,7 +42,7 @@ title = "Lint"
 kind = "gate"
 summary = "Splits are disjoint by hash and the data card is complete."
 gate = "G3"
-tools = ["rlab submit"]
+tools = ["hlab submit"]
 
 [[steps]]
 id = "review"

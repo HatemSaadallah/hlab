@@ -27,7 +27,7 @@ title = "Code gate"
 kind = "gate"
 summary = "ruff format, ruff check, pyright and pytest pass."
 gate = "G3"
-tools = ["rlab submit"]
+tools = ["hlab submit"]
 
 [[steps]]
 id = "review"

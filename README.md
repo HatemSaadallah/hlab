@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/brand/rlab.svg" alt="Assay logo" width="112" height="112">
+  <img src="assets/brand/hlab.svg" alt="hlab logo" width="112" height="112">
 </p>
 
-<h1 align="center">Assay</h1>
+<h1 align="center">hlab</h1>
 
 <p align="center">
   <strong>A desktop studio where coding agents do your AI research, and every result is checked before it counts.</strong><br>
@@ -16,13 +16,13 @@
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-3b8a6e">
 </p>
 
-<p align="center"><img src="docs/images/workflow.png" alt="Assay: the workflow graph, a working substep and the project chat" width="900"></p>
+<p align="center"><img src="docs/images/workflow.png" alt="hlab: the workflow graph, a working substep and the project chat" width="900"></p>
 
-## Why Assay
+## Why hlab
 
 Coding agents can now write and run research code, but published evaluations keep finding
 the same failures: invented numbers after a crash, results taken from the wrong run,
-cherry-picked seeds, test data used for tuning. Assay lets agents do the work and makes
+cherry-picked seeds, test data used for tuning. hlab lets agents do the work and makes
 those failures hard to slip through:
 
 - **You approve the plan.** A study starts as a workflow of steps with dependencies that
@@ -30,7 +30,7 @@ those failures hard to slip through:
 - **Every step is checked independently.** Mechanical gates (files, frozen configs,
   recomputed claims, code checks) run first, then a separate checker agent reviews the
   work read-only. Only a pass lets dependent work start.
-- **Numbers are traceable.** Results are claims Assay recomputes from a run's metrics.
+- **Numbers are traceable.** Results are claims hlab recomputes from a run's metrics.
   Each finished run is fingerprinted, so metrics edited afterwards back nothing, and your
   thesis or paper takes its numbers from checked claims through LaTeX macros.
 - **Everything is on the record.** Every message, tool call, file, run, gate, verdict and
@@ -55,8 +55,8 @@ those failures hard to slip through:
   shared login per host, a queue for when your job limit is full), and **Hugging Face
   Jobs** with spending rules: a default GPU, ask before runs above an amount, a hard stop.
 - **Research integrity:** pre-registered configs, recomputed claims, cherry-picking
-  checks, run fingerprints, GPU-hour budgets, `rlab claims export` for LaTeX and
-  `rlab package` for a reproducibility archive with a filled-in checklist.
+  checks, run fingerprints, GPU-hour budgets, `hlab claims export` for LaTeX and
+  `hlab package` for a reproducibility archive with a filled-in checklist.
 - **Studio:** workflow graph and board, per-step ETAs, timeline, runs with charts,
   review, git (commit, push, publish), decision log, project chat with the lead, open any
   file in VS Code or Cursor, light and dark themes, automatic updates on every platform.
@@ -64,18 +64,18 @@ those failures hard to slip through:
 ## Quick start
 
 ```sh
-rlab init ~/research/my-study     # a uv Python project with research/ folders and rules
-rlab-desktop ~/research/my-study  # or open the folder from Assay's welcome screen
+hlab init ~/research/my-study     # a uv Python project with research/ folders and rules
+hlab-desktop ~/research/my-study  # or open the folder from hlab's welcome screen
 ```
 
 Then press **Plan from prompt**, describe what you want to find out, review the plan and
 approve it. Agents start on the steps that are ready, ask you when they need you, and the
-checker reviews each step as it finishes. The command-line tool is `rlab`; the desktop app
-is Assay (`rlab-desktop`).
+checker reviews each step as it finishes. The command-line tool is `hlab`; the desktop app
+is hlab (`hlab-desktop`).
 
 ## Install
 
-Download a package from the [Releases](https://github.com/HatemSaadallah/rlab/releases)
+Download a package from the [Releases](https://github.com/HatemSaadallah/hlab/releases)
 page, or build from source.
 
 ### Linux (from source, for your user)
@@ -85,11 +85,11 @@ page, or build from source.
 ./scripts/install-linux.sh --uninstall  # remove exactly what it installed
 ```
 
-The script builds the Svelte UI and Rust binaries in release mode and installs `rlab` and
-`rlab-desktop` into `~/.local/bin`, the desktop entry into `~/.local/share/applications`,
-and the icon into `~/.local/share/icons/hicolor`. Assay then appears in your application menu.
+The script builds the Svelte UI and Rust binaries in release mode and installs `hlab` and
+`hlab-desktop` into `~/.local/bin`, the desktop entry into `~/.local/share/applications`,
+and the icon into `~/.local/share/icons/hicolor`. hlab then appears in your application menu.
 
-Without building: download `rlab-<version>-linux-x86_64.tar.gz` from the **Releases**
+Without building: download `hlab-<version>-linux-x86_64.tar.gz` from the **Releases**
 page, unpack it and run its `./install.sh` (same places, no sudo; `--uninstall` removes
 it). Both kinds of install in `~/.local` update themselves (see Updates below).
 
@@ -100,84 +100,84 @@ sudo apt install build-essential pkg-config libssl-dev libdbus-1-dev libwayland-
   libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev
 ```
 
-**At run time** Assay uses the `claude` CLI (signed in with your subscription, or an API key
+**At run time** hlab uses the `claude` CLI (signed in with your subscription, or an API key
 per project), `codex` for the default checker, `uv` for Python projects, and the desktop
 portal (`xdg-desktop-portal`) for file dialogs.
 
 ### Debian and Ubuntu
 
-Download `rlab_<version>_amd64.deb` from the repository's **Releases** page and install it
-with apt, which also installs the libraries Assay needs (WebKitGTK 4.1, GTK 3, libsoup 3)
+Download `hlab_<version>_amd64.deb` from the repository's **Releases** page and install it
+with apt, which also installs the libraries hlab needs (WebKitGTK 4.1, GTK 3, libsoup 3)
 and recommends git, OpenSSH and rsync. It needs Debian 12, Ubuntu 22.04 or newer:
 
 ```sh
-sudo apt install ./rlab_<version>_amd64.deb
+sudo apt install ./hlab_<version>_amd64.deb
 ```
 
-To remove it: `sudo apt remove rlab`.
+To remove it: `sudo apt remove hlab`.
 
 ### Fedora
 
-Download `rlab-<version>-1.x86_64.rpm` from the repository's **Releases** page and install
-it with dnf, which also installs the libraries Assay needs (WebKitGTK, GTK 3) and recommends
+Download `hlab-<version>-1.x86_64.rpm` from the repository's **Releases** page and install
+it with dnf, which also installs the libraries hlab needs (WebKitGTK, GTK 3) and recommends
 git, OpenSSH and rsync:
 
 ```sh
-sudo dnf install ./rlab-<version>-1.x86_64.rpm
+sudo dnf install ./hlab-<version>-1.x86_64.rpm
 ```
 
 It works on other RPM-based distributions with the same libraries. To remove it:
-`sudo dnf remove rlab`.
+`sudo dnf remove hlab`.
 
 ### Arch Linux
 
-Download `rlab-<version>-1-x86_64.pkg.tar.zst` from the repository's **Releases** page and
+Download `hlab-<version>-1-x86_64.pkg.tar.zst` from the repository's **Releases** page and
 install it with pacman, which also installs WebKitGTK and the other libraries it needs
 (git, OpenSSH, rsync and the tray library are optional):
 
 ```sh
-sudo pacman -U ./rlab-<version>-1-x86_64.pkg.tar.zst
+sudo pacman -U ./hlab-<version>-1-x86_64.pkg.tar.zst
 ```
 
-To remove it: `sudo pacman -R rlab`.
+To remove it: `sudo pacman -R hlab`.
 
 ### Linux AppImage
 
-Download `rlab-<version>-linux-x86_64.AppImage` from the repository's **Releases** page,
-make it executable (`chmod +x rlab-*.AppImage`) and run it. It needs WebKitGTK 4.1 like
-the packages above. Keep it where you can write to it (your home folder): Assay replaces
+Download `hlab-<version>-linux-x86_64.AppImage` from the repository's **Releases** page,
+make it executable (`chmod +x hlab-*.AppImage`) and run it. It needs WebKitGTK 4.1 like
+the packages above. Keep it where you can write to it (your home folder): hlab replaces
 the file itself when it updates.
 
 ### macOS and Windows
 
 Download the latest build from the repository's **Releases** page:
 
-- **macOS** (Apple silicon): open `rlab-<version>-macos-aarch64.dmg` and drag Assay into
+- **macOS** (Apple silicon): open `hlab-<version>-macos-aarch64.dmg` and drag hlab into
   Applications. The app is not signed by Apple yet, so the first time, right-click it and
-  choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/rlab.app`.
-- **Windows**: run `rlab-<version>-windows-x86_64-setup.exe` (installs for your user and
-  puts the `rlab` CLI on your PATH), or unpack the portable `.zip`. Agents run project
+  choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/hlab.app`.
+- **Windows**: run `hlab-<version>-windows-x86_64-setup.exe` (installs for your user and
+  puts the `hlab` CLI on your PATH), or unpack the portable `.zip`. Agents run project
   scripts with `bash`, so install [Git for Windows](https://git-scm.com/download/win).
   If you installed 0.3.0 or earlier with the old setup program, uninstall it first
-  (Settings → Apps → rlab (Assay)): the new one installs elsewhere and updates itself.
+  (Settings → Apps → hlab): the new one installs elsewhere and updates itself.
 
 ### Updates
 
-Assay looks for a new version at startup and every 6 hours. When there is one, the top bar
+hlab looks for a new version at startup and every 6 hours. When there is one, the top bar
 shows **Update to X.Y.Z**; click it for the release notes. Settings → Updates has two
 switches, **Check for updates** and **Install updates automatically** (both on), and
-**Check now**. Every download is checked against Assay's release key before it is
-installed, and installs never happen while an agent is working: Assay waits until they
-finish, or installs when you quit. What happens depends on how Assay was installed:
+**Check now**. Every download is checked against hlab's release key before it is
+installed, and installs never happen while an agent is working: hlab waits until they
+finish, or installs when you quit. What happens depends on how hlab was installed:
 
 | Installed as | Update |
 | --- | --- |
-| macOS app (`.dmg`) | Replaced in the background; restart Assay to use it. |
-| Windows setup program | Installs and reopens Assay when no agent is working. |
-| AppImage | The file is replaced; restart Assay to use it. |
-| `install.sh` or `scripts/install-linux.sh` (`~/.local`) | Assay runs the new release's `install.sh` for you, no sudo; restart to use it. |
-| `.deb`, `.rpm`, Arch package | Downloaded in the background. **Install** opens the system password prompt (pkexec); without it, rlab shows the `sudo apt/dnf/pacman` command and the downloaded file. |
-| Windows `.zip`, or a build run from its folder | Assay says a new version exists and links to the download page. |
+| macOS app (`.dmg`) | Replaced in the background; restart hlab to use it. |
+| Windows setup program | Installs and reopens hlab when no agent is working. |
+| AppImage | The file is replaced; restart hlab to use it. |
+| `install.sh` or `scripts/install-linux.sh` (`~/.local`) | hlab runs the new release's `install.sh` for you, no sudo; restart to use it. |
+| `.deb`, `.rpm`, Arch package | Downloaded in the background. **Install** opens the system password prompt (pkexec); without it, hlab shows the `sudo apt/dnf/pacman` command and the downloaded file. |
+| Windows `.zip`, or a build run from its folder | hlab says a new version exists and links to the download page. |
 
 
 ### Releases
@@ -193,12 +193,12 @@ is pushed:
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
-Before tagging, set the version in `crates/rlab-desktop/Cargo.toml` and
-`crates/rlab-desktop/tauri.conf.json` (the workflow refuses a tag that differs) and write a
-`## <version>` section in `CHANGELOG.md`: it becomes the release text and the notes Assay
+Before tagging, set the version in `crates/hlab-desktop/Cargo.toml` and
+`crates/hlab-desktop/tauri.conf.json` (the workflow refuses a tag that differs) and write a
+`## <version>` section in `CHANGELOG.md`: it becomes the release text and the notes hlab
 shows with the update (the workflow refuses a release without it). The release also
-carries `latest.json`, the update manifest Assay checks, and a `.sig` signature for every
-file Assay can update from. They are signed with the minisign key in the
+carries `latest.json`, the update manifest hlab checks, and a `.sig` signature for every
+file hlab can update from. They are signed with the minisign key in the
 `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; its public half
 is in `tauri.conf.json`.
 
@@ -213,11 +213,11 @@ artifacts without making a release. Locally, `scripts/package-linux.sh`,
 ### Build from source
 
 ```sh
-npm --prefix crates/rlab-desktop/ui ci
-npm --prefix crates/rlab-desktop/ui run build
-CARGO_INCREMENTAL=0 cargo build --release --features rlab-desktop/custom-protocol   # binaries in target/release
+npm --prefix crates/hlab-desktop/ui ci
+npm --prefix crates/hlab-desktop/ui run build
+CARGO_INCREMENTAL=0 cargo build --release --features hlab-desktop/custom-protocol   # binaries in target/release
 CARGO_INCREMENTAL=0 cargo test --workspace
-./scripts/render-icons.sh                   # after editing assets/brand/rlab.svg
+./scripts/render-icons.sh                   # after editing assets/brand/hlab.svg
 ```
 
 Licence: MIT.
@@ -230,13 +230,13 @@ Licence: MIT.
 1. **Plan from prompt** drafts a workflow with major steps, substeps and dependencies.
    Review it, request revisions in the planner chat, and explicitly approve it before work
    starts.
-2. Assay starts ready substeps concurrently up to the project's `[agents] max_sessions`
+2. hlab starts ready substeps concurrently up to the project's `[agents] max_sessions`
    limit. A substep only becomes ready after all of its declared dependencies pass.
-   Each substep agent calls `complete_step` when done; Assay checks required files and gates,
+   Each substep agent calls `complete_step` when done; hlab checks required files and gates,
    then an independent checker reviews it.
 3. Decisions that belong to you (budget, metric, base model, dataset, licence) come up
    as questions in the agent panel. Tools that need permission ask you there too.
-4. `rlab check <task>` (or the studio, which runs it automatically) asks Codex, Claude or
+4. `hlab check <task>` (or the studio, which runs it automatically) asks Codex, Claude or
    your own command to review each substep read-only. A pass unblocks dependent work; a
    failure sends that substep back with findings in `research/checks/<task>/NNN.md`.
 5. Every step, message, tool call, file, answer, gate and verdict is appended to that
@@ -254,20 +254,20 @@ resets.
 
 | Command | What it does |
 |---|---|
-| `rlab init [dir]` | Set up a research project |
-| `rlab run <task> [--smoke] [--target <name>]` | Start `run.sh` detached: locally, over SSH, on Slurm, or `--target hf` on Hugging Face Jobs (`--flavor`, `--max-hours`, `--approved`) |
-| `rlab runs <task>` / `rlab logs <task> <run>` / `rlab cancel <task> <run>` | Follow runs |
-| `rlab metrics summary <task> <run>` | Last, min and max of every metric |
-| `rlab metrics ci <task> --metric m` | Mean, std and bootstrap 95% CI across runs |
-| `rlab metrics aggregate <sweep> --metric m` | Mean ± std per child task |
-| `rlab claims export [--format tex\|json] [--out file]` | Checked claims as LaTeX macros (`\assayclaim{card}{claim}`) or JSON |
-| `rlab package [--out file.tar.gz]` | A reproducibility archive: code, runs, claims and a report |
-| `rlab data hash <files>` / `rlab data split-check <files>` | Data card hashes; split overlap |
-| `rlab vram-estimate --params 1.1e9 --method qlora` | Will it fit on the GPU? |
-| `rlab budget show\|set <task> [hours]` | GPU-hour budget (agents need your approval to set it) |
-| `rlab targets list\|test <name>` | Compute targets from `~/.config/rlab/targets.toml` |
-| `rlab rules list\|sync` | Rule packs for the project |
-| `rlab check <task>` | Run the checker |
+| `hlab init [dir]` | Set up a research project |
+| `hlab run <task> [--smoke] [--target <name>]` | Start `run.sh` detached: locally, over SSH, on Slurm, or `--target hf` on Hugging Face Jobs (`--flavor`, `--max-hours`, `--approved`) |
+| `hlab runs <task>` / `hlab logs <task> <run>` / `hlab cancel <task> <run>` | Follow runs |
+| `hlab metrics summary <task> <run>` | Last, min and max of every metric |
+| `hlab metrics ci <task> --metric m` | Mean, std and bootstrap 95% CI across runs |
+| `hlab metrics aggregate <sweep> --metric m` | Mean ± std per child task |
+| `hlab claims export [--format tex\|json] [--out file]` | Checked claims as LaTeX macros (`\hlabclaim{card}{claim}`) or JSON |
+| `hlab package [--out file.tar.gz]` | A reproducibility archive: code, runs, claims and a report |
+| `hlab data hash <files>` / `hlab data split-check <files>` | Data card hashes; split overlap |
+| `hlab vram-estimate --params 1.1e9 --method qlora` | Will it fit on the GPU? |
+| `hlab budget show\|set <task> [hours]` | GPU-hour budget (agents need your approval to set it) |
+| `hlab targets list\|test <name>` | Compute targets from `~/.config/hlab/targets.toml` |
+| `hlab rules list\|sync` | Rule packs for the project |
+| `hlab check <task>` | Run the checker |
 
 </details>
 
@@ -276,11 +276,11 @@ resets.
 
 Recent work on AI research agents (2025-2026) reports agents that cherry-pick seeds,
 quote numbers from the wrong run, peek at test data, substitute synthetic data when real
-data is missing, and overclaim. Assay answers these mechanically where it can:
+data is missing, and overclaim. hlab answers these mechanically where it can:
 
 - The workflow is approved by you before execution; the lint gate refuses a task if
   frozen files change.
-- Results are `claims:` that Assay recomputes from the run's metrics. Citing one run while
+- Results are `claims:` that hlab recomputes from the run's metrics. Citing one run while
   other runs used the same config is refused as cherry-picking.
 - Every run is recorded with its config hash and environment; the checker sees all of
   them, including failed ones, along with the trace and the frozen plan.
@@ -290,7 +290,7 @@ data is missing, and overclaim. Assay answers these mechanically where it can:
   reviewer) are available to task agents.
 
 
-#### Checker settings (`research/rlab.toml`)
+#### Checker settings (`research/hlab.toml`)
 
 ```toml
 [check]
@@ -311,12 +311,12 @@ rubric = "research/checkers/strict.md"   # optional extra instructions
 
 ```
 crates/
-  rlab-core/      the library: projects, cards, playbooks, traces, workflow and gates,
+  hlab-core/      the library: projects, cards, playbooks, traces, workflow and gates,
                   claims, checker, runs and targets (local, SSH, Slurm, Hugging Face),
                   fingerprints, packages, agents (Claude Code, Codex, AGY), git
-  rlab-app/       the studio's state and behaviour, independent of the UI
-  rlab-cli/       the `rlab` command and `rlab mcp` (the agents' tools)
-  rlab-desktop/   the Tauri 2 + Svelte 5 desktop app (src/ Rust commands, ui/ Svelte)
+  hlab-app/       the studio's state and behaviour, independent of the UI
+  hlab-cli/       the `hlab` command and `hlab mcp` (the agents' tools)
+  hlab-desktop/   the Tauri 2 + Svelte 5 desktop app (src/ Rust commands, ui/ Svelte)
 assets/           playbooks, rule packs, project template, agent prompts, fonts, deck renderer
 docs/             decision log, roadmap, design system, desktop architecture
 ```
