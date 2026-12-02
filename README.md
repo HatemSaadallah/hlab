@@ -161,6 +161,18 @@ Download the latest build from the repository's **Releases** page:
   If you installed 0.3.0 or earlier with the old setup program, uninstall it first
   (Settings → Apps → hlab): the new one installs elsewhere and updates itself.
 
+### Windows (from source, for your user)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1            # release build, installed for your user
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Uninstall # remove what it installed
+```
+
+The script builds the Svelte UI and Rust binaries in release mode (needs Rust with Visual
+Studio C++ Build Tools and Node.js 20+), installs `hlab.exe` and `hlab-desktop.exe` into
+`%LOCALAPPDATA%\hlab`, adds that folder to your user `PATH`, and creates a `hlab` Start
+Menu shortcut.
+
 ### Updates
 
 hlab looks for a new version at startup and every 6 hours. When there is one, the top bar
