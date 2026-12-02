@@ -3,6 +3,38 @@
 What changed in each hlab release, in plain words. The release page and the in-app
 update notes are taken from the section for that version.
 
+## 0.5.0
+
+### Renamed to hlab
+
+- Everything is now **hlab**: the desktop app (`hlab-desktop`), CLI (`hlab`), Rust crates,
+  project metadata folder (`.hlab/`), config (`hlab.toml`), LaTeX macros (`\hlabclaim`,
+  `\hlabrun`, `\hlabtried`, `\hlabunsigned`), MCP tools (`mcp__hlab__*`), and packages.
+
+### Windows support
+
+- Fixed home directory resolution across the app and CLI on Windows (falling back to
+  `USERPROFILE` / `HOMEDRIVE`+`HOMEPATH` when `HOME` is not set).
+- Replaced `/dev/urandom` in run fingerprinting with cross-platform cryptographic randomness
+  so `hlab runs`, `hlab claims export`, and `hlab package` work on Windows.
+- Local runs and code gates on Windows now resolve Git Bash explicitly (avoiding the WSL
+  `System32\bash.exe` stub), handle CRLF scripts (`SHELLOPTS=igncr`), track Windows PIDs,
+  and cancel full process trees via `taskkill`.
+- `hlab package` now writes `.tar.gz` archives in pure Rust (`tar` + `flate2`), avoiding
+  Windows `bsdtar` path corruption.
+- Added `scripts/install-windows.ps1` (with `-Uninstall`) to build and install `hlab` for
+  the current user on Windows.
+
+### Studio & workflow improvements
+
+- Resizable side panels, fixed workflow graph arrow offsets, expandable chat tool rows,
+  composer history, and per-step token counts.
+- Claims can now cite all same-config runs and support frontmatter exclusion reasons.
+- Automatic commits now happen only on major step milestones and keep `.hlab/` metadata and
+  raw runs out of git.
+- Compute tab can reach HPC targets directly when no VPN is needed on campus, and closes
+  dead shared SSH connections instead of hanging.
+
 ## 0.4.1
 
 0.4.0 was never published (its Windows build failed); everything below is new since 0.3.0.

@@ -1,6 +1,6 @@
 [package]
 name = "hlab-desktop"
-version = "0.4.1"
+version = "0.5.0"
 description = "hlab's desktop app: a Tauri window over the hlab workspace"
 edition.workspace = true
 license.workspace = true
