@@ -88,8 +88,7 @@ pub fn init(root: &Path, global_rules: Option<&Path>) -> Result<Vec<PathBuf>> {
         }
     }
     if let Some(global) = global_rules {
-        let personal =
-            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".codex/AGENTS.md"));
+        let personal = crate::util::fs::home_dir().map(|home| home.join(".codex/AGENTS.md"));
         rules::ensure_global(global, personal.as_deref())?;
     }
     created.extend(rules::sync(root, global_rules)?);

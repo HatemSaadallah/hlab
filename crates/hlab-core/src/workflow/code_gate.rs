@@ -2,7 +2,7 @@
 //! before a card goes to the checker (by default ruff format, ruff check, pyright, pytest).
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde::Deserialize;
 
@@ -55,7 +55,7 @@ pub fn run(root: &Path) -> Result<Vec<String>> {
     }
     let mut reasons = Vec::new();
     for command in commands(root)? {
-        let output = Command::new("sh")
+        let output = crate::util::shell::posix_shell()?
             .args(["-c", &command])
             .current_dir(root)
             .stdin(Stdio::null())

@@ -110,8 +110,7 @@ fn open_in(workspace: &mut Workspace, folder: PathBuf) -> Result<(), String> {
 /// a name to replace so the shared parent folder itself is never the project.
 fn suggested_folder() -> String {
     let parent = projects::default_parent();
-    let shown = std::env::var_os("HOME")
-        .map(PathBuf::from)
+    let shown = hlab_core::util::fs::home_dir()
         .and_then(|home| {
             parent
                 .strip_prefix(&home)

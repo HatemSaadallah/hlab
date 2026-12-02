@@ -6,11 +6,16 @@ use std::path::PathBuf;
 /// `codex` and `uv` (usually in ~/.local/bin or Homebrew) would not be found. Add the
 /// usual tool folders that exist and are missing.
 pub fn extend_path() {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = hlab_core::util::fs::home_dir();
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(home) = &home {
         candidates.push(home.join(".local/bin"));
         candidates.push(home.join(".cargo/bin"));
+        #[cfg(windows)]
+        {
+            candidates.push(home.join("AppData/Roaming/npm"));
+            candidates.push(home.join("AppData/Local/hlab"));
+        }
     }
     candidates.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
     let current = std::env::var_os("PATH").unwrap_or_default();

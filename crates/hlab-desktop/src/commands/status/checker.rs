@@ -121,7 +121,7 @@ fn unverified_default(backend: CheckerBackend, source: &ModelSource) -> Option<S
 }
 
 fn home_relative(path: &Path) -> String {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = hlab_core::util::fs::home_dir();
     match home.and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf)) {
         Some(rest) => format!("~/{}", rest.display()),
         None => path.display().to_string(),

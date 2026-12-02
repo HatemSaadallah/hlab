@@ -199,9 +199,7 @@ pub fn hf_signed_in() -> Option<String> {
 }
 
 pub fn kaggle_configured() -> bool {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let home = crate::util::fs::home_dir().unwrap_or_default();
     std::env::var_os("KAGGLE_API_TOKEN").is_some()
         || std::env::var_os("KAGGLE_KEY").is_some()
         || home.join(".kaggle/access_token").exists()

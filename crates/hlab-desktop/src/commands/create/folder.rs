@@ -52,7 +52,7 @@ pub fn new_project_folder(typed: &str) -> Result<PathBuf, String> {
 /// Folders that hold other things than one project: the home folder, the folder new
 /// projects go in, and any folder with a project inside it.
 pub fn refuse_setup(folder: &Path) -> Result<(), String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = hlab_core::util::fs::home_dir();
     if folder.parent().is_none() || home.as_deref().is_some_and(|home| same(home, folder)) {
         return Err(format!(
             "hlab will not turn {} into a project. Choose or create a folder inside it.",
@@ -119,10 +119,12 @@ pub fn question(folder: &Path) -> SetupQuestion {
 
 /// `~` and `~/…` name the home folder, as they do in a terminal.
 pub fn expand_home(typed: &str) -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = hlab_core::util::fs::home_dir();
     match (typed.strip_prefix('~'), home) {
         (Some(""), Some(home)) => home,
-        (Some(rest), Some(home)) if rest.starts_with('/') => home.join(&rest[1..]),
+        (Some(rest), Some(home)) if rest.starts_with('/') || rest.starts_with('\\') => {
+            home.join(&rest[1..])
+        }
         _ => {
             let trimmed = typed.trim_end_matches('/');
             PathBuf::from(if trimmed.is_empty() { typed } else { trimmed })
@@ -319,7 +321,7 @@ mod tests {
 
     #[test]
     fn a_tilde_means_the_home_folder() {
-        let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+        let home = hlab_core::util::fs::home_dir().unwrap();
         assert_eq!(expand_home("~/research/lpl"), home.join("research/lpl"));
         assert_eq!(expand_home("~"), home);
         assert_eq!(expand_home("/data/x"), PathBuf::from("/data/x"));

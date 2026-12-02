@@ -25,7 +25,7 @@ pub struct SkillHomes {
 impl SkillHomes {
     /// The real folders of the researcher signed in to this computer.
     pub fn from_env() -> SkillHomes {
-        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = crate::util::fs::home_dir();
         let claude = std::env::var_os("CLAUDE_CONFIG_DIR")
             .map(PathBuf::from)
             .or_else(|| home.as_ref().map(|home| home.join(".claude")));

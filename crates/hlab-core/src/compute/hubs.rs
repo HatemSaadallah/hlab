@@ -114,7 +114,7 @@ pub(super) fn hf_token() -> Option<String> {
         return Some(token);
     }
     let home = std::env::var_os("HF_HOME").map(PathBuf::from).or_else(|| {
-        std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache/huggingface"))
+        crate::util::fs::home_dir().map(|home| home.join(".cache/huggingface"))
     })?;
     let token = std::fs::read_to_string(home.join("token")).ok()?;
     Some(token.trim().to_string()).filter(|token| !token.is_empty())

@@ -181,7 +181,7 @@ fn find_codex_session(dir: &Path, suffix: &str) -> Option<PathBuf> {
 }
 
 fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
+    crate::util::fs::home_dir()
 }
 
 fn read_cached(path: &Path, parse: fn(&str) -> TokenUsage) -> TokenUsage {

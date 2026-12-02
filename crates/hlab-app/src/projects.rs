@@ -56,9 +56,9 @@ pub fn request_for(folder: PathBuf) -> Request {
 }
 
 pub fn default_parent() -> PathBuf {
-    std::env::var_os("HOME").map_or_else(
+    hlab_core::util::fs::home_dir().map_or_else(
         || PathBuf::from("."),
-        |home| PathBuf::from(home).join("research"),
+        |home| home.join("research"),
     )
 }
 

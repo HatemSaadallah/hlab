@@ -271,7 +271,7 @@ pub fn effective_model(checker: &CheckerConfig) -> EffectiveModel {
 fn codex_default_model() -> EffectiveModel {
     let home = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".codex")));
+        .or_else(|| crate::util::fs::home_dir().map(|home| home.join(".codex")));
     let Some(path) = home.map(|home| home.join("config.toml")) else {
         return EffectiveModel::unknown();
     };
@@ -300,8 +300,7 @@ fn codex_default_model() -> EffectiveModel {
 }
 
 fn agy_settings_path() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .map(|home| PathBuf::from(home).join(".gemini/antigravity-cli/settings.json"))
+    crate::util::fs::home_dir().map(|home| home.join(".gemini/antigravity-cli/settings.json"))
 }
 
 /// Default model configured in `~/.gemini/antigravity-cli/settings.json`, if present.

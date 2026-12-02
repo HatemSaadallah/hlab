@@ -54,7 +54,7 @@ fn find_program(path_list: &std::ffi::OsStr, names: &[&str]) -> Option<PathBuf> 
 
 fn mac_app_installed(app: &str) -> bool {
     let bundle = format!("{app}.app");
-    let home_apps = std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Applications"));
+    let home_apps = hlab_core::util::fs::home_dir().map(|home| home.join("Applications"));
     [Some(PathBuf::from("/Applications")), home_apps]
         .into_iter()
         .flatten()

@@ -3,13 +3,39 @@
 
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::error::{Error, Result};
+
+/// The user's home folder: `HOME`, falling back to `USERPROFILE` (or `HOMEDRIVE` +
+/// `HOMEPATH`) on Windows.
+pub fn home_dir() -> Option<PathBuf> {
+    if let Some(home) = std::env::var_os("HOME").filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(home));
+    }
+    windows_home_dir()
+}
+
+#[cfg(windows)]
+fn windows_home_dir() -> Option<PathBuf> {
+    if let Some(profile) = std::env::var_os("USERPROFILE").filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(profile));
+    }
+    let drive = std::env::var_os("HOMEDRIVE").filter(|value| !value.is_empty())?;
+    let path = std::env::var_os("HOMEPATH").filter(|value| !value.is_empty())?;
+    let mut combined = drive;
+    combined.push(path);
+    Some(PathBuf::from(combined))
+}
+
+#[cfg(not(windows))]
+fn windows_home_dir() -> Option<PathBuf> {
+    None
+}
 
 /// Write `bytes` to `path` through a uniquely named temporary file and a rename.
 pub fn write_atomic(path: &Path, contents: impl AsRef<[u8]>) -> Result<()> {

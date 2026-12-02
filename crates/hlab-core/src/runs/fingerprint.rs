@@ -87,7 +87,7 @@ pub fn key_in(dir: &Path) -> Result<Vec<u8>> {
     }
     std::fs::create_dir_all(dir).map_err(Error::io(dir))?;
     let mut bytes = [0u8; 32];
-    getrandom(&mut bytes)?;
+    fill_random(&mut bytes);
     let key: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
     crate::util::fs::write_atomic(&path, &key)?;
     #[cfg(unix)]
@@ -99,11 +99,11 @@ pub fn key_in(dir: &Path) -> Result<Vec<u8>> {
     Ok(key.into_bytes())
 }
 
-fn getrandom(bytes: &mut [u8]) -> Result<()> {
-    use std::io::Read;
-    let path = PathBuf::from("/dev/urandom");
-    let mut file = std::fs::File::open(&path).map_err(Error::io(&path))?;
-    file.read_exact(bytes).map_err(Error::io(&path))
+fn fill_random(bytes: &mut [u8; 32]) {
+    let first = uuid::Uuid::new_v4().into_bytes();
+    let second = uuid::Uuid::new_v4().into_bytes();
+    bytes[..16].copy_from_slice(&first);
+    bytes[16..].copy_from_slice(&second);
 }
 
 fn config_dir() -> Result<PathBuf> {

@@ -122,8 +122,8 @@ fn parse_claude_status(status: &Value, exited_ok: bool) -> AccountStatus {
 }
 
 fn read_claude_fallback_email() -> Option<String> {
-    let home = std::env::var_os("HOME")?;
-    let text = std::fs::read_to_string(PathBuf::from(home).join(".claude.json")).ok()?;
+    let home = hlab_core::util::fs::home_dir()?;
+    let text = std::fs::read_to_string(home.join(".claude.json")).ok()?;
     let json: Value = serde_json::from_str(&text).ok()?;
     json.get("oauthAccount")?
         .get("emailAddress")?
@@ -157,7 +157,7 @@ pub fn read_codex_account() -> AccountStatus {
 fn read_codex_auth_json() -> Option<Value> {
     let base = std::env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".codex")))?;
+        .or_else(|| hlab_core::util::fs::home_dir().map(|h| h.join(".codex")))?;
     let text = std::fs::read_to_string(base.join("auth.json")).ok()?;
     serde_json::from_str(&text).ok()
 }
@@ -222,8 +222,7 @@ pub fn read_agy_account() -> AccountStatus {
         .unwrap_or("Antigravity CLI")
         .trim()
         .to_string();
-    let config_dir =
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".gemini/antigravity-cli"));
+    let config_dir = hlab_core::util::fs::home_dir().map(|h| h.join(".gemini/antigravity-cli"));
     let configured = config_dir.as_ref().is_some_and(|dir| {
         dir.join("installation_id").exists() || dir.join("settings.json").exists()
     });

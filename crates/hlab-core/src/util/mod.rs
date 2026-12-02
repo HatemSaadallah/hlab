@@ -3,5 +3,6 @@
 pub mod fs;
 pub mod hash;
 pub mod lock;
+pub mod shell;
 pub mod ssh;
 pub mod text;

@@ -233,30 +233,25 @@ pub fn build(root: &Path, out: &Path) -> Result<String> {
     crate::util::fs::write_atomic(&generated.join("claims.tex"), claims_export::tex(&claims))?;
     crate::util::fs::write_atomic(&generated.join("claims.json"), claims_export::json(&claims))?;
 
-    let list = staging.path().join("files.txt");
-    let names: Vec<String> = files
-        .iter()
-        .map(|file| file.to_string_lossy().into_owned())
-        .collect();
-    crate::util::fs::write_atomic(&list, names.join("\n"))?;
-    let status = Command::new("tar")
-        .arg("-czf")
-        .arg(out)
-        .arg("-C")
-        .arg(root)
-        .arg("-T")
-        .arg(&list)
-        .arg("-C")
-        .arg(staging.path())
-        .arg("hlab")
-        .status()
-        .map_err(Error::io("tar"))?;
-    if !status.success() {
-        return Err(Error::Config(format!(
-            "tar could not write {}",
-            out.display()
-        )));
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(Error::io(parent))?;
     }
+    let archive = std::fs::File::create(out).map_err(Error::io(out))?;
+    let encoder = flate2::write::GzEncoder::new(archive, flate2::Compression::default());
+    let mut builder = tar::Builder::new(encoder);
+    for file in &files {
+        let source = root.join(file);
+        builder
+            .append_path_with_name(&source, file)
+            .map_err(Error::io(&source))?;
+    }
+    builder
+        .append_dir_all("hlab", &generated)
+        .map_err(Error::io(&generated))?;
+    let encoder = builder.into_inner().map_err(Error::io(out))?;
+    encoder.finish().map_err(Error::io(out))?;
     let holding = claims.iter().filter(|claim| claim.holds).count();
     Ok(format!(
         "Wrote {} with {} files, {} runs and {holding} of {} claims holding; see hlab/REPRODUCIBILITY.md inside.",

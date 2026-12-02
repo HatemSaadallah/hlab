@@ -174,7 +174,7 @@ pub fn gather() -> Facts {
     let appimage = std::env::var_os("APPIMAGE")
         .map(PathBuf::from)
         .filter(|path| path.is_file());
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = hlab_core::util::fs::home_dir();
     let user_bin_dir = std::env::var_os("XDG_BIN_HOME")
         .map(PathBuf::from)
         .or_else(|| home.map(|home| home.join(".local/bin")))
